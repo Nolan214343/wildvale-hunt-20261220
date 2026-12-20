@@ -47,6 +47,12 @@
 .material-grid{gap:8px;margin-bottom:10px}.material-grid>div{padding:6px 10px}.material-grid small{margin-top:0}
 .recipe{padding:10px 14px}.recipe h4{margin:4px 0}.recipe p{min-height:21px;margin:4px 0 7px}.recipe-cost{min-height:18px}.recipe-grid{gap:8px}.recipe button{padding:7px 7px}
 .workshop-footer{margin-top:8px}
+.workshop-tabs{display:flex;gap:8px;margin:0 0 10px}
+.workshop-tabs button{flex:1;min-width:0;padding:10px 8px;margin:0;border:1px solid var(--line);background:#263a30;color:#e5dbc3;font-size:14px;box-shadow:none;transition:none}
+.workshop-tabs button[aria-pressed="true"]{background:#edc989;color:#26362a;border-color:#f8e2ac}
+.progress-stock{font-size:13px;color:var(--gold);line-height:1.6;padding:6px 0 12px}
+.sulfur-symbol{background:#e4c936;clip-path:polygon(18% 8%,72% 2%,94% 43%,70% 90%,22% 80%,0 37%)}
+.powder-symbol{background:#555752;border-radius:50%;border:2px solid #a0a386}
 .species-guide{text-align:left}.species-guide article{padding:8px 0;border-bottom:1px solid var(--line)}.species-guide h3{font-size:16px;color:var(--gold);margin:0 0 6px}.species-guide p{font-size:13px;margin:0;line-height:1.6}.guide>p{font-size:13px;margin:12px 0;text-align:left}
 @media(max-width:760px){.workshop-dialog.panel{padding:18px}.material-grid{grid-template-columns:repeat(2,1fr)}.recipe-grid{grid-template-columns:1fr}.recipe p,.recipe-cost{min-height:auto;margin:6px 0}.workshop-footer{flex-wrap:wrap}#workshop{align-items:flex-start;padding:12px 0}}
 @media(max-width:600px){.settings-dialog.panel{padding:20px}.binding-columns{grid-template-columns:1fr;gap:10px}.settings-actions{grid-template-columns:1fr}.settings-dialog h2{margin:5px 0 10px}#pause{align-items:flex-start;padding:14px 0}}
@@ -169,3 +175,4 @@ body[data-control-mode="mobile"][data-orientation="landscape"] .cover .note{marg
 body[data-control-mode="mobile"][data-orientation="landscape"] .cover .control-options button{padding:7px 10px}
 body[data-control-mode="mobile"][data-orientation="landscape"] .map-dialog{width:min(680px,100%)}
 body[data-control-mode="mobile"][data-orientation="landscape"] #mapCanvas{width:min(540px,calc(var(--game-height) - 160px),100%)}
+body[data-control-mode="mobile"][data-orientation="landscape"] .recipe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
