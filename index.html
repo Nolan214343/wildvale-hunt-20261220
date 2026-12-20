@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>荒脊 · 北岚山谷</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="game" aria-label="荒脊三维山谷"></main>
+  <div id="hud" class="hidden">
+    <section class="status panel">
+      <div class="eyebrow">荒脊 / 北岚山谷</div>
+      <div class="vital"><span>生命</span><div class="meter"><i id="health"></i></div><b id="hpNum">100</b></div>
+      <div class="vital"><span>耐力</span><div class="meter"><i id="stamina"></i></div><b id="stNum">100</b></div>
+      <div class="inventory"><span><kbd class="desktop-only">Q</kbd> 夕霞草 <b id="meds">2</b></span><span>完成狩猎 <b id="trophies">0</b></span></div>
+      <div class="inventory equipment-summary"><span>材料 <b id="materialCount">0</b></span><span>已装备 <b id="gearCount">0/7</b></span></div><div class="tool-mode hidden" id="toolMode">矿镐 · 深度 0.0 米</div>
+    </section>
+    <div class="compass"><span id="compass">N</span><div id="clock">15:26</div></div>
+    <section class="boss panel hidden" id="boss"><div><span id="bossName">岩脊</span><span id="bossHp">360 / 360</span></div><div class="meter"><i id="bossBar"></i></div><small class="activity" id="activity"></small><small id="wounds">割伤 0 处　·　深伤 0 处</small><small class="injuries hidden" id="injuries" aria-label="部位伤势与行动影响"></small><div id="rivalPanel" class="rival-panel hidden"><div><span id="rivalName">交战对手</span><span id="rivalHp">0 / 0</span></div><div class="meter"><i id="rivalBar"></i></div></div></section>
+    <div id="warning" class="hidden"></div>
+    <div class="reticle">·</div>
+    <div id="prompt" class="hidden"></div><div id="toast" class="hidden"></div>
+  </div>
+  <div id="mobileControls" class="touch-controls hidden" aria-label="触屏操作">
+    <nav class="touch-menu" aria-label="游戏菜单">
+      <button id="touchMap" type="button">地图</button><button id="touchBag" type="button">物资</button><button id="touchPause" type="button">设置</button>
+    </nav>
+    <div id="touchStick" class="touch-stick" aria-label="移动摇杆"><div class="stick-guides"></div><div id="touchKnob" class="stick-knob"></div></div>
+    <button id="touchRun" class="touch-run" type="button" aria-pressed="false">奔跑</button>
+    <div class="touch-extra" aria-label="地下操作">
+      <button id="touchMining" type="button" class="hidden">掘进方向</button><button id="touchAscend" type="button" class="hidden">上升</button><button id="touchDescend" type="button" class="hidden">下降</button>
+    </div>
+    <div class="touch-actions" aria-label="角色操作">
+      <button id="touchMedicine" type="button">药草</button><button id="touchTool" type="button">矿镐</button><button id="touchInteract" type="button">互动</button>
+      <button id="touchDodge" type="button">闪避</button><button id="touchJump" type="button">跳跃</button><button id="touchAttack" class="touch-primary" type="button">挥刀</button>
+    </div>
+  </div>
+  <section id="start" class="veil start-screen">
+    <div class="cover"><div class="eyebrow">原创开放世界狩猎原型</div><h1>荒<span>脊</span></h1><div class="subtitle">北岚的巨兽</div><p>追踪山谷中的岩脊、高地上的峰角与沼地棘背。破坏不同部位，利用独有材料打造猎人装备。</p><div class="control-picker"><div class="control-title">选择操作方式</div><div class="control-options"><button type="button" data-control-mode="desktop" aria-pressed="false">电脑版<small>键盘与鼠标</small></button><button type="button" data-control-mode="mobile" aria-pressed="false">手机版<small>摇杆与触屏</small></button></div></div><div class="seed-controls"><label for="seedInput">新世界种子</label><div class="seed-row"><input id="seedInput" inputmode="numeric" autocomplete="off" placeholder="留空随机生成" maxlength="10"><button class="secondary" id="randomSeed" type="button">随机</button></div></div><button id="startBtn">进入山谷 <span>→</span></button><button class="secondary hidden" id="newWorld">新建世界</button><div class="save-transfer"><button id="startExport" type="button" class="secondary" disabled>导出存档</button><button id="startImport" type="button" class="secondary">导入存档</button><input id="saveFile" type="file" accept="application/json,.json" hidden></div><div class="note" id="startSaveStatus" aria-live="polite"></div><div class="note" id="worldSeed"></div><div class="note" id="cacheStatus" aria-live="polite"></div><div class="note">单机体验 · 360 × 360 米山谷</div></div>
+  </section>
+  <section id="pause" class="veil hidden"><div class="dialog panel settings-dialog">
+    <div class="eyebrow">荒脊 · 狩猎暂停</div><h2>设置</h2>
+    <div class="control-picker settings-picker"><div class="control-title">操作方式</div><div class="control-options"><button type="button" data-control-mode="desktop" aria-pressed="false">电脑版<small>键盘与鼠标</small></button><button type="button" data-control-mode="mobile" aria-pressed="false">手机版<small>摇杆与触屏</small></button></div></div>
+    <section class="bindings desktop-only" aria-label="操作键位">
+      <h3>操作键位</h3>
+      <div class="binding-columns">
+        <div><h4>探索与战斗</h4><dl>
+          <div><dt>移动</dt><dd><kbd>W A S D</kbd></dd></div>
+          <div><dt>调整视角</dt><dd><kbd>鼠标</kbd></dd></div>
+          <div><dt>奔跑</dt><dd><kbd>Shift</kbd></dd></div>
+          <div><dt>跳跃</dt><dd><kbd>空格</kbd></dd></div>
+          <div><dt>挥刀 / 挖掘</dt><dd><kbd>鼠标左键</kbd></dd></div>
+          <div><dt>切换猎刃 / 矿镐</dt><dd><kbd>R</kbd></dd></div>
+          <div><dt>切换横向 / 向下 / 向上掘进</dt><dd><kbd>F</kbd></dd></div>
+          <div><dt>矿绳升井 / 矿梯上升、下降</dt><dd><kbd>T</kbd> / <kbd>Shift + T</kbd></dd></div>
+          <div><dt>闪避</dt><dd><kbd>鼠标右键</kbd></dd></div>
+          <div><dt>互动 / 攀登</dt><dd><kbd>E</kbd></dd></div>
+          <div><dt>使用药草</dt><dd><kbd>Q</kbd></dd></div>
+        </dl></div>
+        <div><h4>攀爬巨兽</h4><dl>
+          <div><dt>沿背脊移动</dt><dd><kbd>W / S</kbd></dd></div>
+          <div><dt>绕身体移动</dt><dd><kbd>A / D</kbd></dd></div>
+          <div><dt>割伤身体</dt><dd><kbd>鼠标左键</kbd></dd></div>
+          <div><dt>跃下巨兽</dt><dd><kbd>空格 / E</kbd></dd></div>
+        </dl><h4>界面</h4><dl>
+          <div><dt>缩放镜头</dt><dd><kbd>滚轮</kbd></dd></div>
+          <div><dt>地图</dt><dd><kbd>M</kbd></dd></div>
+          <div><dt>材料 / 装备</dt><dd><kbd>I</kbd></dd></div>
+          <div><dt>猎人指南</dt><dd><kbd>F1</kbd></dd></div>
+          <div><dt>暂停 / 继续</dt><dd><kbd>Esc</kbd></dd></div>
+        </dl></div>
+      </div>
+    </section>
+    <section class="mobile-only touch-help" aria-label="触屏操作说明"><h3>触屏操作</h3><p>左侧摇杆控制移动，拖动场景调整视角，双指捏合缩放。点按或按住挥刀、挖掘键持续操作。</p><p>互动键用于攀登、采集与营地制作。矿镐可切换掘进方向，竖井可使用上升和下降键。地图、物资和设置在屏幕右上角。</p></section>
+    <div class="save-settings"><span id="saveStatus" aria-live="polite">世界进度自动保存</span><button class="secondary" id="saveNow">立即保存</button><button class="secondary" id="pauseExport" type="button">导出存档</button></div>
+    <div class="settings-actions"><button id="resume">继续狩猎</button><button class="secondary" id="openGuide">猎人指南</button><button class="secondary" id="restart">重新开始</button></div>
+  </div></section>
+  <section id="workshop" class="veil hidden"><div class="dialog panel workshop-dialog">
+    <div class="eyebrow">荒脊 · 猎人装备</div><h2>物资与制作</h2><div class="workshop-location" id="workshopLocation">营地工坊</div>
+    <section class="material-section" aria-label="部位材料"><h3>已获得材料</h3>
+      <div class="material-grid">
+        <div><span class="material-symbol bone-symbol"></span><span>岩脊尾骨</span><b id="matBone">0</b><small>采集断尾</small></div>
+        <div><span class="material-symbol sinew-symbol"></span><span>岩脊尾筋</span><b id="matSinew">0</b><small>采集断尾</small></div>
+        <div><span class="material-symbol leg-symbol"></span><span>腿部岩甲</span><b id="matLeg">0</b><small>重伤腿部后采集尸体</small></div>
+        <div><span class="material-symbol plate-symbol"></span><span>岩脊甲片</span><b id="matPlate">0</b><small>击杀后采集</small></div>
+        <div><span class="material-symbol bone-symbol"></span><span>峰角角片</span><b id="matHorn">0</b><small>折断峰角后采集</small></div>
+        <div><span class="material-symbol sinew-symbol"></span><span>峰角厚皮</span><b id="matHornHide">0</b><small>击杀峰角</small></div>
+        <div><span class="material-symbol spine-symbol"></span><span>棘背棘板</span><b id="matSpine">0</b><small>破坏肩棘或腰棘</small></div>
+        <div><span class="material-symbol scale-symbol"></span><span>棘背鳞甲</span><b id="matCrocScale">0</b><small>击杀棘背</small></div>
+        <div><span class="material-symbol copper-symbol"></span><span>铜矿</span><b id="matCopper">0</b><small>地下矿脉</small></div>
+        <div><span class="material-symbol iron-symbol"></span><span>铁矿</span><b id="matIron">0</b><small>地下矿脉</small></div>
+        <div><span class="material-symbol crystal-symbol"></span><span>晶矿</span><b id="matCrystal">0</b><small>深层矿石</small></div>
+        <div><span class="material-symbol silver-symbol"></span><span>银矿</span><b id="matSilver">0</b><small>天然洞穴稀有矿石</small></div>
+        <div><span class="material-symbol amethyst-symbol"></span><span>紫晶矿</span><b id="matAmethyst">0</b><small>天然洞穴稀有矿石</small></div>
+        <div><span class="material-symbol glow-shell-symbol"></span><span>荧甲</span><b id="matGlowShell">0</b><small>荧甲虫遗体</small></div>
+        <div><span class="material-symbol bone-symbol"></span><span>洞爪</span><b id="matCaveClaw">0</b><small>盲穴爪兽遗体</small></div>
+        <div><span class="material-symbol amethyst-symbol"></span><span>星辉晶</span><b id="matStarCrystal">0</b><small>水晶洞</small></div>
+        <div><span class="material-symbol crystal-symbol"></span><span>水蓝晶矿</span><b id="matAquamarine">0</b><small>地下湖泊</small></div>
+        <div><span class="material-symbol iron-symbol"></span><span>黑曜石</span><b id="matObsidian">0</b><small>熔岩洞</small></div>
+        <div><span class="material-symbol copper-symbol"></span><span>赤焰矿</span><b id="matFirestone">0</b><small>熔岩洞</small></div>
+        <div><span class="material-symbol amethyst-symbol"></span><span>晶翼膜</span><b id="matBatMembrane">0</b><small>晶翼蝠</small></div>
+        <div><span class="material-symbol glow-shell-symbol"></span><span>盲鱼鳞</span><b id="matFishScale">0</b><small>盲鳍鱼</small></div>
+        <div><span class="material-symbol copper-symbol"></span><span>熔蜥甲</span><b id="matLavaScale">0</b><small>熔脊蜥</small></div>
+      </div>
+    </section>
+    <section class="craft-section" aria-label="制作装备"><h3>制作装备</h3>
+      <div class="recipe-grid">
+        <article class="recipe"><span class="eyebrow">武器</span><h4>尾骨猎刃</h4><p>所有挥刀伤害 +6</p><div class="recipe-cost">岩脊尾骨 ×1</div><button class="craft-button" data-craft="blade" id="craftBlade">制作并装备</button></article>
+        <article class="recipe"><span class="eyebrow">攀爬装备</span><h4>尾筋攀带</h4><p>连续攀爬耐力消耗 −30%</p><div class="recipe-cost">岩脊尾筋 ×1</div><button class="craft-button" data-craft="harness" id="craftHarness">制作并装备</button></article>
+        <article class="recipe"><span class="eyebrow">护甲</span><h4>岩甲护具</h4><p>受到的伤害减少 25%</p><div class="recipe-cost">腿部岩甲 ×2 · 岩脊甲片 ×1</div><button class="craft-button" data-craft="armor" id="craftArmor">制作并装备</button></article>
+        <article class="recipe"><span class="eyebrow">疾行装备</span><h4>峰角疾靴</h4><p>奔跑移速 +20%，闪避距离 +10%</p><div class="recipe-cost">峰角角片 ×1 · 峰角厚皮 ×1</div><button class="craft-button" data-craft="boots" id="craftBoots">制作并装备</button></article>
+        <article class="recipe"><span class="eyebrow">攀猎装备</span><h4>棘背护腕</h4><p>攀附挥刀伤害 +5，甩动耐力损失 −15%</p><div class="recipe-cost">棘背棘板 ×1 · 棘背鳞甲 ×1</div><button class="craft-button" data-craft="bracers" id="craftBracers">制作并装备</button></article>
+        <article class="recipe"><span class="eyebrow">采矿工具</span><h4>强化矿镐</h4><p>每次挖掘更深，矿石一镐采集</p><div class="recipe-cost">铜矿 ×2 · 铁矿 ×2</div><button class="craft-button" data-craft="pick" id="craftPick">制作并装备</button></article>
+        <article class="recipe"><span class="eyebrow">地下探索</span><h4>晶辉矿灯</h4><p>洞内照明更明亮，照射距离增加</p><div class="recipe-cost">银矿 ×2 · 紫晶矿 ×1</div><button class="craft-button" data-craft="lamp" id="craftLamp">制作并装备</button></article>
+      </div>
+    </section>
+    <div class="workshop-footer"><span id="workshopStatus" aria-live="polite"></span><button class="secondary" id="closeWorkshop">返回狩猎 [I]</button></div>
+  </div></section>
+  <section id="guide" class="veil hidden"><div class="dialog panel guide"><div class="eyebrow">猎人指南</div><h2>北岚巨兽图鉴</h2><div class="species-guide"><article><h3>岩脊 · 岩甲巨兽</h3><p>杂食，偏爱苔食点，重踏、正面突袭；尾部可断裂，重伤腿提供岩甲。</p></article><article><h3>峰角 · 高地角兽</h3><p>草食，常在草甸活动。直线冲锋、兽角横扫、甩头；左右峰角可以折断。</p></article><article><h3>棘背 · 沼地鳄兽</h3><p>掠食，饥饿时寻找山羚。扑咬、尾扫、翻滚；肩棘与腰棘可破坏。</p></article><article><h3>栖息与冲突</h3><p>巨兽疲惫时回栖息地休息，重伤时尝试逃走。不同种类可能因食物、领地或追逐猎人发生战斗。通过足迹、环境和动物活动寻找它们。地图记录到访过的栖息地。</p></article><article><h3>种群记录</h3><div id="populationGuide"></div><p>成年巨兽结群、护幼；安全且食物充足时繁殖。幼崽逐渐长大，个体死亡会减少种群。</p></article></div><p class="desktop-only">E 攀登与采集，W/S 沿躯体移动，A/D 绕身体，左键挥刀，空格跃下，右键闪避。I 查看材料，营地 E 制作装备。</p><p class="mobile-only">互动键攀登和采集，摇杆沿躯体移动或绕行，割伤键挥刀，跃下键脱离巨兽，闪避键躲避攻击。物资键查看材料，营地互动制作装备。</p><button id="closeGuide">返回狩猎</button></div></section>
+  <section id="map" class="veil hidden"><div class="dialog panel map-dialog"><div class="eyebrow">山谷地形图</div><h2>北岚山谷</h2><label class="map-depth">地下深度 <select id="mapDepth"><option value="all">全部</option><option value="0">0–25 米</option><option value="25">25–50 米</option><option value="50">50–75 米</option><option value="75">75–100 米</option></select></label><canvas id="mapCanvas" width="540" height="540"></canvas><div class="biome-legend" id="biomeLegend"><span><i style="background:#64805a"></i>松林</span><span><i style="background:#b4ad70"></i>草原</span><span><i style="background:#6c9077"></i>湿地</span><span><i style="background:#9d9a8e"></i>岩岭</span><span><i style="background:#52868c"></i>湖泊</span></div><div class="note"><span id="mapSeed"></span>　北 ↑　<span class="gold">■ 营地与已发现栖息地</span>　<span class="blue">■ 猎人</span><span id="tunnelLegend" class="gold hidden">　■ 已掘通隧道</span><span id="shaftLegend" class="gold hidden">　□ 竖井</span><span id="naturalLegend" class="natural-legend hidden">　<span style="color:#bda4ed">■ 水晶洞</span>　<span style="color:#58b5c2">■ 地下湖泊</span>　<span style="color:#f1814d">■ 熔岩洞</span></span></div><button id="closeMap">返回狩猎 [M]</button></div></section>
+  <div id="failure" class="veil hidden"><div class="dialog panel"><h2>无法初始化三维场景</h2><p>请使用支持 WebGL 的现代浏览器打开本页面。</p><p id="error"></p></div></div>
+  <script src="vendor/three.min.js"></script>
+  <script src="world.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
