@@ -119,6 +119,11 @@ body[data-control-mode="mobile"] .dialog{max-height:calc(100dvh - 24px);overflow
 body[data-control-mode="mobile"] .map-dialog{padding:10px 13px}body[data-control-mode="mobile"] #mapCanvas{max-width:100%;width:min(540px,62dvh,100%)}
 body[data-control-mode="mobile"] .settings-dialog.panel{padding:15px 18px}body[data-control-mode="mobile"] .settings-dialog h2{margin:6px 0 12px}
 body[data-control-mode="mobile"] .settings-actions{display:flex;flex-wrap:wrap;gap:6px}body[data-control-mode="mobile"] .settings-actions button{flex:1;min-width:110px;padding:9px 10px;font-size:13px}
+html{width:100%;height:100%;overflow:hidden}
+body{position:relative;width:var(--game-width,100vw);max-width:100%;height:var(--game-height,100vh);max-height:100%}
+.orientation-settings{display:flex;gap:12px;align-items:center;margin:10px 0}
+.orientation-settings button{width:auto;min-width:100px;padding:10px 13px;font-size:13px;margin:0}
+.orientation-settings span{font-size:12px;color:var(--muted);line-height:1.5}
 @media(orientation:portrait){
   body[data-control-mode="mobile"] .compass{top:58px;left:auto;right:calc(max(13px,env(safe-area-inset-right)) + 49px);transform:none}
   body[data-control-mode="mobile"] .boss{top:145px;width:min(280px,76vw)}
@@ -127,17 +132,40 @@ body[data-control-mode="mobile"] .settings-actions{display:flex;flex-wrap:wrap;g
   body[data-control-mode="mobile"] #toast{bottom:calc(max(15px,env(safe-area-inset-bottom)) + 166px)}
   body[data-control-mode="mobile"] .cover{padding:30px 0}
 }
-@media(orientation:landscape) and (max-height:500px){
-  body[data-control-mode="mobile"] .cover{padding:6px 0;max-width:690px;display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;align-items:start}
-  body[data-control-mode="mobile"] .cover .eyebrow,body[data-control-mode="mobile"] .cover h1,body[data-control-mode="mobile"] .cover .subtitle,body[data-control-mode="mobile"] .cover p{grid-column:1}
-  body[data-control-mode="mobile"] .cover h1{font-size:clamp(68px,21vh,100px);margin:0}
-  body[data-control-mode="mobile"] .cover .subtitle{font-size:15px}body[data-control-mode="mobile"] .cover p{font-size:12px;margin:5px 0}
-  body[data-control-mode="mobile"] .cover .control-picker{grid-column:2;grid-row:1/3;margin:0}
-  body[data-control-mode="mobile"] .seed-controls{grid-column:2;grid-row:3/4;margin:0}
-  body[data-control-mode="mobile"] #startBtn{grid-column:2;grid-row:4;padding:11px 14px}
-  body[data-control-mode="mobile"] .save-transfer{grid-column:2;grid-row:6;margin:0}
-  body[data-control-mode="mobile"] .cover .note{margin:2px 0;font-size:10px}
-  body[data-control-mode="mobile"] #prompt{bottom:calc(max(15px,env(safe-area-inset-bottom)) + 110px)}
-  body[data-control-mode="mobile"] #toast{bottom:calc(max(15px,env(safe-area-inset-bottom)) + 76px)}
-  body[data-control-mode="mobile"] .boss{top:49px;width:min(236px,30vw)}
+/* 横屏下把操作区固定在左右两边，中央留给狩猎画面。以实际游戏画布的方向为准。 */
+body[data-control-mode="mobile"][data-orientation="landscape"]{
+  --hud-side:clamp(155px,26vw,220px);
+  --hud-center:calc(100% - 2 * var(--hud-side) - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
+body[data-control-mode="mobile"][data-orientation="landscape"] .touch-controls{
+  --touch-size:clamp(44px,calc(var(--game-height) * .14),60px);
+  --stick-size:clamp(90px,calc(var(--game-height) * .30),140px);
+  --touch-gap:6px;
+  --edge-left:max(10px,calc(env(safe-area-inset-left) + 5px));
+  --edge-right:max(10px,calc(env(safe-area-inset-right) + 5px));
+  --edge-top:max(8px,calc(env(safe-area-inset-top) + 4px));
+  --edge-bottom:max(9px,calc(env(safe-area-inset-bottom) + 5px));
+}
+body[data-control-mode="mobile"][data-orientation="landscape"] .touch-controls .touch-run{left:calc(var(--edge-left) + var(--stick-size) + 6px);bottom:var(--edge-bottom)}
+body[data-control-mode="mobile"][data-orientation="landscape"] .touch-menu button{width:44px;height:42px}
+body[data-control-mode="mobile"][data-orientation="landscape"] .touch-extra{bottom:calc(var(--edge-bottom) + 2 * var(--touch-size) + 2 * var(--touch-gap))}
+body[data-control-mode="mobile"][data-orientation="landscape"] .touch-extra button{height:44px;padding:0 6px}
+body[data-control-mode="mobile"][data-orientation="landscape"] .status{width:var(--hud-side);padding:6px 8px;top:max(8px,env(safe-area-inset-top));left:max(10px,calc(env(safe-area-inset-left) + 5px))}
+body[data-control-mode="mobile"][data-orientation="landscape"] .compass{top:max(6px,env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%)}
+body[data-control-mode="mobile"][data-orientation="landscape"] .boss{top:calc(max(6px,env(safe-area-inset-top)) + 34px);width:min(260px,var(--hud-center));padding:5px 8px;max-height:calc(var(--game-height) * .37);overflow:auto;pointer-events:auto}
+body[data-control-mode="mobile"][data-orientation="landscape"] #warning{top:auto!important;bottom:calc(max(9px,env(safe-area-inset-bottom)) + 68px);max-width:var(--hud-center);white-space:normal}
+body[data-control-mode="mobile"][data-orientation="landscape"] #prompt,body[data-control-mode="mobile"][data-orientation="landscape"] #toast{max-width:min(380px,var(--hud-center));padding:5px 8px}
+body[data-control-mode="mobile"][data-orientation="landscape"] #prompt{bottom:calc(max(9px,env(safe-area-inset-bottom)) + 36px)}
+body[data-control-mode="mobile"][data-orientation="landscape"] #toast{bottom:max(9px,env(safe-area-inset-bottom))}
+body[data-control-mode="mobile"][data-orientation="landscape"] .veil{padding:8px max(12px,calc(env(safe-area-inset-right) + 5px)) 8px max(12px,calc(env(safe-area-inset-left) + 5px))}
+body[data-control-mode="mobile"][data-orientation="landscape"] .dialog{max-height:calc(var(--game-height) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+body[data-control-mode="mobile"][data-orientation="landscape"] .cover{padding:8px 0;max-width:860px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 26px;align-items:start}
+body[data-control-mode="mobile"][data-orientation="landscape"] .cover h1{font-size:clamp(64px,calc(var(--game-height) * .26),120px);margin:0}
+body[data-control-mode="mobile"][data-orientation="landscape"] .cover .subtitle{font-size:16px}
+body[data-control-mode="mobile"][data-orientation="landscape"] .cover p{font-size:13px;margin:10px 0}
+body[data-control-mode="mobile"][data-orientation="landscape"] .cover .control-picker,body[data-control-mode="mobile"][data-orientation="landscape"] .seed-controls{margin:0 0 8px}
+body[data-control-mode="mobile"][data-orientation="landscape"] #startBtn{padding:10px 14px}
+body[data-control-mode="mobile"][data-orientation="landscape"] .cover .note{margin:5px 0;font-size:11px;line-height:1.3}
+body[data-control-mode="mobile"][data-orientation="landscape"] .cover .control-options button{padding:7px 10px}
+body[data-control-mode="mobile"][data-orientation="landscape"] .map-dialog{width:min(680px,100%)}
+body[data-control-mode="mobile"][data-orientation="landscape"] #mapCanvas{width:min(540px,calc(var(--game-height) - 160px),100%)}

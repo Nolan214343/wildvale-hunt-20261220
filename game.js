@@ -54,12 +54,39 @@
   const daySky=new T.Color(0xb9d8d1), nightSky=new T.Color(0x253d60), dayFog=new T.Color(0xc0d7cd), nightFog=new T.Color(0x243a51);
   function say(text,seconds=2){if(silentEcology)return;$('toast').textContent=text;toastTimer=seconds;show('toast',true);}
   function sound(freq,dur=.15,volume=.07){if(silentEcology)return;try{audioContext ||= new (window.AudioContext||window.webkitAudioContext)();if(audioContext.state==='suspended')audioContext.resume();const now=audioContext.currentTime,o=audioContext.createOscillator(),g=audioContext.createGain();o.type=freq<140?'triangle':'sine';o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(freq*.68,now+dur);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.001,now+dur);o.connect(g).connect(audioContext.destination);o.start(now);o.stop(now+dur);}catch(_){}}
-  function resizeView(){const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight),aspect=width/height,mobile=controlMode==='mobile';camera.aspect=aspect;camera.fov=mobile&&aspect<1?78:66;camera.updateProjectionMatrix();if(viewTools)viewTools.position.set(mobile&&aspect<1?.26:.47,-.48,-.88);renderer.setPixelRatio(mobile?Math.min(devicePixelRatio,1,Math.sqrt(950000/(width*height))):Math.min(devicePixelRatio,1.5));renderer.setSize(width,height);}
+  function resizeView(){
+    const mobile=controlMode==='mobile',viewport=window.visualViewport,root=document.documentElement;
+    // 旋转时以布局视口为边界，避免旧宽度把窄屏页面撑开后反复触发自动缩放。
+    const visible=mobile&&viewport&&Math.abs(viewport.scale-1)<.01;
+    const width=Math.max(1,Math.round(visible?Math.min(root.clientWidth,viewport.width):root.clientWidth));
+    const height=Math.max(1,Math.round(visible?Math.min(root.clientHeight,viewport.height):root.clientHeight));
+    const aspect=width/height,landscape=aspect>=1;
+    if(mobile&&(camera.aspect>=1)!==landscape)clearTouchInput();
+    document.body.style.setProperty('--game-width',`${width}px`);document.body.style.setProperty('--game-height',`${height}px`);
+    document.body.dataset.orientation=landscape?'landscape':'portrait';
+    camera.aspect=aspect;camera.fov=mobile&&!landscape?78:66;camera.updateProjectionMatrix();
+    if(viewTools)viewTools.position.set(mobile&&!landscape?.26:.47,-.48,-.88);
+    renderer.setPixelRatio(mobile?Math.min(devicePixelRatio,1,Math.sqrt(950000/(width*height))):Math.min(devicePixelRatio,1.5));
+    renderer.setSize(width,height,false);
+  }
+  let resizeFrame=0;
+  function scheduleResize(){if(!resizeFrame)resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;resizeView();});}
+  async function toggleMobileFullscreen(){
+    const status=$('orientationStatus'),root=document.documentElement;
+    try{
+      if(document.fullscreenElement){screen.orientation?.unlock?.();await document.exitFullscreen();return;}
+      if(!root.requestFullscreen)throw new Error('浏览器不支持整页全屏');
+      await root.requestFullscreen();
+    }catch(_){status.textContent='请关闭手机方向锁定，横转手机即可适配。';return;}
+    try{await screen.orientation?.lock?.('landscape');}catch(_){}
+    status.textContent='如果画面仍为竖屏，请关闭手机方向锁定后横转。';
+    scheduleResize();
+  }
   function releasePointer(element,id){if(id!==null&&element?.hasPointerCapture?.(id))element.releasePointerCapture(id);}
   function clearTouchInput(){const stick=stickPointer,strike=attackPointer;stickPointer=attackPointer=null;touchMove.set(0,0,0);touchRunning=false;$('touchRun').setAttribute('aria-pressed','false');$('touchKnob').style.transform='translate(-50%,-50%)';$('touchAttack').classList.remove('touch-held');releasePointer($('touchStick'),stick);releasePointer($('touchAttack'),strike);const pointers=[...viewPointers.keys()];viewPointers.clear();for(const id of pointers)releasePointer(renderer.domElement,id);}
   function selectControlMode(mode,persist=true){if(!['desktop','mobile'].includes(mode))return;clearTouchInput();keys.clear();controlMode=mode;document.body.dataset.controlMode=mode;const mobile=mode==='mobile';if(mobile&&document.pointerLockElement){hasLock=false;document.exitPointerLock();}for(const button of document.querySelectorAll('[data-control-mode]'))if(button.tagName==='BUTTON')button.setAttribute('aria-pressed',String(button.dataset.controlMode===mode));if(persist)try{localStorage.setItem(CONTROL_KEY,mode);}catch(_){}renderer.shadowMap.enabled=!mobile;if(mobile&&sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}resizeView();show('mobileControls',mobile&&started&&menu==='play');$('closeMap').textContent=mobile?'返回狩猎':'返回狩猎 [M]';$('closeWorkshop').textContent=mobile?'返回狩猎':'返回狩猎 [I]';}
   function initialize(){
-    renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;$('game').appendChild(renderer.domElement);
+    renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;$('game').appendChild(renderer.domElement);
     scene=new T.Scene();scene.background=daySky.clone();scene.fog=new T.Fog(dayFog.clone(),18,45);
     camera=new T.PerspectiveCamera(66,innerWidth/innerHeight,.1,700);scene.add(camera);
     ambient=new T.HemisphereLight(0xd5e8e5,0x8a9070,2.05);scene.add(ambient);
@@ -72,7 +99,10 @@
     initializePopulation();
     beast=beasts[0];
     camera.position.copy(ground(camp.x+3,camp.z+16,4.5));camera.lookAt(beast.root.position.clone().add(v3(0,4,0)));updateLight();
-    selectControlMode(controlMode,false);addEventListener('resize',resizeView);
+    selectControlMode(controlMode,false);addEventListener('resize',scheduleResize);
+    window.visualViewport?.addEventListener('resize',scheduleResize);
+    screen.orientation?.addEventListener?.('change',scheduleResize);
+    document.addEventListener('fullscreenchange',()=>{$('mobileFullscreen').textContent=document.fullscreenElement?'退出全屏':'横屏全屏';scheduleResize();});
   }
   const ageScale=maturity=>.48+.52*maturity;
   function founderPosition(species,slot){const offset=[v3(),v3(-11,0,-7),v3(7.7,0,-14)][slot]||v3();offset.applyAxisAngle(UP,species.heading*PI/180);return ground(species.home[0]+offset.x,species.home[1]+offset.z);}
@@ -721,6 +751,7 @@
     $('mobileControls').addEventListener('contextmenu',e=>e.preventDefault());
   }
   function bind(){
+    $('mobileFullscreen').addEventListener('click',toggleMobileFullscreen);
     $('startBtn').addEventListener('click',begin);$('resume').addEventListener('click',()=>setMenu('play'));$('restart').addEventListener('click',restart);$('newWorld').addEventListener('click',restart);$('randomSeed').addEventListener('click',()=>{$('seedInput').value=randomSeed();$('seedInput').setCustomValidity('');});$('seedInput').addEventListener('input',()=>$('seedInput').setCustomValidity(''));$('saveNow').addEventListener('click',saveWorld);$('openGuide').addEventListener('click',()=>{guideFrom='pause';setMenu('guide');});$('closeGuide').addEventListener('click',()=>setMenu(guideFrom));$('closeMap').addEventListener('click',()=>setMenu('play'));$('mapDepth').addEventListener('change',drawMap);$('closeWorkshop').addEventListener('click',()=>setMenu('play'));
     for(const button of document.querySelectorAll('button[data-control-mode]'))button.addEventListener('click',()=>selectControlMode(button.dataset.controlMode));bindTouch();$('startExport').addEventListener('click',exportWorld);$('pauseExport').addEventListener('click',exportWorld);$('startImport').addEventListener('click',()=>$('saveFile').click());$('saveFile').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';await importWorld(file);});
     document.addEventListener('visibilitychange',()=>{if(document.hidden){if(controlMode==='mobile'&&menu==='play')setMenu('pause');else saveWorld();}});window.addEventListener('pagehide',saveWorld);
