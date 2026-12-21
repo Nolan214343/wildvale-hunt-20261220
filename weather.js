@@ -22,13 +22,26 @@
     sea:['clear','clear','cloudy','fog','rain','storm'],temperate:['clear','clear','cloudy','fog','rain','storm']
   };
   const period=120,cellSize=420;
+  const seasonLength=900,seasons=['春','夏','秋','冬'];
+  const climateTemperatures={forest:10,grass:13,wetland:11,rock:8,water:11,river:10,riparian:9,alpine:2,scrub:22,volcano:34,frost:-9,coast:15,island:20,shallowSea:19,reef:22,openSea:15,deepSea:5,trench:3};
+  // 只有适合冬眠和低温休眠的物种参与，耐寒的鹿、狼、鸟类仍然活动。
+  const winterThresholds={rock:3,croc:8,riverSail:7,lakeShell:8,sandScorpion:5,frostBear:-7,coneSquirrel:4,alpineMarmot:3,marshSnake:8,mudFrog:7,stoneLizard:7,lakeGator:8,bronzeFrog:7,roundTurtle:8,waterLizard:7,scrubLizard:5,saltLizard:5};
+  function seasonAt(elapsed){const phase=(Math.max(0,elapsed)/seasonLength+2.65)%4;return {name:seasons[Math.floor(phase)],phase,offset:Math.cos((phase-1.5)*Math.PI/2)*13};}
+  function climate(pos,elapsed,clock=12){const season=seasonAt(elapsed),condition=sample(pos,elapsed),base=climateTemperatures[condition.biome]??11,day=Math.sin((clock-8)*Math.PI/12)*3.5,weatherCold={snow:3,blizzard:6,rain:2,storm:4}[condition.id]??0;return {season:season.name,phase:season.phase,temperature:base+season.offset+day-weatherCold};}
+  function winterAt(id,pos,elapsed,clock){const threshold=winterThresholds[id];if(threshold===undefined)return {enter:false,stay:false};const c=climate(pos,elapsed,clock);return {...c,enter:c.phase>=2.65&&c.temperature<=threshold,stay:(c.phase>=2.5||c.phase<.30)&&c.temperature<threshold+4};}
+  function winterReady(animal,condition,dt){if(!animal.winter&&!condition.enter)return false;const winter=animal.winter||(animal.winter={cold:0,cooldown:0});winter.cooldown=Math.max(0,winter.cooldown-dt);winter.cold=clamp(winter.cold+(condition.enter&&winter.cooldown<=0?dt:-dt*2),0,12);return winter.cold>=12;}
+  function wakeWinter(animal){animal.winter={cold:0,cooldown:45};}
+  const wintering=animal=>animal.state==='wintering'||animal.state==='hibernating';
+  function captureWinter(animal){const w=animal.winter;return w&&(w.cold>0||w.cooldown>0)?{winter:{...w}}:{};}
+  function validWinter(w){return w===undefined||w&&Number.isFinite(w.cold)&&w.cold>=0&&w.cold<=12&&Number.isFinite(w.cooldown)&&w.cooldown>=0&&w.cooldown<=45;}
   // 连续噪声使相邻区域共享天气锋面；大尺度气候决定降水形态。
   function random(seed,x,z,slot,salt=0){let n=(seed^Math.imul(x,374761393)^Math.imul(z,668265263)^Math.imul(slot,1274126177)^salt)>>>0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;}
   function field(seed,x,z,slot,salt){const ix=Math.floor(x/cellSize),iz=Math.floor(z/cellSize),u=x/cellSize-ix,v=z/cellSize-iz,a=u*u*(3-2*u),b=v*v*(3-2*v);return mix(mix(random(seed,ix,iz,slot,salt),random(seed,ix+1,iz,slot,salt),a),mix(random(seed,ix,iz+1,slot,salt),random(seed,ix+1,iz+1,slot,salt),a),b);}
   function sample(pos,elapsed,seed=V.currentSeed()??19341){
     const biome=V.biomeAt(pos.x,pos.z),climate=V.seaBiomes.includes(biome)?'sea':Object.hasOwn(climates,biome)?biome:'temperate';
     const slot=Math.floor(Math.max(0,elapsed)/period),options=climates[climate],value=field(seed,pos.x,pos.z,slot,0x1a51b006),choice=clamp(.5+(value-.5)*1.5,0,.9999);
-    const profile=profiles[options[Math.floor(choice*options.length)]],angle=field(seed,pos.x,pos.z,slot,0x62a1f3)*Math.PI*2;
+    let kind=options[Math.floor(choice*options.length)];const cold=seasonAt(elapsed).offset+(climateTemperatures[biome]??11)<=1&&!V.seaBiomes.includes(biome);if(cold&&kind==='rain')kind='snow';else if(cold&&kind==='storm')kind='blizzard';
+    const profile=profiles[kind],angle=field(seed,pos.x,pos.z,slot,0x62a1f3)*Math.PI*2;
     return {...profile,biome,slot,angle};
   }
   function protectedAt(pos){return pos.y<-.1&&V.wetGround(pos.x,pos.z)||pos.y<V.baseHeight(pos.x,pos.z)-6&&!V.wetGround(pos.x,pos.z);}
@@ -59,5 +72,5 @@
       return this;
     }
   }
-  window.WildvaleWeather={profiles,period,sample,protectedAt,movement,WeatherVisuals};
+  window.WildvaleWeather={profiles,period,sample,protectedAt,movement,WeatherVisuals,seasonLength,seasonAt,climate,winterAt,winterReady,wakeWinter,wintering,captureWinter,validWinter,winterThresholds};
 })();
