@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>荒脊 · 北岚山谷</title>
-  <link rel="stylesheet" href="style.css?v=6b09724202dccd0e">
+  <link rel="stylesheet" href="style.css?v=1719e34f347a2d1e">
 </head>
 <body>
   <main id="game" aria-label="荒脊三维山谷"></main>
@@ -24,7 +24,7 @@
   </div>
   <div id="mobileControls" class="touch-controls hidden" aria-label="触屏操作">
     <nav class="touch-menu" aria-label="游戏菜单">
-      <button id="touchMap" type="button">地图</button><button id="touchBag" type="button">物资</button><button id="touchPause" type="button">设置</button>
+      <button id="touchPetSkill" type="button" class="hidden">兽技</button><button id="touchMap" type="button">地图</button><button id="touchBag" type="button">物资</button><button id="touchPause" type="button">设置</button>
     </nav>
     <div id="touchStick" class="touch-stick" aria-label="移动摇杆"><div class="stick-guides"></div><div id="touchKnob" class="stick-knob"></div></div>
     <button id="touchRun" class="touch-run" type="button" aria-pressed="false">奔跑</button>
@@ -69,6 +69,7 @@
           <div><dt>材料 / 装备</dt><dd><kbd>I</kbd></dd></div>
           <div><dt>自动化工厂</dt><dd><kbd>B</kbd></dd></div>
           <div><dt>宠物与驯养</dt><dd><kbd>P</kbd></dd></div>
+          <div><dt>附近宠物主动技能</dt><dd><kbd>K</kbd></dd></div>
           <div><dt>猎人指南</dt><dd><kbd>F1</kbd></dd></div>
           <div><dt>暂停 / 继续</dt><dd><kbd>Esc</kbd></dd></div>
         </dl></div>
@@ -185,6 +186,7 @@
     <div class="pets-layout"><section class="pet-list" aria-label="生物列表"><h3>伙伴与附近生物</h3><div id="petList"></div></section><section id="petDetail" class="pet-detail hidden"><div class="pet-heading"><h3 id="petTitle"></h3><span id="petSubtitle" class="pet-meta"></span><div id="petAbilityInfo" class="pet-ability-info"></div></div>
       <div class="pet-vital"><span>生命</span><div class="meter"><i id="petHealthBar"></i></div><b id="petHealthValue"></b></div><div class="pet-vital"><span>饥饿</span><div class="meter"><i id="petHungerBar"></i></div><b id="petHungerValue"></b></div>
       <div id="petGrowthSection" class="pet-growth hidden"><div class="pet-work-heading"><h4 id="petLevel">等级 1</h4><span id="petXPValue" class="pet-meta"></span></div><div class="meter" role="progressbar" aria-label="宠物升级经验" id="petXPMeter" aria-valuemin="0" aria-valuemax="100"><i id="petXPBar"></i></div><div id="petGrowthStats" class="pet-growth-stats"></div><div id="petGrowthNext" class="pet-meta"></div></div>
+      <section id="petSkillsSection" class="pet-skills hidden"><div class="pet-work-heading"><h4>技能</h4><span id="petSkillSummary" class="pet-meta"></span></div><div class="pet-skill-row" id="petPassiveOne"><div class="pet-skill-heading"><strong id="petPassiveOneName"></strong><small id="petPassiveOneState"></small></div><p id="petPassiveOneDescription"></p></div><div class="pet-skill-row active-skill" id="petActiveSkill"><div class="pet-skill-heading"><strong id="petActiveName"></strong><small id="petActiveState"></small></div><p id="petActiveDescription"></p><div class="pet-skill-cast"><span id="petSkillStatus" class="pet-meta"></span><button id="petSkillUse" type="button" class="secondary">发动</button></div></div><div class="pet-skill-row special-skill" id="petSpecialSkill"><div class="pet-skill-heading"><strong id="petSpecialName"></strong><small id="petSpecialState"></small></div><p id="petSpecialDescription"></p></div><div class="pet-skill-row" id="petPassiveTwo"><div class="pet-skill-heading"><strong id="petPassiveTwoName"></strong><small id="petPassiveTwoState"></small></div><p id="petPassiveTwoDescription"></p></div></section>
       <div class="pet-genetics" id="petGenetics"><div class="pet-work-heading"><h4>先天属性</h4><span id="petMutation" class="pet-meta"></span></div><div id="petGenes" class="pet-genes-grid"></div><div id="petFamily" class="pet-meta"></div><div id="petBreedingState" class="pet-meta"></div></div>
       <div id="petWildStats"><div class="pet-vital"><span>驯养</span><div class="meter"><i id="petBondBar"></i></div><b id="petBondValue"></b></div><div class="pet-vital"><span>安眠</span><div class="meter"><i id="petSleepBar"></i></div><b id="petSleepValue"></b></div></div>
       <div class="pet-section"><div id="petFeedState" class="pet-meta"></div><div class="pet-button-row"><button id="petFeedPlant">喂植物饲料</button><button id="petFeedMeat">喂肉食</button></div></div>
@@ -211,9 +213,9 @@
   <section id="guide" class="veil hidden"><div class="dialog panel guide"><div class="eyebrow">猎人指南</div><h2>北岚巨兽图鉴</h2><div class="species-guide"><article><h3>岩脊 · 岩甲巨兽</h3><p>杂食，偏爱苔食点，重踏、正面突袭；尾部可断裂，重伤腿提供岩甲。</p></article><article><h3>峰角 · 高地角兽</h3><p>草食，常在草甸活动。直线冲锋、兽角横扫、甩头；左右峰角可以折断。</p></article><article><h3>棘背 · 沼地鳄兽</h3><p>掠食，饥饿时寻找山羚。扑咬、尾扫、翻滚；肩棘与腰棘可破坏。</p></article><article><h3>栖息与冲突</h3><p>巨兽疲惫时回栖息地休息，重伤时尝试逃走。不同种类可能因食物、领地或追逐猎人发生战斗。通过足迹、环境和动物活动寻找它们。地图记录到访过的栖息地。</p></article><article><h3>种群记录</h3><div id="populationGuide"></div><p>成年巨兽结群、护幼；安全且食物充足时繁殖。幼崽逐渐长大，个体死亡会减少种群。</p></article></div><p class="desktop-only">E 攀登与采集，W/S 沿躯体移动，A/D 绕身体，左键挥刀，空格跃下，右键闪避。I 查看材料，营地 E 制作装备。</p><p class="mobile-only">互动键攀登和采集，摇杆沿躯体移动或绕行，割伤键挥刀，跃下键脱离巨兽，闪避键躲避攻击。物资键查看材料，营地互动制作装备。</p><button id="closeGuide">返回狩猎</button></div></section>
   <section id="map" class="veil hidden"><div class="dialog panel map-dialog"><div class="eyebrow">山谷地形图</div><h2>北岚山谷</h2><label class="map-depth">地下深度 <select id="mapDepth"><option value="all">全部</option><option value="0">0–25 米</option><option value="25">25–50 米</option><option value="50">50–75 米</option><option value="75">75–100 米</option></select></label><canvas id="mapCanvas" width="540" height="540"></canvas><div class="biome-legend" id="biomeLegend"><span><i style="background:#64805a"></i>松林</span><span><i style="background:#b4ad70"></i>草原</span><span><i style="background:#6c9077"></i>湿地</span><span><i style="background:#9d9a8e"></i>岩岭</span><span><i style="background:#52868c"></i>湖泊</span></div><div class="note"><span id="mapSeed"></span>　北 ↑　<span class="gold">■ 营地与已发现栖息地</span>　<span class="blue">■ 猎人</span><span id="factoryLegend" class="hidden" style="color:#eea46b">　■ 工厂</span><span id="tunnelLegend" class="gold hidden">　■ 已掘通隧道</span><span id="shaftLegend" class="gold hidden">　□ 竖井</span><span id="naturalLegend" class="natural-legend hidden">　<span style="color:#bda4ed">■ 水晶洞</span>　<span style="color:#58b5c2">■ 地下湖泊</span>　<span style="color:#f1814d">■ 熔岩洞</span></span></div><button id="closeMap">返回狩猎 [M]</button></div></section>
   <div id="failure" class="veil hidden"><div class="dialog panel"><h2>无法初始化三维场景</h2><p>请使用支持 WebGL 的现代浏览器打开本页面。</p><p id="error"></p></div></div>
-  <script src="vendor/three.min.js?v=6b09724202dccd0e"></script>
-  <script src="world.js?v=6b09724202dccd0e"></script>
-  <script src="factory.js?v=6b09724202dccd0e"></script>
-  <script src="game.js?v=6b09724202dccd0e"></script>
+  <script src="vendor/three.min.js?v=1719e34f347a2d1e"></script>
+  <script src="world.js?v=1719e34f347a2d1e"></script>
+  <script src="factory.js?v=1719e34f347a2d1e"></script>
+  <script src="game.js?v=1719e34f347a2d1e"></script>
 </body>
 </html>
