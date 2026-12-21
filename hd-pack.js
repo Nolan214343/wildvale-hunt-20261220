@@ -114,7 +114,7 @@
     chunk.hd={old,newMeshes,treeCount:[...groups.values()].reduce((n,g)=>n+g.records.length,0)};updateChunk(chunk);
   }
   function updateChunk(chunk){if(!chunk.hd)return;const dummy=new T.Object3D();for(const {mesh,records} of chunk.hd.newMeshes){for(let i=0;i<records.length;i++){
-      const {pos,scale,rot}=records[i],h=scale[1]/.7,seed=(Math.imul(Math.floor(pos[0]*100),73856093)^Math.imul(Math.floor(pos[2]*100),19349663))>>>0,rng=random(seed);dummy.position.set(pos[0],pos[1]-h*.30-V.excavatedDepth(pos[0],pos[2]),pos[2]);dummy.rotation.set((rng()-.5)*.095,rot[1],(rng()-.5)*.095);dummy.scale.set(h*(.82+rng()*.33),h,h*(.82+rng()*.33));dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+      const {pos,scale,rot,tree}=records[i],h=scale[1]/.7,seed=(Math.imul(Math.floor(pos[0]*100),73856093)^Math.imul(Math.floor(pos[2]*100),19349663))>>>0,rng=random(seed);dummy.position.set(pos[0],pos[1]-h*.30-V.excavatedDepth(pos[0],pos[2]),pos[2]);dummy.rotation.set((rng()-.5)*.095,rot[1],(rng()-.5)*.095);dummy.scale.set(h*(.82+rng()*.33),h,h*(.82+rng()*.33));V.treePose(tree,dummy);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
     }mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}}
   function setChunk(chunk,active){if(active)prepareChunk(chunk);if(!chunk.hd)return;for(const mesh of chunk.hd.old)mesh.visible=!active;for(const {mesh} of chunk.hd.newMeshes)mesh.visible=active;}
   function releaseChunk(chunk){if(chunk.hd)for(const {mesh} of chunk.hd.newMeshes)mesh.dispose();}

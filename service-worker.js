@@ -1,5 +1,5 @@
 /* 缓存经过版本校验的完整游戏资源，离线时也可加载相同版本。 */
-const CACHE_VERSION='de839cd173152eb1';
+const CACHE_VERSION='0e9dd75f1ef90f0d';
 const CACHE_PREFIX='wildvale-web-';
 const CACHE_NAME=CACHE_PREFIX+CACHE_VERSION;
 const root=new URL('./',self.location.href);

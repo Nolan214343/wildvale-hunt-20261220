@@ -280,7 +280,7 @@
     const id=biomeAt(x,z,h),extreme=id==='volcano'||id==='frost',biome=worldSeed===null&&!extreme?null:biomes[id];if(seaBiomes.includes(id)){const bed={shallowSea:0xa49a70,reef:0x7d8771,openSea:0x647d78,deepSea:0x485c67,trench:0x383e4c};return new T.Color(bed[id]).lerp(new T.Color(biome.light),noise(x*.12+51,z*.11+18)*.22);}const c=new T.Color(biome?biome.color:0x779255).lerp(new T.Color(biome?biome.light:0xa9ae76),noise(x*.029+51,z*.027+18));if(!extreme){if(terrainVersion===1||id==='rock')c.lerp(new T.Color(0x989d94),clamp((h-14)/18,0,1));const d=pathDistance(x,z);c.lerp(new T.Color(0xc1ab7d),1-smooth((d-1.7)/2.3));if(h<2.5)c.lerp(new T.Color(0xc8b181),1-clamp(h/2.5,0,1));}return c;}
   function buildWorld(scene){
     const generated=worldSeed!==null,rng=rand(generated?worldSeed^0x7f4a7c15:19341);const R=(a,b)=>mix(a,b,rng());const world=group(scene);const obstacles=[], herbs=[], tracks=[];
-    const stream={root:group(world),active:new Map(),layouts:new Map(),created:0,released:0,center:null,terrainMaterial:G?G.material({vertexColors:true,roughness:.96,flatShading:false},'ground'):new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})};
+    const stream={root:group(world),active:new Map(),layouts:new Map(),treeLayouts:new Map(),forestChanges:new Map(),forestPicked:new Set(),created:0,released:0,center:null,terrainMaterial:G?G.material({vertexColors:true,roughness:.96,flatShading:false},'ground'):new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})};
     stream.root.name='区块场景';
     // 远景山峰不再创建网格，但保留过去版本的随机数序列，确保矿脉、资源和种群位置不变。
     for(let i=0;i<28;i++){R(224,264);R(65,115);R(35,58);R(-16,16);for(let j=0;j<10;j++)R(.82,1.3);R(-17,17);R(0,PI);}
@@ -289,11 +289,11 @@
     const waterSize=generated?(lakeRadius+14)*2:64;stream.water={size:waterSize,material:waterMat};
     const waves=group(world,[lake.x,.25,lake.z]);waves.userData.chunkChildren=true;const waveMat=new T.MeshBasicMaterial({color:0xa3d5cf,transparent:true,opacity:.26});
     for(let i=0;i<28;i++){let x=R(generated?-lakeRadius:-18,generated?lakeRadius:18),z=R(generated?-lakeRadius:-18,generated?lakeRadius:18);if(height(lake.x+x,lake.z+z)<.1)shape(waves,geo.box,waveMat,[x,0,z],[R(1.2,4.8),.025,R(.06,.15)],[0,R(-.25,.25),0],false);}
-    function instance(g,m,pos,scale,rot=[0,0,0],shadow=true){const id=chunkId(pos[0],pos[2]);if(id===null)return;const biome=biomeAt(pos[0],pos[2]);if([p.grass,p.darkGrass,p.pine,p.pineLight].includes(m)){if(biome==='frost')m=p.snow;else if(biome==='volcano')m=p.ash;}else if([p.rock,p.lightRock].includes(m)){if(biome==='frost')m=p.ice;else if(biome==='volcano')m=p.basalt;}let layout=stream.layouts.get(id);if(!layout){layout=new Map();stream.layouts.set(id,layout);}const key=g.uuid+m.uuid+shadow;let bucket=layout.get(key);if(!bucket){bucket={g,m,shadow,records:[]};layout.set(key,bucket);}bucket.records.push({pos,scale,rot});}
+    function instance(g,m,pos,scale,rot=[0,0,0],shadow=true,tree=null){const id=tree?.chunk??chunkId(pos[0],pos[2]);if(id===null)return;const biome=biomeAt(pos[0],pos[2]);if([p.grass,p.darkGrass,p.pine,p.pineLight].includes(m)){if(biome==='frost')m=p.snow;else if(biome==='volcano')m=p.ash;}else if([p.rock,p.lightRock].includes(m)){if(biome==='frost')m=p.ice;else if(biome==='volcano')m=p.basalt;}let layout=stream.layouts.get(id);if(!layout){layout=new Map();stream.layouts.set(id,layout);}const key=g.uuid+m.uuid+shadow;let bucket=layout.get(key);if(!bucket){bucket={g,m,shadow,records:[]};layout.set(key,bucket);}bucket.records.push({pos,scale,rot,tree});}
     for(let i=0;i<(generated?1500:690);i++){let x=R(-172,172),z=R(-172,172),y=height(x,z);if(y<2||pathDistance(x,z)<5||distance({x,z},camp)<23)continue;if(generated){if(!['forest','riparian'].includes(generationBiomeAt(x,z,y))||speciesList.some(s=>Math.min(Math.hypot(x-s.home[0],z-s.home[1]),Math.hypot(x-s.rest[0],z-s.rest[1]))<23))continue;}else if(Math.hypot(x-30,z-20)<38||speciesList.slice(1).some(s=>Math.hypot(x-s.home[0],z-s.home[1])<25)||noise(x*.025+62,z*.025+19)<.38)continue;
-      let h=R(5,12),w=h*R(.32,.48),a=R(0,PI*2);instance(geo.cyl,p.bark,[x,y+h*.3,z],[h*.085,h*.7,h*.085],[0,a,0]);
-      if(terrainVersion>=2&&biomeAt(x,z)==='riparian'){for(let j=0;j<3;j++)instance(geo.body,j%2?p.pineLight:p.grass,[x+Math.cos(a+j*2.1)*w*.22,y+h*(.68+j*.06),z+Math.sin(a+j*2.1)*w*.22],[w*.86,h*.49,w*.86],[0,a+j*.42,0]);}
-      else for(let j=0;j<3;j++)instance(geo.cone,j%2?p.pineLight:p.pine,[x,y+h*(.40+j*.19),z],[w*(1-.18*j),h*.57,w*(1-.18*j)],[0,a+j*.42,0]);obstacles.push({x,z,r:h*.055});}
+      let h=R(5,12),w=h*R(.32,.48),a=R(0,PI*2);const tree=registerTree(stream,obstacles,x,y,z,h,a);instance(geo.cyl,p.bark,[x,y+h*.3,z],[h*.085,h*.7,h*.085],[0,a,0],true,tree);
+      if(terrainVersion>=2&&biomeAt(x,z)==='riparian'){for(let j=0;j<3;j++)instance(geo.body,j%2?p.pineLight:p.grass,[x+Math.cos(a+j*2.1)*w*.22,y+h*(.68+j*.06),z+Math.sin(a+j*2.1)*w*.22],[w*.86,h*.49,w*.86],[0,a+j*.42,0],true,tree);}
+      else for(let j=0;j<3;j++)instance(geo.cone,j%2?p.pineLight:p.pine,[x,y+h*(.40+j*.19),z],[w*(1-.18*j),h*.57,w*(1-.18*j)],[0,a+j*.42,0],true,tree);}
     for(let i=0;i<(generated?520:265);i++){let x=R(-168,168),z=R(-168,168),y=height(x,z);if(y<.7||pathDistance(x,z)<4||distance({x,z},camp)<15)continue;if(generated){if(speciesList.some(s=>Math.min(Math.hypot(x-s.home[0],z-s.home[1]),Math.hypot(x-s.rest[0],z-s.rest[1]))<15))continue;if(!['rock','volcano','frost','alpine'].includes(generationBiomeAt(x,z,y))&&R(0,1)>.19)continue;}else if(Math.hypot(x-25,z-22)<18||speciesList.slice(1).some(s=>Math.hypot(x-s.home[0],z-s.home[1])<18))continue;let s=R(.45,3.8)*(y>16?1.8:1);instance(geo.rock,i%4===0?p.lightRock:p.rock,[x,y+s*.17,z],[s*1.6,s,s*1.26],[R(-.3,.3),R(0,PI*2),R(-.3,.3)]);if(s>2.1)obstacles.push({x,z,r:s*.65});}
     for(let i=0;i<1900;i++){let x=R(-168,168),z=R(-168,168),y=height(x,z);if(y<1.4||pathDistance(x,z)<2.8||distance({x,z},camp)<11)continue;const biome=generated?generationBiomeAt(x,z,y):null;if(['rock','frost','volcano'].includes(biome)&&R(0,1)>.15)continue;if(terrainVersion>=2&&biome==='scrub'){if(R(0,1)<.45){const s=R(.5,1.2);instance(geo.body,p.darkGrass,[x,y+s*.22,z],[s*1.35,s*.65,s],[0,R(0,PI*2),0],false);}continue;}let s=R(.28,1.04)*(biome==='alpine'?.55:1);instance(geo.cone,i%3?p.grass:p.darkGrass,[x,y+s*.27,z],[s*.44,s,s*.38],[R(-.2,.2),R(0,PI*2),R(-.35,.35)],false);}
     if(generated){for(let i=0;i<410;i++){const x=R(lake.x-lakeRadius-17,lake.x+lakeRadius+17),z=R(lake.z-lakeRadius-17,lake.z+lakeRadius+17),y=height(x,z);if(y<.2||y>5.2||generationBiomeAt(x,z,y)!=='wetland')continue;const h=R(.75,2.05);for(let j=0;j<3;j++)instance(geo.cone,p.darkGrass,[x+(j-1)*.22,y+h*.45,z],[.11,h,.11],[R(-.2,.2),R(0,6.28),R(-.19,.19)],false);}}
@@ -411,10 +411,9 @@
       const x=b.x+r(1,b.w-1),z=b.z+r(1,b.h-1),y=baseHeight(x,z),biome=biomeAt(x,z,y);if(y<.5)continue;
       const angle=r(0,PI*2),s=r(.4,1.7),wooded=biome==='forest'||biome==='riparian'||biome==='island';
       if(wooded&&i<11&&!world.mining.veins.some(v=>Math.hypot(x-v.x,z-v.z)<4)){
-        const h=r(5,11),w=h*.39;put(geo.cyl,p.bark,[x,y+h*.30,z],[h*.085,h*.7,h*.085],[0,angle,0]);
-        if(biome==='island')for(let j=0;j<6;j++){const a=angle+j*PI/3;put(geo.body,p.pineLight,[x+Math.cos(a)*w*.38,y+h*.72,z+Math.sin(a)*w*.38],[w*.85,.43,w*.36],[0,-a,.16],false);}
-        else for(let j=0;j<3;j++)put(biome==='forest'?geo.cone:geo.body,j%2?p.pineLight:p.pine,[x,y+h*(.44+j*.18),z],[w*(1-j*.17),h*.51,w*(1-j*.17)],[0,angle+j*.43,0]);
-        world.obstacles.push({x,z,r:h*.055,remote:id});
+        const h=r(5,11),w=h*.39,tree=registerTree(world.stream,world.obstacles,x,y,z,h,angle,id);put(geo.cyl,p.bark,[x,y+h*.30,z],[h*.085,h*.7,h*.085],[0,angle,0],true,tree);
+        if(biome==='island')for(let j=0;j<6;j++){const a=angle+j*PI/3;put(geo.body,p.pineLight,[x+Math.cos(a)*w*.38,y+h*.72,z+Math.sin(a)*w*.38],[w*.85,.43,w*.36],[0,-a,.16],false,tree);}
+        else for(let j=0;j<3;j++)put(biome==='forest'?geo.cone:geo.body,j%2?p.pineLight:p.pine,[x,y+h*(.44+j*.18),z],[w*(1-j*.17),h*.51,w*(1-j*.17)],[0,angle+j*.43,0],true,tree);
       }else if(['rock','volcano','frost','alpine'].includes(biome)&&i<19){put(geo.rock,p.rock,[x,y+s*.22,z],[s*1.55,s,s*1.35],[.12,angle,.18]);if(s>1.4)world.obstacles.push({x,z,r:s*.65,remote:id});}
       else if(biome==='scrub'){put(geo.body,p.darkGrass,[x,y+s*.15,z],[s*.82,s*.45,s*.8],[0,angle,0],false);}
       else if(!['volcano','frost'].includes(biome)&&(biome!=='coast'||i%7===0)){put(geo.cone,p.grass,[x,y+s*.2,z],[s*.36,s*.6,s*.38],[0,angle,.12],false);}
@@ -439,7 +438,103 @@
     if(G){if(!geometry.getAttribute('uv'))G.planarUV(geometry);const normals=geometry.getAttribute('normal'),n=new T.Vector3();for(let z=0;z<=h;z++)for(let x=0;x<=w;x++){if(x!==0&&x!==w&&z!==0&&z!==h)continue;const wx=(gx+x)*TERRAIN_STEP-EXTENT,wz=(gz+z)*TERRAIN_STEP-EXTENT;n.set(terrainHeight(wx-1,wz)-terrainHeight(wx+1,wz),2,terrainHeight(wx,wz-1)-terrainHeight(wx,wz+1)).normalize();normals.setXYZ(z*stride+x,n.x,n.y,n.z);}normals.needsUpdate=true;G.refreshCover(chunk.cover,excavatedDepth);}
     geometry.computeBoundingSphere();
   }
-  function updateChunkInstances(chunk){const dummy=new T.Object3D();for(const bucket of chunk.instances){for(let i=0;i<bucket.records.length;i++){const {pos,scale,rot}=bucket.records[i];dummy.position.set(pos[0],pos[1]-excavatedDepth(pos[0],pos[2]),pos[2]);dummy.scale.set(...scale);dummy.rotation.set(...rot);dummy.updateMatrix();bucket.mesh.setMatrixAt(i,dummy.matrix);}bucket.mesh.instanceMatrix.needsUpdate=true;bucket.mesh.computeBoundingSphere();}window.WildvaleHD?.updateChunk(chunk);}
+  const TREE_HEALTH=12;
+  // 树木位置仍由原来的地图种子生成，只有砍伤、倒伏和已采集的木材才写入存档。
+  function registerTree(stream,obstacles,x,y,z,h,angle,remote){
+    const id=`${Math.round(x*10000)}:${Math.round(z*10000)}`,chunk=chunkId(x,z),state=stream.forestChanges.get(id)||null;
+    const obstacle={x,z,r:h*.055,...(remote===undefined?{}:{remote})};
+    const tree={id,chunk,x,y,z,h,angle,r:h*.055,state,obstacle,fall:null,stump:null,logs:null};
+    if(!stream.treeLayouts.has(chunk))stream.treeLayouts.set(chunk,[]);
+    stream.treeLayouts.get(chunk).push(tree);if(!treeFelled(tree))obstacles.push(obstacle);return tree;
+  }
+  const treeFelled=tree=>Boolean(tree?.state?.damage>=TREE_HEALTH);
+  function treePosition(tree){return ground(tree.x,tree.z);}
+  function treePose(tree,dummy){
+    if(!treeFelled(tree))return;
+    if(!tree.fall){dummy.scale.setScalar(0);return;}
+    const axis=new T.Vector3(Math.cos(tree.state.angle),0,-Math.sin(tree.state.angle)),rotation=new T.Quaternion().setFromAxisAngle(axis,tree.fall.progress**2*PI*.5),base=treePosition(tree);
+    dummy.position.sub(base).applyQuaternion(rotation).add(base);dummy.quaternion.premultiply(rotation);
+  }
+  function makeLooseForestResource(chunk,id,type,x,z,quantity,picked){
+    const visual=group(chunk.root,ground(x,z,.06).toArray());
+    if(type==='wood')for(let i=0;i<3;i++)beam(visual,p.wood,[-.43,.06,-.32+i*.27],[.44,.10,.24-i*.22],.13);
+    else for(let i=0;i<3;i++)rock(visual,p.lightRock,[-.26+i*.26,.09,(i%2)*.20],[.29,.20,.25],[.2,i*.63,.3]);
+    const item={id,type,x,z,quantity,visual};visual.visible=!picked.has(id);chunk.forestPickups.push(item);
+  }
+  function loadForestPickups(world,chunk){
+    const picked=world.stream.forestPicked,b=chunkArea(chunk.id);
+    for(const [id,type,x,z,quantity] of [['camp-wood','wood',camp.x+4,camp.z+6,2],['camp-stone','stone',camp.x-3,camp.z+6,3]])if(chunkId(x,z)===chunk.id)makeLooseForestResource(chunk,id,type,x,z,quantity,picked);
+    const random=regionRandom(chunk.id,0x4b27aa91);
+    for(const type of ['wood','stone'])for(let i=0;i<9;i++){
+      const x=b.x+1+random()*(b.w-2),z=b.z+1+random()*(b.h-2),kind=biomeAt(x,z);
+      if(height(x,z)<.8||wetGround(x,z)||protectedGround(x,z)||type==='wood'&&!['forest','riparian','grass','alpine','island','scrub'].includes(kind))continue;
+      makeLooseForestResource(chunk,`${chunk.id}:${type}`,type,x,z,type==='wood'?1:2,picked);break;
+    }
+  }
+  function refreshForestVisuals(chunk){
+    for(const item of chunk.forestPickups)item.visual.position.copy(ground(item.x,item.z,.06));
+    for(const tree of chunk.trees){
+      if(!treeFelled(tree)){if(tree.stump)tree.stump.visible=false;if(tree.logs)tree.logs.visible=false;continue;}
+      const diameter=tree.h*.085;
+      if(!tree.stump){tree.stump=group(chunk.root);shape(tree.stump,geo.cyl,p.bark,[0,.19,0],[diameter,.38,diameter]);shape(tree.stump,geo.cyl,p.wood,[0,.39,0],[diameter*.96,.055,diameter*.96]);}
+      tree.stump.position.copy(treePosition(tree));tree.stump.visible=true;
+      if(!tree.logs){tree.logs=group(chunk.root);for(let i=0;i<3;i++){const length=1.1+tree.h*.08,x=(i-1)*diameter*.57,y=diameter*.30;shape(tree.logs,geo.cyl,p.bark,[x,y,0],[diameter*.68,length,diameter*.68],[PI/2,0,0]);for(const side of [-1,1])shape(tree.logs,geo.cyl,p.wood,[x,y,side*length*.5],[diameter*.64,.035,diameter*.64],[PI/2,0,0]);}}
+      const reach=Math.min(3.3,tree.h*.36);let x=tree.x,z=tree.z;
+      // 优先将原木落在倒伏方向的稳定地面，避免靠水或悬崖的树掉出可采集范围。
+      for(const offset of [reach,reach*.55,reach*.24]){const nx=tree.x+Math.sin(tree.state.angle)*offset,nz=tree.z+Math.cos(tree.state.angle)*offset;if(!wetGround(nx,nz)&&Math.abs(height(nx,nz)-height(tree.x,tree.z))<1.8){x=nx;z=nz;break;}}
+      tree.logs.position.copy(ground(x,z,.05));tree.logs.rotation.y=tree.state.angle;tree.logs.visible=!tree.fall&&tree.state.wood>0;
+    }
+  }
+  function chopTree(world,tree,strength,player){
+    if(!tree||treeFelled(tree))return null;
+    if(!tree.state){tree.state={damage:0,wood:0,angle:tree.angle};world.stream.forestChanges.set(tree.id,tree.state);}
+    const state=tree.state;state.damage=Math.min(TREE_HEALTH,state.damage+strength);
+    if(treeFelled(tree)){
+      state.wood=Math.max(4,Math.floor(tree.h*.75)+2);state.angle=Math.atan2(tree.x-player.x,tree.z-player.z);tree.fall={progress:0};
+      const i=world.obstacles.indexOf(tree.obstacle);if(i>=0)world.obstacles.splice(i,1);
+      const chunk=world.stream.active.get(tree.chunk);if(chunk)refreshForestVisuals(chunk);
+    }
+    return {felled:treeFelled(tree),damage:state.damage,max:TREE_HEALTH};
+  }
+  function advanceForest(world,dt){
+    for(const chunk of world.stream.active.values()){
+      let changed=false;
+      for(const tree of chunk.trees)if(tree.fall){tree.fall.progress=Math.min(1,tree.fall.progress+dt/1.16);if(tree.fall.progress>=1)tree.fall=null;changed=true;}
+      if(changed)updateChunkInstances(chunk);
+    }
+  }
+  function nearbyTree(world,position,range=3.35){
+    let nearest=null,best=range;
+    for(const chunk of world.stream.active.values())for(const tree of chunk.trees){if(treeFelled(tree))continue;const d=Math.hypot(tree.x-position.x,tree.z-position.z);if(d<best&&Math.abs(height(tree.x,tree.z)-position.y)<2){nearest=tree;best=d;}}
+    return nearest;
+  }
+  function nearbyForestResource(world,position,range=2.25){
+    let nearest=null,best=range;
+    for(const chunk of world.stream.active.values()){
+      for(const item of chunk.forestPickups){if(!item.visual.visible)continue;const d=item.visual.position.distanceTo(position);if(d<best){nearest=item;best=d;}}
+      for(const tree of chunk.trees){if(!tree.logs?.visible)continue;const d=tree.logs.position.distanceTo(position);if(d<best){nearest={tree,type:'wood',quantity:tree.state.wood,visual:tree.logs};best=d;}}
+    }return nearest;
+  }
+  function collectForestResource(world,item){
+    if(!item?.visual.visible)return 0;
+    const quantity=item.tree?item.tree.state.wood:item.quantity;
+    if(item.tree)item.tree.state.wood=0;else world.stream.forestPicked.add(item.id);
+    item.visual.visible=false;return quantity;
+  }
+  function captureForest(world){return {trees:[...world.stream.forestChanges].sort(([a],[b])=>a.localeCompare(b)).map(([id,state])=>[id,state.damage,state.wood,state.angle]),picked:[...world.stream.forestPicked].sort()};}
+  function validForest(data){
+    if(data===undefined)return true;
+    if(!data||!Array.isArray(data.trees)||!Array.isArray(data.picked))return false;
+    const ids=new Set();for(const row of data.trees){if(!Array.isArray(row)||row.length!==4)return false;const [id,damage,wood,angle]=row;if(typeof id!=='string'||!/^[-]?\d{1,10}:[-]?\d{1,10}$/.test(id)||ids.has(id)||id.split(':').some(value=>Math.abs(Number(value))>EXTENT*10000)||!Number.isInteger(damage)||damage<1||damage>TREE_HEALTH||!Number.isInteger(wood)||wood<0||wood>14||damage<TREE_HEALTH&&wood!==0||!Number.isFinite(angle))return false;ids.add(id);}
+    const pickups=new Set();return data.picked.every(id=>{if(typeof id!=='string'||pickups.has(id))return false;pickups.add(id);return id==='camp-wood'||id==='camp-stone'||/^\d+:(wood|stone)$/.test(id)&&Number(id.split(':')[0])<CHUNK_COUNT*CHUNK_COUNT;});
+  }
+  function restoreForest(world,data){
+    const stream=world.stream;stream.forestChanges.clear();stream.forestPicked.clear();
+    for(const [id,damage,wood,angle] of data?.trees||[])stream.forestChanges.set(id,{damage,wood,angle});for(const id of data?.picked||[])stream.forestPicked.add(id);
+    for(const trees of stream.treeLayouts.values())for(const tree of trees){tree.state=stream.forestChanges.get(tree.id)||null;tree.fall=null;const index=world.obstacles.indexOf(tree.obstacle);if(treeFelled(tree)){if(index>=0)world.obstacles.splice(index,1);}else if(index<0)world.obstacles.push(tree.obstacle);}
+    for(const chunk of stream.active.values()){for(const item of chunk.forestPickups)item.visual.visible=!stream.forestPicked.has(item.id);updateChunkInstances(chunk);}
+  }
+  function updateChunkInstances(chunk){const dummy=new T.Object3D();for(const bucket of chunk.instances){for(let i=0;i<bucket.records.length;i++){const {pos,scale,rot,tree}=bucket.records[i];dummy.position.set(pos[0],pos[1]-excavatedDepth(pos[0],pos[2]),pos[2]);dummy.scale.set(...scale);dummy.rotation.set(...rot);treePose(tree,dummy);dummy.updateMatrix();bucket.mesh.setMatrixAt(i,dummy.matrix);}bucket.mesh.instanceMatrix.needsUpdate=true;bucket.mesh.computeBoundingSphere();}refreshForestVisuals(chunk);window.WildvaleHD?.updateChunk(chunk);}
   function loadChunk(world,id){const stream=world.stream,bounds=chunkBounds(id),root=group(stream.root),geometry=new T.BufferGeometry(),count=(bounds.w+1)*(bounds.h+1);root.name=`区块 ${id%CHUNK_COUNT},${Math.floor(id/CHUNK_COUNT)}`;
     if(remoteChunk(id)){ensureRemoteChunk(world,id);for(const object of stream.remoteObjects.get(id)||[])world.world.add(object);populateRemoteLayout(world,id);}
     geometry.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(count*3),3));geometry.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(count*3),3));geometry.setIndex(new T.BufferAttribute(new Uint16Array(bounds.w*bounds.h*6),1));const terrain=new T.Mesh(geometry,stream.terrainMaterial);terrain.receiveShadow=true;root.add(terrain);
@@ -458,9 +553,9 @@
     }else if(maxX>minX&&maxZ>minZ){const cx=(minX+maxX)/2,cz=(maxZ+minZ)/2,mesh=new T.PlaneGeometry(maxX-minX,maxZ-minZ,G?Math.max(1,Math.ceil((maxX-minX)/2)):1,G?Math.max(1,Math.ceil((maxZ-minZ)/2)):1);if(G)G.setWaterDepth(mesh,(x,y)=>.18-baseHeight(cx+x,cz-y));water=shape(root,mesh,stream.water.material,[cx,.18,cz],[1,1,1],[-PI/2,0,0],false);}
     const cave=new T.Mesh(new T.BufferGeometry(),world.mining.caveMaterial);cave.castShadow=true;cave.receiveShadow=true;cave.visible=false;root.add(cave);
     const cover=G?G.buildCover(bounds,{extent:EXTENT,seed:worldSeed},{height,depth:excavatedDepth,biomeAt,wetGround,pathDistance,camp}):null;if(cover)root.add(cover);
-    const chunk={id,root,bounds,terrain,instances,water,cave,cover,relief:null};stream.active.set(id,chunk);stream.created++;updateChunkTerrain(world,chunk);updateChunkInstances(chunk);refreshCaveChunk(world,chunk);return chunk;
+    const chunk={id,root,bounds,terrain,instances,water,cave,cover,relief:null,trees:stream.treeLayouts.get(id)||[],forestPickups:[]};stream.active.set(id,chunk);loadForestPickups(world,chunk);stream.created++;updateChunkTerrain(world,chunk);updateChunkInstances(chunk);refreshCaveChunk(world,chunk);return chunk;
   }
-  function unloadChunk(world,id){const stream=world.stream,chunk=stream.active.get(id);if(!chunk)return;window.WildvaleHD?.releaseChunk(chunk);chunk.terrain.geometry.dispose();chunk.cave.geometry.dispose();chunk.water?.geometry.dispose();chunk.cover?.dispose();for(const bucket of chunk.instances)bucket.mesh.dispose();stream.root.remove(chunk.root);stream.active.delete(id);stream.released++;if(remoteChunk(id)){stream.layouts.delete(id);world.obstacles=world.obstacles.filter(o=>o.remote!==id);for(const object of stream.remoteObjects.get(id)||[])world.world.remove(object);}}
+  function unloadChunk(world,id){const stream=world.stream,chunk=stream.active.get(id);if(!chunk)return;window.WildvaleHD?.releaseChunk(chunk);for(const tree of chunk.trees){tree.fall=null;tree.stump=null;tree.logs=null;}chunk.terrain.geometry.dispose();chunk.cave.geometry.dispose();chunk.water?.geometry.dispose();chunk.cover?.dispose();for(const bucket of chunk.instances)bucket.mesh.dispose();stream.root.remove(chunk.root);stream.active.delete(id);stream.released++;if(remoteChunk(id)){stream.layouts.delete(id);stream.treeLayouts.delete(id);world.obstacles=world.obstacles.filter(o=>o.remote!==id);for(const object of stream.remoteObjects.get(id)||[])world.world.remove(object);}}
   function updateChunks(world,pos){const stream=world.stream,center=chunkId(pos.x,pos.z);if(center===null||center===stream.center)return false;stream.center=center;const cx=center%CHUNK_COUNT,cz=Math.floor(center/CHUNK_COUNT),wanted=new Set();for(let z=Math.max(0,cz-CHUNK_RADIUS);z<=Math.min(CHUNK_COUNT-1,cz+CHUNK_RADIUS);z++)for(let x=Math.max(0,cx-CHUNK_RADIUS);x<=Math.min(CHUNK_COUNT-1,cx+CHUNK_RADIUS);x++)wanted.add(z*CHUNK_COUNT+x);
     for(const id of [...stream.active.keys()])if(!wanted.has(id))unloadChunk(world,id);for(const id of wanted)if(!stream.active.has(id))loadChunk(world,id);return true;
   }
@@ -866,6 +961,11 @@
     const sleepBow=group(grip);box(sleepBow,p.wood,[0,-.05,.12],[.17,.24,.65]);box(sleepBow,p.leather,[0,-.16,-.03],[.16,.3,.22],[.18,0,0]);beam(sleepBow,p.wood,[0,.14,.31],[-.54,.14,.45],.1);beam(sleepBow,p.wood,[-.54,.14,.45],[-.75,.14,.16],.09);beam(sleepBow,p.wood,[0,.14,.31],[.54,.14,.45],.1);beam(sleepBow,p.wood,[.54,.14,.45],[.75,.14,.16],.09);beam(sleepBow,p.bone,[-.75,.14,.16],[0,.14,-.06],.025);beam(sleepBow,p.bone,[0,.14,-.06],[.75,.14,.16],.025);beam(sleepBow,p.blue,[0,.21,.04],[0,.21,.75],.065,true);sleepBow.visible=false;
     const copperPick=pickaxe.clone(true);grip.add(copperPick);copperPick.traverse(node=>{if(node.isMesh&&node.material===p.steel)node.material=p.bronze;});copperPick.visible=false;
     const copperSword=blade.clone(true);grip.add(copperSword);copperSword.scale.setScalar(.8);copperSword.traverse(node=>{if(node.isMesh&&node.material===p.steel)node.material=p.bronze;});copperSword.visible=false;
+    // 斧刃、木柄和握持点独立建模，三种材料共用同一握柄及切换逻辑。
+    const axeOutline=new T.Shape();axeOutline.moveTo(-.13,.77);axeOutline.lineTo(-.18,1.03);axeOutline.lineTo(.18,1.10);axeOutline.quadraticCurveTo(.39,1.26,.50,1.24);axeOutline.quadraticCurveTo(.59,.93,.50,.65);axeOutline.lineTo(.18,.80);axeOutline.closePath();
+    const axeHead=new T.ExtrudeGeometry(axeOutline,{depth:.09,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.028,bevelThickness:.028});axeHead.translate(0,0,-.045);
+    function makeAxe(material){const axe=group(grip);axe.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-.34,.35,.88).normalize());beam(axe,p.wood,[0,-.25,0],[0,1.14,0],.13);shape(axe,axeHead,material,[0,0,0],[1,1,1]);for(let i=0;i<3;i++)box(axe,p.leather,[0,.76+i*.095,0],[.18,.045,.22],[0,0,.27]);axe.visible=false;return axe;}
+    const stoneAxe=makeAxe(p.rock),copperAxe=makeAxe(p.bronze),ironAxe=makeAxe(p.steel);
     function drill(industrial){const model=group(grip);model.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-.26,.20,.94).normalize());box(model,p.leather,[0,-.23,0],[.17,.45,.21]);shape(model,geo.cyl,industrial?p.blue:p.bronze,[0,.24,0],[.38,.62,.38]);box(model,p.armor,[0,.62,0],[.46,.17,.38]);beam(model,p.steel,[0,.67,0],[0,1.28,0],.17,true);for(let i=0;i<4;i++)box(model,p.steel,[0,.71+i*.11,0],[.38-i*.05,.065,.14],[0,i*.75,0]);box(model,industrial?p.gold:p.wood,[.18,.15,0],[.21,.43,.22]);model.visible=false;return model;}
     const steamDrill=drill(false),electricDrill=drill(true),steamHammer=group(grip);steamHammer.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-.36,.35,.86).normalize());beam(steamHammer,p.armor,[0,-.45,0],[0,1.12,0],.16);box(steamHammer,p.bronze,[0,.92,0],[.36,.47,.36]);box(steamHammer,p.steel,[0,1.22,0],[1.0,.34,.36]);box(steamHammer,p.armor,[.45,1.22,0],[.18,.45,.45]);steamHammer.visible=false;
     // 制作后的装备具有独立外观，初始猎人不携带这些部件。
@@ -873,7 +973,7 @@
     const armor=group(model);rock(armor,p.lightRock,[-.35,1.43,.035],[.39,.40,.50],[-.12,0,.25]);rock(armor,p.lightRock,[.35,1.43,.035],[.39,.40,.50],[-.12,0,-.25]);rock(armor,p.rock,[0,1.19,.24],[.48,.44,.19]);armor.visible=false;
     const hornBoots=[ll,rl].map(leg=>{const g=group(leg);rock(g,p.bone,[0,-.60,.07],[.30,.31,.38]);beam(g,p.bone,[0,-.48,-.08],[0,-.38,.18],.18,true);g.visible=false;return g;});
     const spineBracers=[la,ra].map(arm=>{const g=group(arm);rock(g,p.pineLight,[0,-.40,0],[.28,.34,.29]);beam(g,p.bone,[.10,-.41,0],[.32,-.30,.02],.14,true);g.visible=false;return g;});
-    return {root,model,la,ra,ll,rl,cape,grip,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
+    return {root,model,la,ra,ll,rl,cape,grip,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,stoneAxe,copperAxe,ironAxe,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
   }
-  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,marineAt,marineLayer,seaBiomes,marineResources,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
+  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,marineAt,marineLayer,seaBiomes,marineResources,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,treePose,treeFelled,nearbyTree,chopTree,advanceForest,nearbyForestResource,collectForestResource,captureForest,validForest,restoreForest,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
 })();

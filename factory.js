@@ -4,7 +4,7 @@
   const V=window.Valley,{T,p,geo,group,shape}=V;
   const $=id=>document.getElementById(id),CELL=4,TICK=.85,MAX_CELLS=400,GRID=4;
   const dirs=[[0,1],[-1,0],[0,-1],[1,0]],arrows=['↑','→','↓','←'];
-  const labels={copper:'铜矿',iron:'铁矿',crystal:'晶矿',sulfur:'硫磺',coal:'煤矿',copperIngot:'铜锭',ironIngot:'铁锭',steel:'钢材',powder:'火药',ammo:'子弹',beltKit:'传送带件',pipeKit:'管道件',cableKit:'线缆件',plantFeed:'草饲料',meatFeed:'肉食',sleepHerb:'眠羽草',sleepDart:'眠羽矢',saddle:'鞍具',steam:'蒸汽动力',power:'电能'};
+  const labels={wood:'木材',stone:'石块',copper:'铜矿',iron:'铁矿',crystal:'晶矿',sulfur:'硫磺',coal:'煤矿',copperIngot:'铜锭',ironIngot:'铁锭',steel:'钢材',powder:'火药',ammo:'子弹',beltKit:'传送带件',pipeKit:'管道件',cableKit:'线缆件',plantFeed:'草饲料',meatFeed:'肉食',sleepHerb:'眠羽草',sleepDart:'眠羽矢',saddle:'鞍具',steam:'蒸汽动力',power:'电能'};
   const oreKinds=['copper','iron','crystal','sulfur','coal'];
   const solid=Object.keys(labels).filter(key=>key!=='steam'&&key!=='power');
   const types={

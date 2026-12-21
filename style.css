@@ -31,6 +31,8 @@
 .scale-symbol{background:#9ab8a4;clip-path:polygon(50% 0,100% 38%,87% 100%,13% 100%,0 38%)}
 .bone-symbol{background:#e4d4ab;clip-path:polygon(25% 0,70% 10%,72% 28%,53% 62%,78% 80%,60% 100%,22% 92%,12% 75%,38% 55%,50% 28%,15% 20%)}
 .sinew-symbol{background:#b88157;border-radius:55% 28% 45% 35%;height:21px;width:12px}
+.wood-symbol{background:repeating-linear-gradient(90deg,#795032 0 3px,#ab7946 3px 6px);width:14px;height:25px;border:2px solid #5e422c;border-radius:4px;box-shadow:inset 0 4px #d5ad79}
+.stone-symbol{background:#a6aa9e;clip-path:polygon(20% 7%,75% 0,100% 40%,81% 100%,25% 91%,0 57%)}
 .leg-symbol{background:#788569;clip-path:polygon(23% 3%,84% 0,100% 33%,76% 100%,15% 82%,0 54%)}
 .plate-symbol{background:#a6b192;clip-path:polygon(16% 8%,85% 0,100% 54%,53% 100%,0 82%,0 36%)}
 .recipe-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
