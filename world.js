@@ -152,15 +152,8 @@
       foodSites.push({kind:'plant',type,position,visual,richness:1,biome,regeneration});
     }
     const wildlife=[];
-    const fur=mat(0xa47c51),paleFur=mat(0xc3b88b),darkFur=mat(0x604b37);
     const wildlifeLayout=generated?[offset(crocSpecies.home,-6,4),offset(crocSpecies.home,6,2),offset(crocSpecies.home,10,-1),offset(crocSpecies.rest,-2,3),offset(crocSpecies.rest,9,6),offset(crocSpecies.home,19,9),offset(rockSpecies.home,0,15),offset(rockSpecies.rest,13,7),offset(hornSpecies.home,-18,11),offset(hornSpecies.rest,3,-5),offset(hornSpecies.home,-5,-7),[forest.x+10,forest.z-13]]:[[-82,59],[-85,54],[-98,59],[-101,71],[-71,65],[-65,74],[18,39],[41,7],[63,-20],[88,-17],[78,-38],[0,52]];
-    for(const [x,z] of wildlifeLayout){
-      if(height(x,z)<.9)continue;const home=ground(x,z),animal=group(world,home.toArray()),model=group(animal);animal.rotation.y=R(0,2*PI);
-      body(model,fur,[0,.89,0],[.81,.73,1.45]);body(model,paleFur,[0,.83,.53],[.48,.60,.76]);const neck=group(model,[0,1.1,.50]);body(neck,fur,[0,.13,.15],[.46,.67,.45]);rock(neck,paleFur,[0,.38,.35],[.45,.42,.62]);
-      for(const side of [-1,1]){rock(neck,darkFur,[side*.21,.51,.22],[.15,.36,.12],[0,side*.22,side*.38]);shape(neck,geo.ball,p.leather,[side*.22,.40,.42],[.075,.095,.095]);}
-      const legs=[];for(let i=0;i<4;i++){const side=i%2?1:-1,l=group(model,[side*.24,.69,i<2?.44:-.46]);beam(l,fur,[0,0,0],[0,-.61,.03],.13);box(l,darkFur,[0,-.62,.04],[.16,.18,.23]);legs.push(l);}
-      rock(model,paleFur,[0,1.02,-.75],[.30,.24,.37]);wildlife.push({kind:'prey',root:animal,model,legs,home,target:home.clone(),alive:true,consumed:false,hp:24,wander:1+R(0,6),phase:R(0,6),respawn:0,foodOwner:null});
-    }
+    for(const [x,z] of wildlifeLayout){if(height(x,z)<.9)continue;wildlife.push(buildPrey(world,ground(x,z),R(0,2*PI),1+R(0,6),R(0,6)));}
     const weaponBench=group(c,[4.2,0,1.4]),gunBench=group(c,[-4.5,0,2.9]);
     for(const bench of [weaponBench,gunBench]){for(const x of [-.85,.85])for(const z of [-.38,.38])box(bench,p.wood,[x,.48,z],[.15,.96,.15]);box(bench,p.wood,[0,1,0],[2.05,.18,1.12]);box(bench,p.armor,[0,.22,0],[1.9,.12,.95]);bench.visible=false;}
     box(weaponBench,p.steel,[.4,1.20,0],[.72,.28,.4]);box(weaponBench,p.armor,[.4,1.14,0],[.4,.26,.32]);beam(weaponBench,p.wood,[-.83,1.14,-.24],[-.14,1.14,.25],.09);box(weaponBench,p.bronze,[-.12,1.15,.27],[.17,.18,.31]);
@@ -173,8 +166,13 @@
     const assembly=techMachines.industrialAssembly;box(assembly,p.armor,[0,.4,0],[2.7,.8,1.7]);box(assembly,p.steel,[0,.88,0],[2.8,.19,1.75]);box(assembly,p.blue,[-.72,1.51,-.24],[.62,1.15,.62]);beam(assembly,p.steel,[-.72,1.9,-.24],[.58,1.9,-.24],.23);beam(assembly,p.bronze,[.58,1.9,-.24],[.58,1.12,-.24],.23);for(let i=0;i<4;i++)box(assembly,p.rock,[-.9+i*.6,1.08,.47],[.37,.22,.34]);
     const generator=techMachines.industrialGenerator;box(generator,p.armor,[0,.22,0],[2,.44,1.45]);shape(generator,geo.cyl,p.blue,[0,.94,0],[1.15,1.55,1.15],[0,0,PI/2]);for(let i=0;i<5;i++)shape(generator,geo.cyl,p.bronze,[-.54+i*.27,.94,0],[1.19,.10,1.19],[0,0,PI/2]);box(generator,p.gold,[.8,1.4,0],[.22,.26,.31]);
     for(const machine of Object.values(techMachines))machine.visible=false;
-    const result={world,obstacles,herbs,tracks,waves,flame,smoke,campLight,habitats,foodSites,wildlife,seed:worldSeed,stream,weaponBench,gunBench,techMachines};result.mining=buildMining(result);refreshTunnels(result);refreshMining(result);return result;
+    const result={world,obstacles,herbs,tracks,waves,flame,smoke,campLight,habitats,foodSites,wildlife,initialWildlifeCount:wildlife.length,seed:worldSeed,stream,weaponBench,gunBench,techMachines};result.mining=buildMining(result);refreshTunnels(result);refreshMining(result);return result;
   }
+  function buildPrey(world,home,heading=0,wander=1,phase=0){const fur=mat(0xa47c51),paleFur=mat(0xc3b88b),darkFur=mat(0x604b37),animal=group(world,home.toArray()),model=group(animal);animal.rotation.y=heading;
+    body(model,fur,[0,.89,0],[.81,.73,1.45]);body(model,paleFur,[0,.83,.53],[.48,.60,.76]);const neck=group(model,[0,1.1,.50]);body(neck,fur,[0,.13,.15],[.46,.67,.45]);rock(neck,paleFur,[0,.38,.35],[.45,.42,.62]);
+    for(const side of [-1,1]){rock(neck,darkFur,[side*.21,.51,.22],[.15,.36,.12],[0,side*.22,side*.38]);shape(neck,geo.ball,p.leather,[side*.22,.40,.42],[.075,.095,.095]);}
+    const legs=[];for(let i=0;i<4;i++){const side=i%2?1:-1,l=group(model,[side*.24,.69,i<2?.44:-.46]);beam(l,fur,[0,0,0],[0,-.61,.03],.13);box(l,darkFur,[0,-.62,.04],[.16,.18,.23]);legs.push(l);}
+    rock(model,paleFur,[0,1.02,-.75],[.30,.24,.37]);return {kind:'prey',root:animal,model,legs,home:home.clone(),target:home.clone(),alive:true,consumed:false,hp:24,wander,phase,respawn:0,foodOwner:null};}
   const minerals={copper:{name:'铜矿',color:0xb96e3e,depth:2.4},iron:{name:'铁矿',color:0x8a9098,depth:4.9},crystal:{name:'晶矿',color:0x70b9ca,depth:7.6},silver:{name:'银矿',color:0xbcc7dd,depth:6.8},amethyst:{name:'紫晶矿',color:0xa375d8,depth:8.5},starCrystal:{name:'星辉晶',color:0xc8a8ff},aquamarine:{name:'水蓝晶矿',color:0x40c9ce},obsidian:{name:'黑曜石',color:0x55445e},firestone:{name:'赤焰矿',color:0xf77f3c},sulfur:{name:'硫磺矿',color:0xead344,depth:11.8},coal:{name:'煤矿',color:0x292b27,depth:15.4}};
   const caveBiomes=[{id:'crystal',name:'水晶洞',color:0xbda4ed,wall:0x605176,floor:0x635b79,roof:0x4d465f,light:0xc6b5ff},{id:'lake',name:'地下湖泊',color:0x58b5c2,wall:0x365b67,floor:0x475b60,roof:0x344953,light:0x99e9ec},{id:'lava',name:'熔岩洞',color:0xf1814d,wall:0x503c36,floor:0x55433c,roof:0x382f31,light:0xffa65f}];
   function chunkId(x,z){if(x<-EXTENT||x>EXTENT||z<-EXTENT||z>EXTENT)return null;const ix=clamp(Math.floor((x+EXTENT)/CHUNK_SIZE),0,CHUNK_COUNT-1),iz=clamp(Math.floor((z+EXTENT)/CHUNK_SIZE),0,CHUNK_COUNT-1);return iz*CHUNK_COUNT+ix;}
@@ -461,5 +459,5 @@
     const spineBracers=[la,ra].map(arm=>{const g=group(arm);rock(g,p.pineLight,[0,-.40,0],[.28,.34,.29]);beam(g,p.bone,[.10,-.41,0],[.32,-.30,.02],.14,true);g.visible=false;return g;});
     return {root,model,la,ra,ll,rl,cape,grip,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
   }
-  window.Valley={T,PI,EXTENT,camp,lake,ruins,meeting,speciesList,biomes,biomeAt,configureWorld,currentSeed,clamp,mix,distance,ground,height,baseHeight,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildHunter,updateChunks,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld};
+  window.Valley={T,PI,EXTENT,camp,lake,ruins,meeting,speciesList,biomes,biomeAt,configureWorld,currentSeed,clamp,mix,distance,ground,height,baseHeight,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld};
 })();
