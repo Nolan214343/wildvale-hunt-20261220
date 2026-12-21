@@ -4,7 +4,7 @@
   const V=window.Valley,{T,p,geo,group,shape}=V;
   const $=id=>document.getElementById(id),CELL=4,TICK=.85,MAX_CELLS=400,GRID=4;
   const dirs=[[0,1],[-1,0],[0,-1],[1,0]],arrows=['↑','→','↓','←'];
-  const labels={copper:'铜矿',iron:'铁矿',crystal:'晶矿',sulfur:'硫磺',coal:'煤矿',copperIngot:'铜锭',ironIngot:'铁锭',steel:'钢材',powder:'火药',ammo:'子弹',beltKit:'传送带件',pipeKit:'管道件',cableKit:'线缆件',steam:'蒸汽动力',power:'电能'};
+  const labels={copper:'铜矿',iron:'铁矿',crystal:'晶矿',sulfur:'硫磺',coal:'煤矿',copperIngot:'铜锭',ironIngot:'铁锭',steel:'钢材',powder:'火药',ammo:'子弹',beltKit:'传送带件',pipeKit:'管道件',cableKit:'线缆件',plantFeed:'草饲料',meatFeed:'肉食',sleepHerb:'眠羽草',sleepDart:'眠羽矢',saddle:'鞍具',steam:'蒸汽动力',power:'电能'};
   const oreKinds=['copper','iron','crystal','sulfur','coal'];
   const solid=Object.keys(labels).filter(key=>key!=='steam'&&key!=='power');
   const types={
@@ -38,6 +38,12 @@
     constructor(options){this.options=options;this.cells=new Map();this.visuals=new Map();this.networks=new Map();this.clock=0;this.tickCount=0;this.center=[0,0];this.selected=[0,0];this.gridButtons=[];this.opened=false;}
     get world(){return this.options.world();} get materials(){return this.options.materials;} get equipment(){return this.options.equipment;}
     at(x,z){return this.cells.get(key(x,z));}
+    storageCells(){return [...this.cells.values()].filter(cell=>cell.structure?.type==='storage');}
+    storageAt(point){if(!point)return null;const cell=this.at(...point);return cell?.structure?.type==='storage'?cell:null;}
+    storageItems(cell){return cell?.structure?.type==='storage'?Object.keys(cell.structure.output).filter(item=>solid.includes(item)):[];}
+    acceptsStorage(item){return solid.includes(item);}
+    withdrawStorage(point,item,amount){const cell=this.storageAt(point);if(!cell||!solid.includes(item)||!Number.isSafeInteger(amount)||amount<=0)return 0;const stock=cell.structure.output,moved=Math.min(amount,count(stock,item));take(stock,item,moved);return moved;}
+    depositStorage(point,item,amount){const cell=this.storageAt(point);if(!cell||!solid.includes(item)||!Number.isSafeInteger(amount)||amount<=0)return 0;const stock=cell.structure.output,moved=Math.min(amount,128-sum(stock));add(stock,item,moved);return moved;}
     neighbor(cell,dir){const [dx,dz]=dirs[dir];return this.at(cell.x+dx,cell.z+dz);}
     get selectedCell(){return this.at(...this.selected);}
     reset(){for(const visual of this.visuals.values())visual.root.removeFromParent();this.visuals.clear();this.cells.clear();this.networks.clear();this.clock=0;this.tickCount=0;}
