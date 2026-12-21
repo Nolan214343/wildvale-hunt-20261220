@@ -47,12 +47,26 @@
 .material-grid{gap:8px;margin-bottom:10px}.material-grid>div{padding:6px 10px}.material-grid small{margin-top:0}
 .recipe{padding:10px 14px}.recipe h4{margin:4px 0}.recipe p{min-height:21px;margin:4px 0 7px}.recipe-cost{min-height:18px}.recipe-grid{gap:8px}.recipe button{padding:7px 7px}
 .workshop-footer{margin-top:8px}
-.workshop-tabs{display:flex;gap:8px;margin:0 0 10px}
+.workshop-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:0 0 10px}
 .workshop-tabs button{flex:1;min-width:0;padding:10px 8px;margin:0;border:1px solid var(--line);background:#263a30;color:#e5dbc3;font-size:14px;box-shadow:none;transition:none}
 .workshop-tabs button[aria-pressed="true"]{background:#edc989;color:#26362a;border-color:#f8e2ac}
 .progress-stock{font-size:13px;color:var(--gold);line-height:1.6;padding:6px 0 12px}
 .sulfur-symbol{background:#e4c936;clip-path:polygon(18% 8%,72% 2%,94% 43%,70% 90%,22% 80%,0 37%)}
 .powder-symbol{background:#555752;border-radius:50%;border:2px solid #a0a386}
+.coal-symbol{background:#323833;clip-path:polygon(20% 5%,76% 4%,100% 46%,70% 95%,16% 86%,0 45%)}
+.steam-symbol{background:#c7d7d3;clip-path:polygon(45% 0,100% 35%,69% 100%,13% 76%,0 39%)}
+.steel-symbol{background:#b4c9c2;clip-path:polygon(8% 19%,81% 0,100% 75%,23% 100%)}
+.power-symbol{background:#e8d46b;clip-path:polygon(52% 0,94% 0,63% 43%,100% 43%,29% 100%,43% 57%,9% 57%)}
+.tech-tree{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tech-stage{display:flex;flex-direction:column;background:#24382e;border:1px solid var(--line);padding:13px 12px;min-width:0}
+.tech-stage.tech-reached{border-color:#9b9f698a}.tech-stage.tech-current{background:#344638;border-color:var(--gold)}
+.tech-stage-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:5px;flex-wrap:wrap}.tech-stage h4{margin:0;font-size:16px;color:#f7e6bd}.tech-era-state{font-size:11px;color:var(--muted)}.tech-current .tech-era-state{color:var(--gold)}
+.tech-stage p{font-size:12px;margin:5px 0 12px;line-height:1.45;min-height:35px}
+.tech-stage ul{list-style:none;padding:0;margin:0 0 10px;flex:1}.tech-stage li{border-bottom:1px solid var(--line)}
+.tech-stage li b{font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap}.tech-stage li.tech-owned b{color:#e5c98d}.tech-stage button{min-width:0;width:100%;padding:8px;font-size:13px;box-shadow:none}
+.tech-stage .tech-node{margin:0;padding:6px 0;min-height:29px;display:flex;align-items:center;justify-content:space-between;gap:4px;text-align:left;font-size:12px;background:transparent;border:0;color:var(--ink);font-weight:400;transition:none}.tech-stage .tech-node:hover,.tech-stage .tech-node:focus-visible{background:#46543b;color:#f6e5bc}
+@media(max-width:760px){.workshop-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.workshop-tabs button{padding:8px 4px;font-size:12px}.tech-tree{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:355px){.workshop-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.tech-tree{grid-template-columns:1fr}}
 .species-guide{text-align:left}.species-guide article{padding:8px 0;border-bottom:1px solid var(--line)}.species-guide h3{font-size:16px;color:var(--gold);margin:0 0 6px}.species-guide p{font-size:13px;margin:0;line-height:1.6}.guide>p{font-size:13px;margin:12px 0;text-align:left}
 @media(max-width:760px){.workshop-dialog.panel{padding:18px}.material-grid{grid-template-columns:repeat(2,1fr)}.recipe-grid{grid-template-columns:1fr}.recipe p,.recipe-cost{min-height:auto;margin:6px 0}.workshop-footer{flex-wrap:wrap}#workshop{align-items:flex-start;padding:12px 0}}
 @media(max-width:600px){.settings-dialog.panel{padding:20px}.binding-columns{grid-template-columns:1fr;gap:10px}.settings-actions{grid-template-columns:1fr}.settings-dialog h2{margin:5px 0 10px}#pause{align-items:flex-start;padding:14px 0}}

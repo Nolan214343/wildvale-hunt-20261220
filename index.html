@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>荒脊 · 北岚山谷</title>
-  <link rel="stylesheet" href="style.css?v=79f8846a371a39d9">
+  <link rel="stylesheet" href="style.css?v=5f93804e3f544df1">
 </head>
 <body>
   <main id="game" aria-label="荒脊三维山谷"></main>
@@ -78,7 +78,7 @@
   </div></section>
   <section id="workshop" class="veil hidden"><div class="dialog panel workshop-dialog">
     <div class="eyebrow">荒脊 · 猎人装备</div><h2>物资与制作</h2><div class="workshop-location" id="workshopLocation">营地工坊</div>
-    <nav class="workshop-tabs" aria-label="工作台"><button type="button" data-workshop-tab="camp" aria-pressed="true">营地工坊</button><button type="button" data-workshop-tab="weapon" aria-pressed="false">武器工作台</button><button type="button" data-workshop-tab="gun" aria-pressed="false">枪械工作台</button></nav>
+    <nav class="workshop-tabs" aria-label="工作台"><button type="button" data-workshop-tab="camp" aria-pressed="true">营地工坊</button><button type="button" data-workshop-tab="tech" aria-pressed="false">科技树</button><button type="button" data-workshop-tab="copper" aria-pressed="false">铜锻炉</button><button type="button" data-workshop-tab="weapon" aria-pressed="false">武器工作台</button><button type="button" data-workshop-tab="gun" aria-pressed="false">枪械工作台</button><button type="button" data-workshop-tab="steam" aria-pressed="false">蒸汽工坊</button><button type="button" data-workshop-tab="industry" aria-pressed="false">工业工坊</button></nav>
     <div id="progressStock" class="progress-stock"></div>
     <section class="material-section" data-workshop-panel="camp" aria-label="部位材料"><h3>已获得材料</h3>
       <div class="material-grid">
@@ -107,10 +107,17 @@
         <div><span class="material-symbol sulfur-symbol"></span><span>硫磺矿</span><b id="matSulfur">0</b><small>普通矿脉约 12 米深</small></div>
         <div><span class="material-symbol powder-symbol"></span><span>火药</span><b id="matPowder">0</b><small>武器工作台制作</small></div>
         <div><span class="material-symbol copper-symbol"></span><span>子弹</span><b id="matAmmo">0</b><small>枪械工作台制作</small></div>
+        <div><span class="material-symbol coal-symbol"></span><span>煤矿</span><b id="matCoal">0</b><small>普通矿脉约 15 米深</small></div>
+        <div><span class="material-symbol copper-symbol"></span><span>铜锭</span><b id="matCopperIngot">0</b><small>铜锻炉产物</small></div>
+        <div><span class="material-symbol iron-symbol"></span><span>铁锭</span><b id="matIronIngot">0</b><small>铁冶炼炉产物</small></div>
+        <div><span class="material-symbol steam-symbol"></span><span>蒸汽动力</span><b id="matSteam">0</b><small>蒸汽机产物</small></div>
+        <div><span class="material-symbol steel-symbol"></span><span>钢材</span><b id="matSteel">0</b><small>蒸汽压机产物</small></div>
+        <div><span class="material-symbol power-symbol"></span><span>电能</span><b id="matPower">0</b><small>工业发电机产物</small></div>
       </div>
     </section>
     <section class="craft-section" data-workshop-panel="camp" aria-label="制作装备"><h3>制作装备</h3>
       <div class="recipe-grid">
+        <article class="recipe"><span class="eyebrow">铜器时代</span><h4>铜锻炉</h4><p>首次采得铜矿后解锁。冶炼铜锭、制作铜制工具和武器。</p><div class="recipe-cost">铜矿 ×2</div><button id="craftCopperFurnace">制作</button></article>
         <article class="recipe"><span class="eyebrow">铁器时代</span><h4>武器工作台</h4><p>首次采得铁矿后解锁。建造后可锻造武器，并制作枪械工作台。</p><div class="recipe-cost">铁矿 ×4 · 铜矿 ×2</div><button class="craft-button" id="craftWeaponBench">制作</button></article>
         <article class="recipe"><span class="eyebrow">武器</span><h4>尾骨猎刃</h4><p>所有挥刀伤害 +6</p><div class="recipe-cost">岩脊尾骨 ×1</div><button class="craft-button" data-craft="blade" id="craftBlade">制作并装备</button></article>
         <article class="recipe"><span class="eyebrow">攀爬装备</span><h4>尾筋攀带</h4><p>连续攀爬耐力消耗 −30%</p><div class="recipe-cost">岩脊尾筋 ×1</div><button class="craft-button" data-craft="harness" id="craftHarness">制作并装备</button></article>
@@ -121,24 +128,48 @@
         <article class="recipe"><span class="eyebrow">地下探索</span><h4>晶辉矿灯</h4><p>洞内照明更明亮，照射距离增加</p><div class="recipe-cost">银矿 ×2 · 紫晶矿 ×1</div><button class="craft-button" data-craft="lamp" id="craftLamp">制作并装备</button></article>
       </div>
     </section>
+    <section class="craft-section hidden" data-workshop-panel="tech" aria-label="科技树"><h3>科技发展</h3><div id="techTree" class="tech-tree"></div></section>
+    <section class="craft-section hidden" data-workshop-panel="copper" aria-label="铜锻炉"><h3>铜器制作</h3><div class="recipe-grid">
+      <article class="recipe"><span class="eyebrow">冶炼</span><h4>铜锭 ×2</h4><p>将铜矿冶炼为铜锭。</p><div class="recipe-cost">铜矿 ×1</div><button id="craftCopperIngot">冶炼</button></article>
+      <article class="recipe"><span class="eyebrow">工具</span><h4>铜矿镐</h4><p>每次向下挖掘 1.1 米，挥镐更快。</p><div class="recipe-cost">铜锭 ×2</div><button id="craftCopperPick">制作并装备</button></article>
+      <article class="recipe"><span class="eyebrow">武器</span><h4>铜制短刃</h4><p>近战伤害 +4。</p><div class="recipe-cost">铜锭 ×2</div><button id="craftCopperSword">制作并装备</button></article>
+    </div></section>
     <section class="craft-section hidden" data-workshop-panel="weapon" aria-label="武器工作台"><h3>武器制作</h3><div class="recipe-grid">
       <article class="recipe"><span class="eyebrow">铁器</span><h4>铁制猎刀</h4><p>近身挥砍伤害 +12。</p><div class="recipe-cost">铁矿 ×2</div><button id="craftIronSword">制作并装备</button></article>
       <article class="recipe"><span class="eyebrow">铁器</span><h4>铁矛</h4><p>突刺距离约 4 米，伤害 +8。</p><div class="recipe-cost">铁矿 ×2 · 铜矿 ×1</div><button id="craftSpear">制作并装备</button></article>
       <article class="recipe"><span class="eyebrow">弹药材料</span><h4>火药 ×4</h4><p>供枪械工作台制造弹药。</p><div class="recipe-cost">硫磺矿 ×1</div><button id="craftPowder">制作</button></article>
-      <article class="recipe"><span class="eyebrow">火器时代</span><h4>枪械工作台</h4><p>由武器工作台建造。解锁枪械和子弹制作。</p><div class="recipe-cost">铁矿 ×4 · 铜矿 ×2</div><button id="craftGunBench">制作</button></article>
+      <article class="recipe"><span class="eyebrow">铁器时代 · 火器</span><h4>枪械工作台</h4><p>由武器工作台建造。解锁枪械和子弹制作。</p><div class="recipe-cost">铁矿 ×4 · 铜矿 ×2</div><button id="craftGunBench">制作</button></article>
+      <article class="recipe"><span class="eyebrow">铁器机器</span><h4>铁冶炼炉</h4><p>解锁铁锭生产，为蒸汽机提供材料。</p><div class="recipe-cost">铁矿 ×2 · 铜矿 ×1</div><button id="craftIronFurnace">制作</button></article>
+      <article class="recipe"><span class="eyebrow">冶炼</span><h4>铁锭 ×2</h4><p>由铁冶炼炉生产。</p><div class="recipe-cost">铁矿 ×1</div><button id="craftIronIngot">冶炼</button></article>
+      <article class="recipe"><span class="eyebrow">蒸汽时代</span><h4>蒸汽机</h4><p>铁冶炼炉解锁后建造，以煤产生蒸汽动力。</p><div class="recipe-cost">铁锭 ×4 · 铜锭 ×2</div><button id="craftSteamEngine">制作</button></article>
     </div></section>
     <section class="craft-section hidden" data-workshop-panel="gun" aria-label="枪械工作台"><h3>枪械与弹药</h3><div class="recipe-grid">
       <article class="recipe"><span class="eyebrow">弹药</span><h4>子弹 ×8</h4><p>猎铳和长管猎枪共用弹药，每枪消耗 1 发。</p><div class="recipe-cost">火药 ×1 · 铜矿 ×1</div><button id="craftAmmo">制作</button></article>
       <article class="recipe"><span class="eyebrow">短枪</span><h4>猎铳</h4><p>射击伤害 23，射程 24 米，射击间隔较短。</p><div class="recipe-cost">铁矿 ×3 · 铜矿 ×2</div><button id="craftPistol">制作并装备</button></article>
       <article class="recipe"><span class="eyebrow">长枪</span><h4>长管猎枪</h4><p>射击伤害 38，射程 40 米，射速较慢。</p><div class="recipe-cost">铁矿 ×5 · 铜矿 ×2</div><button id="craftRifle">制作并装备</button></article>
     </div></section>
+    <section class="craft-section hidden" data-workshop-panel="steam" aria-label="蒸汽工坊"><h3>蒸汽制造</h3><div class="recipe-grid">
+      <article class="recipe"><span class="eyebrow">动力</span><h4>蒸汽动力 ×24</h4><p>向蒸汽机补充煤，生产可用于设备和武器的动力。</p><div class="recipe-cost">煤矿 ×1</div><button id="craftSteamPower">生产</button></article>
+      <article class="recipe"><span class="eyebrow">机器</span><h4>蒸汽压机</h4><p>消耗蒸汽动力，将铁锭加工为钢材。</p><div class="recipe-cost">铁锭 ×2 · 铜锭 ×2</div><button id="craftSteamPress">制作</button></article>
+      <article class="recipe"><span class="eyebrow">加工</span><h4>钢材 ×2</h4><p>在蒸汽压机内加工工业材料。</p><div class="recipe-cost">铁锭 ×2 · 蒸汽动力 ×2</div><button id="craftSteel">加工</button></article>
+      <article class="recipe"><span class="eyebrow">工具</span><h4>蒸汽凿钻</h4><p>每次向下挖掘 2 米，开采与凿穿岩壁更快；每次使用消耗 1 动力。</p><div class="recipe-cost">铁锭 ×2 · 铜锭 ×2</div><button id="craftSteamDrill">制作并装备</button></article>
+      <article class="recipe"><span class="eyebrow">武器</span><h4>蒸汽冲锤</h4><p>伤害 +18，攻击可达约 3.3 米，每次重击消耗 1 动力。</p><div class="recipe-cost">铁锭 ×2 · 铜锭 ×1</div><button id="craftSteamHammer">制作并装备</button></article>
+      <article class="recipe"><span class="eyebrow">工业时代</span><h4>工业装配机</h4><p>通过蒸汽压机获得工业材料后建造，解锁工业制造。</p><div class="recipe-cost">钢材 ×4 · 铜锭 ×2 · 蒸汽动力 ×4</div><button id="craftIndustrialAssembly">制作</button></article>
+    </div></section>
+    <section class="craft-section hidden" data-workshop-panel="industry" aria-label="工业工坊"><h3>工业制造</h3><div class="recipe-grid">
+      <article class="recipe"><span class="eyebrow">机器</span><h4>工业发电机</h4><p>消耗煤产生电能，为工业设备供电。</p><div class="recipe-cost">钢材 ×2 · 铜锭 ×2</div><button id="craftIndustrialGenerator">制作</button></article>
+      <article class="recipe"><span class="eyebrow">能源</span><h4>电能 ×32</h4><p>由发电机生产，可随身用于电钻或在工坊加工。</p><div class="recipe-cost">煤矿 ×1</div><button id="craftPower">生产</button></article>
+      <article class="recipe"><span class="eyebrow">工具</span><h4>工业电钻</h4><p>每次向下挖掘 2.65 米，速度最快；每次消耗 1 电能。</p><div class="recipe-cost">钢材 ×3 · 铜锭 ×2</div><button id="craftElectricDrill">制作并装备</button></article>
+      <article class="recipe"><span class="eyebrow">武器</span><h4>连发猎枪</h4><p>伤害 28，射程 38 米，可连续射击，需要枪械工作台。</p><div class="recipe-cost">钢材 ×4 · 铜锭 ×2</div><button id="craftRepeater">制作并装备</button></article>
+      <article class="recipe"><span class="eyebrow">批量加工</span><h4>子弹 ×16</h4><p>使用工业装配机批量生产共用弹药。</p><div class="recipe-cost">火药 ×1 · 铜锭 ×1 · 电能 ×2</div><button id="craftBulkAmmo">加工</button></article>
+    </div></section>
     <div class="workshop-footer"><span id="workshopStatus" aria-live="polite"></span><button class="secondary" id="closeWorkshop">返回狩猎 [I]</button></div>
   </div></section>
   <section id="guide" class="veil hidden"><div class="dialog panel guide"><div class="eyebrow">猎人指南</div><h2>北岚巨兽图鉴</h2><div class="species-guide"><article><h3>岩脊 · 岩甲巨兽</h3><p>杂食，偏爱苔食点，重踏、正面突袭；尾部可断裂，重伤腿提供岩甲。</p></article><article><h3>峰角 · 高地角兽</h3><p>草食，常在草甸活动。直线冲锋、兽角横扫、甩头；左右峰角可以折断。</p></article><article><h3>棘背 · 沼地鳄兽</h3><p>掠食，饥饿时寻找山羚。扑咬、尾扫、翻滚；肩棘与腰棘可破坏。</p></article><article><h3>栖息与冲突</h3><p>巨兽疲惫时回栖息地休息，重伤时尝试逃走。不同种类可能因食物、领地或追逐猎人发生战斗。通过足迹、环境和动物活动寻找它们。地图记录到访过的栖息地。</p></article><article><h3>种群记录</h3><div id="populationGuide"></div><p>成年巨兽结群、护幼；安全且食物充足时繁殖。幼崽逐渐长大，个体死亡会减少种群。</p></article></div><p class="desktop-only">E 攀登与采集，W/S 沿躯体移动，A/D 绕身体，左键挥刀，空格跃下，右键闪避。I 查看材料，营地 E 制作装备。</p><p class="mobile-only">互动键攀登和采集，摇杆沿躯体移动或绕行，割伤键挥刀，跃下键脱离巨兽，闪避键躲避攻击。物资键查看材料，营地互动制作装备。</p><button id="closeGuide">返回狩猎</button></div></section>
   <section id="map" class="veil hidden"><div class="dialog panel map-dialog"><div class="eyebrow">山谷地形图</div><h2>北岚山谷</h2><label class="map-depth">地下深度 <select id="mapDepth"><option value="all">全部</option><option value="0">0–25 米</option><option value="25">25–50 米</option><option value="50">50–75 米</option><option value="75">75–100 米</option></select></label><canvas id="mapCanvas" width="540" height="540"></canvas><div class="biome-legend" id="biomeLegend"><span><i style="background:#64805a"></i>松林</span><span><i style="background:#b4ad70"></i>草原</span><span><i style="background:#6c9077"></i>湿地</span><span><i style="background:#9d9a8e"></i>岩岭</span><span><i style="background:#52868c"></i>湖泊</span></div><div class="note"><span id="mapSeed"></span>　北 ↑　<span class="gold">■ 营地与已发现栖息地</span>　<span class="blue">■ 猎人</span><span id="tunnelLegend" class="gold hidden">　■ 已掘通隧道</span><span id="shaftLegend" class="gold hidden">　□ 竖井</span><span id="naturalLegend" class="natural-legend hidden">　<span style="color:#bda4ed">■ 水晶洞</span>　<span style="color:#58b5c2">■ 地下湖泊</span>　<span style="color:#f1814d">■ 熔岩洞</span></span></div><button id="closeMap">返回狩猎 [M]</button></div></section>
   <div id="failure" class="veil hidden"><div class="dialog panel"><h2>无法初始化三维场景</h2><p>请使用支持 WebGL 的现代浏览器打开本页面。</p><p id="error"></p></div></div>
-  <script src="vendor/three.min.js?v=79f8846a371a39d9"></script>
-  <script src="world.js?v=79f8846a371a39d9"></script>
-  <script src="game.js?v=79f8846a371a39d9"></script>
+  <script src="vendor/three.min.js?v=5f93804e3f544df1"></script>
+  <script src="world.js?v=5f93804e3f544df1"></script>
+  <script src="game.js?v=5f93804e3f544df1"></script>
 </body>
 </html>
