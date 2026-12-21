@@ -148,10 +148,13 @@
   const outdoorWeather=()=>underRoof()||weather.protectedAt(hunter.root.position)?weather.profiles.clear:weatherAt(hunter.root.position);
   const SAVE_KEY=reviewParams.has('review')?'wildvale-review-world-v1':'wildvale-world-v1',SAVE_INTERVAL=5000;
   function prepareGameCache(){const status=$('cacheStatus');if(!status)return;if(reviewParams.has('review')&&!reviewParams.has('cacheReview')){status.textContent='';return;}if(location.protocol==='file:'){status.textContent='离线文件模式';return;}if(!isSecureContext||!('serviceWorker' in navigator)){status.textContent='网页缓存需要 HTTPS 或本机访问';return;}
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(graphicsQuality==='high')navigator.serviceWorker.controller?.postMessage({type:'cache-hd'});});
     const ready=()=>{status.textContent='游戏资源已缓存，可以离线打开。';};if(navigator.serviceWorker.controller)ready();else status.textContent='正在缓存游戏资源…';navigator.serviceWorker.register('./service-worker.js',{scope:'./',updateViaCache:'none'}).then(registration=>{function watch(worker){if(!worker)return;worker.addEventListener('statechange',()=>{if(worker.state==='redundant'&&!registration.active)status.textContent='缓存未完成，可以继续在线游玩。';});}watch(registration.installing);registration.addEventListener('updatefound',()=>watch(registration.installing));navigator.serviceWorker.ready.then(ready);}).catch(()=>{if(navigator.serviceWorker.controller)ready();else status.textContent='缓存未完成，可以继续在线游玩。';});}
   const CONTROL_KEY=reviewParams.has('review')?'wildvale-review-controls-v1':'wildvale-controls-v1';
   const QUALITY_KEY=reviewParams.has('review')?'wildvale-review-graphics-v1':'wildvale-graphics-v1';
-  let graphicsQuality='auto';try{const saved=localStorage.getItem(QUALITY_KEY);if(['auto','high','fast'].includes(saved))graphicsQuality=saved;}catch(_){}
+  const packVersion=new URL(document.currentScript.src).search;
+  let graphicsQuality='normal',preferredQuality='normal',hdLoading=null;try{if(localStorage.getItem(QUALITY_KEY)==='high')preferredQuality='high';}catch(_){}
+  const visualAnimals=()=>[hunter,...beasts,...world.wildlife,...(fauna?.animals||[]).filter(a=>a.rig),...world.mining.caveAnimals].filter(Boolean);
   function preferredControls(){try{const saved=localStorage.getItem(CONTROL_KEY);if(saved==='desktop'||saved==='mobile')return saved;}catch(_){}return matchMedia('(pointer:coarse)').matches?'mobile':'desktop';}
   let controlMode=preferredControls(),touchRunning=false,stickPointer=null,attackPointer=null,desktopAttackHeld=false,touchVertical=0,verticalPointer=null;
   const touchMove=v3(),viewPointers=new Map();
@@ -174,7 +177,7 @@
   const deepCutMaterial=new T.MeshBasicMaterial({color:0x793c31,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   const daySky=new T.Color(0xcbdfe2), nightSky=new T.Color(0x253d60), dayFog=new T.Color(0xa9c7ca), nightFog=new T.Color(0x243a51);
   function say(text,seconds=2){if(silentEcology)return;$('toast').textContent=text;toastTimer=seconds;show('toast',true);}
-  function sound(freq,dur=.15,volume=.07){if(silentEcology)return;try{audioContext ||= new (window.AudioContext||window.webkitAudioContext)();if(audioContext.state==='suspended')audioContext.resume();const now=audioContext.currentTime,o=audioContext.createOscillator(),g=audioContext.createGain();o.type=freq<140?'triangle':'sine';o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(freq*.68,now+dur);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.001,now+dur);o.connect(g).connect(audioContext.destination);o.start(now);o.stop(now+dur);}catch(_){}}
+  function sound(freq,dur=.15,volume=.07){if(silentEcology)return;try{audioContext ||= new (window.AudioContext||window.webkitAudioContext)();if(audioContext.state==='suspended')audioContext.resume();if(graphicsQuality==='high'&&window.WildvaleHD?.cue(audioContext,freq,volume,miningActive(),beast,Boolean(firearms[tool])))return;const now=audioContext.currentTime,o=audioContext.createOscillator(),g=audioContext.createGain();o.type=freq<140?'triangle':'sine';o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(freq*.68,now+dur);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.001,now+dur);o.connect(g).connect(audioContext.destination);o.start(now);o.stop(now+dur);}catch(_){}}
   function resizeView(){
     const mobile=controlMode==='mobile',viewport=window.visualViewport,root=document.documentElement;
     // 旋转时以布局视口为边界，避免旧宽度把窄屏页面撑开后反复触发自动缩放。
@@ -188,7 +191,7 @@
     camera.aspect=aspect;camera.fov=mobile&&!landscape?78:66;camera.updateProjectionMatrix();
     if(viewTools)viewTools.position.set(mobile&&!landscape?.26:.47,-.48,-.88);
     const ratio=mobile?Math.min(devicePixelRatio,1,Math.sqrt(950000/(width*height))):Math.min(devicePixelRatio,1.5);
-    renderer.setPixelRatio(graphicsQuality==='fast'?Math.min(ratio,.85):ratio);
+    renderer.setPixelRatio(ratio);
     renderer.setSize(width,height,false);
     pipeline?.resize();
   }
@@ -208,17 +211,30 @@
   function releasePointer(element,id){if(id!==null&&element?.hasPointerCapture?.(id))element.releasePointerCapture(id);}
   function clearTouchInput(){if(verticalPointer){const button=$(verticalPointer.id);button.classList.remove('touch-held');releasePointer(button,verticalPointer.pointer);verticalPointer=null;}touchVertical=0;const stick=stickPointer,strike=attackPointer;stickPointer=attackPointer=null;desktopAttackHeld=false;touchMove.set(0,0,0);touchRunning=false;$('touchRun').setAttribute('aria-pressed','false');$('touchKnob').style.transform='translate(-50%,-50%)';$('touchAttack').classList.remove('touch-held');releasePointer($('touchStick'),stick);releasePointer($('touchAttack'),strike);const pointers=[...viewPointers.keys()];viewPointers.clear();for(const id of pointers)releasePointer(renderer.domElement,id);}
   function applyGraphicsQuality(){
-    const mobile=controlMode==='mobile',high=graphicsQuality==='high'||graphicsQuality==='auto'&&!mobile&&!softwareRenderer,fast=graphicsQuality==='fast';
+    const mobile=controlMode==='mobile',high=graphicsQuality==='high',fast=mobile&&!high;
     document.body.dataset.graphicsQuality=graphicsQuality;
     for(const button of document.querySelectorAll('button[data-graphics-quality]'))button.setAttribute('aria-pressed',String(button.dataset.graphicsQuality===graphicsQuality));
-    const shadows=!fast&&(!mobile||graphicsQuality==='high'),size=mobile?1024:high?2048:1536;
+    const shadows=!fast,size=mobile?1024:high?2048:1536;
     if(sun.shadow.map&&(sun.shadow.mapSize.x!==size||!shadows)){sun.shadow.map.dispose();sun.shadow.map=null;}
     sun.shadow.mapSize.set(size,size);renderer.shadowMap.enabled=shadows;
-    pipeline.enabled=Boolean(high&&pipeline.supported);G.setCoverFactor(fast?.26:mobile?.45:1);
+    pipeline.enabled=Boolean((high||!mobile&&!softwareRenderer)&&pipeline.supported);G.setCoverFactor(fast?.45:mobile?.70:1);
     if(world)for(const chunk of world.stream.active.values())G.applyCoverFactor(chunk.cover);
     resizeView();
   }
-  function selectGraphicsQuality(mode){if(!['auto','high','fast'].includes(mode))return;graphicsQuality=mode;try{localStorage.setItem(QUALITY_KEY,mode);}catch(_){}applyGraphicsQuality();}
+  async function selectGraphicsQuality(mode){
+    if(!['normal','high'].includes(mode))return;
+    preferredQuality=mode;
+    const status=text=>document.querySelectorAll('[data-quality-status]').forEach(node=>node.textContent=text);
+    if(mode==='high'&&graphicsQuality!=='high'){
+      status('正在下载高清材质包…');
+      hdLoading ||= (window.WildvaleHD?Promise.resolve():new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='hd-pack.js'+packVersion;script.onload=()=>window.WildvaleHD?resolve():reject(new Error('高清包初始化失败'));script.onerror=()=>{script.remove();reject(new Error('高清包下载失败'));};document.head.appendChild(script);})).then(()=>window.WildvaleHD.preload());
+      try{await hdLoading;}catch(error){hdLoading=null;status('高清包加载失败，可重试或选择普通。');console.warn(error);return;}
+      if(preferredQuality!==mode)return;
+    }
+    graphicsQuality=mode;try{localStorage.setItem(QUALITY_KEY,mode);}catch(_){}
+    window.WildvaleHD?.setEnabled(mode==='high',scene,world,visualAnimals());applyGraphicsQuality();status(mode==='high'?'高清材质包已加载':'普通材质包');
+    if(mode==='high'&&location.protocol!=='file:'&&navigator.serviceWorker)navigator.serviceWorker.ready.then(registration=>registration.active?.postMessage({type:'cache-hd'}));
+  }
   function selectControlMode(mode,persist=true){if(!['desktop','mobile'].includes(mode))return;clearTouchInput();keys.clear();controlMode=mode;document.body.dataset.controlMode=mode;const mobile=mode==='mobile';if(mobile&&document.pointerLockElement){hasLock=false;document.exitPointerLock();}for(const button of document.querySelectorAll('[data-control-mode]'))if(button.tagName==='BUTTON')button.setAttribute('aria-pressed',String(button.dataset.controlMode===mode));if(persist)try{localStorage.setItem(CONTROL_KEY,mode);}catch(_){}applyGraphicsQuality();show('mobileControls',mobile&&started&&menu==='play');$('closeMap').textContent=mobile?'返回狩猎':'返回狩猎 [M]';$('closeWorkshop').textContent=mobile?'返回狩猎':'返回狩猎 [I]';}
   function initialize(){
     renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;$('game').appendChild(renderer.domElement);
@@ -304,7 +320,7 @@
   }
   function setMenu(name){if(menu==='factory')factory.close();menu=name;for(const id of ['start','pause','guide','map','workshop','factory','pets'])show(id,id===name);show('hud',started&&name==='play');show('mobileControls',started&&name==='play'&&controlMode==='mobile');keys.clear();clearTouchInput();if(name==='play'){if(controlMode==='desktop'&&document.pointerLockElement!==renderer.domElement){const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}updateTouchHud();}else{world.mining.marker.visible=world.mining.wallMarker.visible=false;if(document.pointerLockElement)document.exitPointerLock();}if(name==='map')drawMap();if(name==='workshop')refreshWorkshop();if(name==='factory')factory.open();if(name==='pets')refreshPetPanel(true);if(name==='guide')refreshPopulationGuide();if(name!=='play'&&started)saveWorld();}
   function enterWorld(){started=true;updateCamera(1,true);setMenu('play');sound(220,.18,.09);saveWorld();}
-  function begin(){if(saveBlocked)return;if(pendingSave){try{restoreWorld(pendingSave);}catch(error){console.warn('读取世界存档失败',error);resetWorld();saveBlocked=true;setSaveStatus('存档无法恢复，请选择新建世界。');$('startBtn').disabled=true;show('newWorld',true);return;}}else{const seed=requestedSeed(V.currentSeed());if(seed===undefined)return;if(seed!==V.currentSeed())resetWorld(seed);yaw=.35;pitch=.23;zoom=7.6;}enterWorld();}
+  function begin(){if(saveBlocked||preferredQuality==='high'&&graphicsQuality!=='high')return;if(pendingSave){try{restoreWorld(pendingSave);}catch(error){console.warn('读取世界存档失败',error);resetWorld();saveBlocked=true;setSaveStatus('存档无法恢复，请选择新建世界。');$('startBtn').disabled=true;show('newWorld',true);return;}}else{const seed=requestedSeed(V.currentSeed());if(seed===undefined)return;if(seed!==V.currentSeed())resetWorld(seed);yaw=.35;pitch=.23;zoom=7.6;}enterWorld();}
   function teleport(x,z,y=height(x,z)+.04){hunter.root.position.set(x,y,z);vertical=0;}
   function preserveTailDrop(){if(!beast.activeTailDrop)return;
     for(let i=0;i<40&&!beast.tailSettled;i++)updateDetachedTail(.08);
@@ -1182,6 +1198,7 @@
       if(!beast.tailSevered)beast.tail.rotation.y=warning&&['tailSweep','sandSting'].includes(kind)?Math.sin(beast.timer*3.6)*.85:Math.sin(beast.gait)*(.23+.28*injury.tail);
       if(beast.species.mobility==='flight'){const flying=beast.root.position.y-flightFloor(beast.root.position.x,beast.root.position.z)>1.2;for(const [i,part] of beast.parts.entries())if(!part.broken)part.node.rotation.z=(i===0?-1:1)*(flying?Math.sin(beast.gait*2.7)*.58:.42);}
       if(beast.species.mobility==='dive'){for(const [i,part] of beast.parts.entries())if(!part.broken)part.node.rotation.z=(i===0?-1:1)*Math.sin(beast.gait*1.8)*.32;if(!beast.tailSevered)beast.tail.rotation.x=Math.sin(beast.gait*1.7)*.23;}
+      window.WildvaleHD?.animate(beast,time,walking,injury);
     }}
   const playerFluid=()=>{const p=hunter.root.position;return V.caveFluid(p.x,p.z,p.y);};
   const inWater=()=>playerFluid()==='water'||!underRoof()&&V.wetGround(hunter.root.position.x,hunter.root.position.z,.17)&&hunter.root.position.y<.7;
@@ -1287,7 +1304,7 @@
       shadow.visible=true;shadow.position.set(pos.x,floor+.045,pos.z);const size=i===0?1.05:2.6*animal.root.scale.x;shadow.scale.set(size,i===0?size:5.1*animal.root.scale.x,1);shadow.rotation.set(-PI/2,0,-animal.root.rotation.y);shadow.material.opacity=renderer.shadowMap.enabled?.32:.59;
     }
   }
-  function renderScene(){factory.updateVisuals();const focus=menu==='start'?camera.position:hunter.root.position;V.updateChunks(world,focus);V.updateFlightVista(world,Boolean(ridingBeast?.species.mobility==='flight'&&ridingBeast.root.position.y-flightFloor(ridingBeast.root.position.x,ridingBeast.root.position.z)>7));fauna.sync();updateContactShadows();V.drawLoadedWorld(world,()=>pipeline.render(scene,camera));}
+  function renderScene(){factory.updateVisuals();const focus=menu==='start'?camera.position:hunter.root.position;V.updateChunks(world,focus);V.updateFlightVista(world,Boolean(ridingBeast?.species.mobility==='flight'&&ridingBeast.root.position.y-flightFloor(ridingBeast.root.position.x,ridingBeast.root.position.z)>7));fauna.sync();updateContactShadows();V.drawLoadedWorld(world,()=>{try{const covered=graphicsQuality==='high'&&menu!=='start'&&underRoof();pipeline.setCaveScatter(covered,time);if(graphicsQuality==='high'){window.WildvaleHD?.draw(renderer,scene,camera,world,sky,visualAnimals(),weatherVisual.profile,covered,time,pipeline.enabled);window.WildvaleHD?.audioTick(audioContext,hunter.root.position,menu==='play',weatherVisual.profile,covered,inWater(),!attached&&!ridingBeast&&!ropeClimb);}pipeline.render(scene,camera);}finally{window.WildvaleHD?.finishFrame();}});}
   function updateFactoryPetJobs(dt){const previous=beast;for(const animal of beasts){if(!owned(animal)||!living(animal)||animal.tame.command!=='work'||petRole(animal.species.id)==='croc'||animal===ridingBeast||living(animal.retaliate)||['telegraph','charging','collapsed','staggered','recovery'].includes(animal.state))continue;tickPetSkill(animal,dt);animal.tame.workDelay=Math.max(0,animal.tame.workDelay-dt);beast=animal;updateBeast(dt);}beast=previous;for(const animal of world.wildlife)if(owned(animal)&&animal.alive&&animal.tame.command==='work'){tickPetSkill(animal,dt);animal.tame.workDelay=Math.max(0,animal.tame.workDelay-dt);updateOwnedPrey(animal,dt);}}
   function frame(now){animationId=requestAnimationFrame(frame);const dt=Math.min((now-prev)/1000,.05);prev=now;if(menu==='play'||menu==='factory'){if(menu==='play')update(dt);else updateFactoryPetJobs(dt);factory.update(dt);if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();}else if(menu==='pets'){updateTameTimers(dt);petPanelClock+=dt;if(petPanelClock>.22){petPanelClock=0;refreshPetPanel();}if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();}else if(menu==='start'){time+=dt;beast.gait+=dt*.9;animateBeast(dt,false);let t=time*.12;camera.position.copy(ground(camp.x+9+Math.sin(t)*4,camp.z+31-Math.cos(t)*2,6.3));camera.lookAt(beast.root.position.clone().add(v3(12,4.5,0)));}world.flame.scale.set(1+Math.sin(time*10)*.14,1+Math.sin(time*13)*.17,1);world.smoke.rotation.y=Math.sin(time*.7)*.3;world.waves.position.y=.25+Math.sin(time)*.025;updateLight();renderScene();}
   function rotateView(dx,dy,sensitivity=1){yaw=wrap(yaw-dx*.0035*sensitivity);const pos=hunter.root.position,underground=underRoof()||pos.y<V.baseHeight(pos.x,pos.z)-6;pitch=clamp(pitch+dy*.003*sensitivity,underground?-1.05:-.24,1.13);}
@@ -1350,7 +1367,7 @@
     function showBeastFromSide(x,z,distance){const side=beast.root.position.clone().add(v3(x,0,z).applyAxisAngle(UP,beast.root.rotation.y));teleport(side.x,side.z);yaw=Math.atan2(beast.root.position.x-side.x,beast.root.position.z-side.z);pitch=.36;zoom=distance;updateCamera(1,true);}
     window.huntReview={
     freeze:()=>cancelAnimationFrame(animationId),
-    graphicsSnapshot:()=>{if(!reviewParams.has('visualReview'))throw new Error('画质检查入口无效');updateLight();renderScene();const chunks=[...world.stream.active.values()];return {quality:graphicsQuality,shadows:renderer.shadowMap.enabled,postprocess:pipeline.enabled,postprocessSupported:pipeline.supported,grass:chunks.reduce((n,c)=>n+(c.cover?.count||0),0),grassCapacity:chunks.reduce((n,c)=>n+(c.cover?.userData.fullCount||0),0),materialPhotos:Boolean(world.stream.terrainMaterial.normalMap&&p.rock.normalMap&&p.bark.normalMap),terrainChunks:chunks.length,pixelRatio:renderer.getPixelRatio()};},
+    graphicsSnapshot:()=>{if(!reviewParams.has('visualReview'))throw new Error('画质检查入口无效');updateLight();renderScene();const chunks=[...world.stream.active.values()];return {quality:graphicsQuality,hd:window.WildvaleHD?.snapshot()||null,shadows:renderer.shadowMap.enabled,postprocess:pipeline.enabled,postprocessSupported:pipeline.supported,grass:chunks.reduce((n,c)=>n+(c.cover?.count||0),0),grassCapacity:chunks.reduce((n,c)=>n+(c.cover?.userData.fullCount||0),0),materialPhotos:Boolean(world.stream.terrainMaterial.normalMap&&p.rock.normalMap&&p.bark.normalMap),terrainChunks:chunks.length,pixelRatio:renderer.getPixelRatio()};},
     winterPrepare:()=>{if(!reviewParams.has('winterReview'))throw new Error('冬眠检查入口无效');time=765;timeOfDay=5.17;teleport(camp.x,camp.z);const giant=beasts.find(a=>a.species.id==='rock'&&!young(a)&&winterAt(a.species.id,restPoint(a)).enter);if(!giant)throw new Error('没有寒冷的岩脊栖息地');const rest=restPoint(giant);let start=rest.clone();for(let i=0;i<16;i++){const x=rest.x+Math.cos(i*PI/8)*6,z=rest.z+Math.sin(i*PI/8)*6,p=ground(x,z);if(Math.abs(p.y-rest.y)<.65&&!V.wetGround(x,z)&&!blocksAdvance(p)){start=p;break;}}giant.root.position.copy(start);giant.state='resting';giant.restTime=50;giant.hunger=30;giant.energy=80;giant.playerAggro=0;giant.rival=giant.retaliate=null;giant.winter=undefined;
       const candidates=fauna.animals.filter(a=>a.alive&&a.remote===undefined&&winterAt(a.def.id,a.home).enter&&a.def.diet==='grazer'&&!V.wetGround(a.home.x,a.home.z));const animal=candidates.sort((a,b)=>{const threat=q=>Math.min(...fauna.animals.filter(o=>o.def.diet==='predator').map(o=>distance(o.root.position,q.home)),...beasts.filter(o=>o.species.diet!=='grazer').map(o=>distance(o.root.position,q.home)),distance(hunter.root.position,q.home));return threat(b)-threat(a);})[0];if(!animal)throw new Error('未找到冬眠小动物');animal.root.position.copy(animal.home);animal.state='resting';animal.timer=60;animal.hunger=30;animal.target.copy(animal.home);animal.winter=undefined;return {giant:giant.id,animal:animal.id};},
     winterStep:(id,steps=1)=>{if(!reviewParams.has('winterReview'))throw new Error('冬眠检查入口无效');const animal=beasts.find(a=>a.id===id);for(let i=0;i<steps;i++){time+=.1;timeOfDay=(timeOfDay+.0018)%24;beast=animal;updateBeast(.1);fauna.update(.1,{player:hunter.root.position,underground:underRoof(),giants:beasts,hurt,say,dodging:false,weatherAt,winterAt});}updateCamera(1,true);updateLight();updateHud();renderScene();},
@@ -1571,5 +1588,5 @@
       teleport(-155,-150);for(let i=0;i<220&&beast.state!=='resting';i++)updateBeast(.1);check(beast.state==='resting'&&distance(beast.root.position,{x:beast.species.rest[0],z:beast.species.rest[1]})<5.1,'逃离后寻找自己的栖息地恢复');const injuredHp=beast.hp;for(let i=0;i<20;i++)updateBeast(.1);check(beast.hp>injuredHp&&beast.wounds.length===existingWounds,'栖息休整缓慢恢复生命并保留实际伤势');
       for(const habitat of world.habitats)habitat.discovered=false;const hornHabitat=world.habitats.find(h=>h.species.id==='horn');teleport(hornHabitat.center.x,hornHabitat.center.z);discoverHabitats();check(hornHabitat.discovered&&world.habitats.filter(h=>h.discovered).length===1,'玩家探索才发现新的栖息地');check(!document.getElementById('task')&&!document.getElementById('direction'),'常驻任务与实时方向指引已移除');return results;}
   };}
-  try{initialize();$('startBtn').disabled=false;$('startBtn').firstChild.textContent='进入山谷 ';readWorldSave();bind();installReview();animationId=requestAnimationFrame(frame);prepareGameCache();}catch(error){console.error(error);$('error').textContent=String(error);show('start',false);show('failure',true);}
+  try{initialize();$('startBtn').disabled=false;$('startBtn').firstChild.textContent='进入山谷 ';readWorldSave();bind();installReview();animationId=requestAnimationFrame(frame);prepareGameCache();if(preferredQuality==='high')selectGraphicsQuality('high');}catch(error){console.error(error);$('error').textContent=String(error);show('start',false);show('failure',true);}
 })();

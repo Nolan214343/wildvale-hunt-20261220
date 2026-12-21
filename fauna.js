@@ -88,7 +88,7 @@
   const material=(color,kind)=>window.WildvaleVisuals?window.WildvaleVisuals.material({color,roughness:.87,flatShading:false},kind):new T.MeshStandardMaterial({color,roughness:.87,flatShading:true});
   // 低多边形骨架按身体类型构建，再按物种改变比例、角、翼、尾、甲壳和四肢。
   function modelFor(def,parent,palette){const model=group(parent),{skin,accent,dark}=palette,legs=[],wings=[],tails=[],form=def.form;model.scale.setScalar(def.size);
-    const B=(pos,scale,m=skin)=>mesh(model,'body',m,pos,scale),R=(pos,scale,m=accent,rot)=>mesh(model,'rock',m,pos,scale,rot),eye=(x,y,z)=>mesh(model,'ball',p.leather,[x,y,z],[.085,.085,.085]);
+    const B=(pos,scale,m=skin)=>mesh(model,'body',m,pos,scale),R=(pos,scale,m=accent,rot)=>mesh(model,'rock',m,pos,scale,rot),eye=(x,y,z)=>{const eyeMesh=mesh(model,'ball',p.leather,[x,y,z],[.085,.085,.085]);eyeMesh.userData.hdEye=true;return eyeMesh;};
     const limb=(x,y,z,length,width,toe=.12)=>{const joint=group(model,[x,y,z]);rod(joint,skin,[0,0,0],[0,-length*.64,.04],width);rod(joint,dark,[0,-length*.60,.04],[0,-length,.11],width*.72);mesh(joint,'box',dark,[0,-length,.15],[width*1.45,toe,width*1.8]);legs.push(joint);return joint;};
     const tail=(pos,points,width,m=skin)=>{const joint=group(model,pos);for(let i=1;i<points.length;i++)rod(joint,m,points[i-1],points[i],width*(1-i/points.length*.7),true);tails.push(joint);return joint;};
     if(mammalForms[form]){const [w,h,l,leg,head]=mammalForms[form],y=leg+h*.48;B([0,y,0],[w,h,l]);B([0,y+.04,l*.34],[w*.84,h*.85,l*.54]);

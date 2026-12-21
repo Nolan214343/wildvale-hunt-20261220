@@ -1,0 +1,316 @@
+/* 高清材质包。模型细节及环境效果只在选中高清时创建。 */
+(() => {
+  'use strict';
+  const T=THREE, V=window.Valley, G=window.WildvaleVisuals;
+  const TAU=Math.PI*2, clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const point=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+  const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const treeModels=new Map(),originalMaterials=new Map(),originalModels=new WeakMap();
+  let enabled=false, environment=null, reflectionTarget=null, mirror=null, reflectionFrame=0, beam=null, dust=null,spotlight=null,splashes=null,activeWorld=null;
+  let wet=0,waterCount=0,treeCount=0;
+  const version=new URL(document.currentScript.src).search,clips=new Map(),audioSources=new Map();
+  const audioRng=random(97182);let ambienceToken=0,currentAmbience='',lastPosition=null,stepDistance=0,stepIndex=0;
+  const audioUrl=name=>'hd-audio/'+name+'.ogg'+version;
+  function clip(context,name){if(!clips.has(name))clips.set(name,fetch(audioUrl(name)).then(r=>{if(!r.ok)throw Error('音效资源读取失败');return r.arrayBuffer();}).then(b=>context.decodeAudioData(b)).catch(()=>null));return clips.get(name);}
+  async function playClip(context,name,volume,rate=1,loop=false,token=0){if(!enabled||!context)return;const buffer=await clip(context,name);if(!buffer||!enabled||loop&&token!==ambienceToken)return;const source=context.createBufferSource(),gain=context.createGain();source.buffer=buffer;source.playbackRate.value=rate;source.loop=loop;gain.gain.value=volume;source.connect(gain).connect(context.destination);if(loop)audioSources.set(name,source);source.start();}
+  function stopAmbience(){ambienceToken++;for(const source of audioSources.values())try{source.stop();}catch(_){}audioSources.clear();currentAmbience='';lastPosition=null;stepDistance=0;}
+  function audioTick(context,pos,playing,condition,covered,inWater,walking){
+    if(!enabled||!playing||!context){if(currentAmbience||lastPosition)stopAmbience();return;}
+    const region=V.biomeAt(pos.x,pos.z),desired=covered?'cave':condition.id==='rain'||condition.id==='storm'?'rain':inWater||V.seaBiomes.includes(region)||region==='coast'?'waves':region==='forest'||region==='riparian'?'forest':'';
+    if(desired!==currentAmbience){stopAmbience();currentAmbience=desired;if(desired)playClip(context,desired,desired==='rain'?.15:.095,1,true,ambienceToken);}
+    if(!walking){lastPosition=null;stepDistance=0;return;}if(lastPosition){const distance=Math.hypot(pos.x-lastPosition.x,pos.z-lastPosition.z);if(distance<3)stepDistance+=distance;else stepDistance=0;}
+    lastPosition=pos.clone();if(stepDistance<1.75||inWater)return;stepDistance%=1.75;
+    const surface=covered||['rock','volcano'].includes(region)?'concrete':region==='frost'?'snow':'grass',name='footstep_'+surface+'_'+(surface==='snow'?'000':stepIndex++%2?'001':'000');playClip(context,name,.21,.92+audioRng()*.13);
+  }
+  function cue(context,freq,volume,mining,beast,firearm){if(!enabled||!context)return false;let name,rate=.88+audioRng()*.15;if(freq===49)name='thunder';else if(freq===83&&beast?.species){const id=beast.species.model||beast.species.id,groups={croc:'roar_01',sail:'roar_01',drake:'roar_01',rock:'roar_02',ape:'roar_02',bear:'roar_02',horn:'howl',ibex:'howl',boar:'howl',wyvern:'roar_03',angler:'roar_03',leviathan:'roar_03',whale:'roar_03'};name=groups[id]||'roar_03';rate=.70+(id.length%5)*.09;}
+    else if(mining&&freq===570)name='impactMetal_heavy_000';else if(mining&&freq<180)name='impactMining_'+(stepIndex++%2?'001':'000');else if(freq===75&&firearm)return false;else if(freq<140)name=freq<70?'impactSoft_heavy_000':'impactPunch_medium_000';else return false;playClip(context,name,Math.min(.48,volume*2.2),rate);return true;}
+
+  // 直接构建三角网格，树皮的纵向纹理沿枝干走向展开。
+  class MeshBuilder {
+    constructor(){this.p=[];this.uv=[];this.c=[];}
+    triangle(a,b,c,colorA,colorB=colorA,colorC=colorA,uvA=[0,0],uvB=[1,0],uvC=[.5,1]){
+      this.p.push(...a,...b,...c);this.c.push(...colorA,...colorB,...colorC);this.uv.push(...uvA,...uvB,...uvC);
+    }
+    tube(start,end,r1,r2,sides,shade,rng){
+      const a=point(...start),b=point(...end),direction=b.clone().sub(a).normalize(),u=point(0,0,1).cross(direction).normalize();if(u.lengthSq()<.1)u.set(1,0,0);
+      const v=direction.clone().cross(u),rings=[[],[]],length=a.distanceTo(b);
+      for(let side=0;side<=sides;side++){
+        const angle=TAU*side/sides,variance=.91+.13*Math.sin(angle*3+start[1]*13)+.045*rng(),normal=u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(v,Math.sin(angle));
+        rings[0].push(a.clone().addScaledVector(normal,r1*variance).toArray());rings[1].push(b.clone().addScaledVector(normal,r2*variance).toArray());
+      }
+      for(let i=0;i<sides;i++){const q=i/sides,q2=(i+1)/sides,s=shade.map(c=>c*(.88+.18*rng()));this.triangle(rings[0][i],rings[0][i+1],rings[1][i],s,s,s,[q,0],[q2,0],[q,length*4]);this.triangle(rings[0][i+1],rings[1][i+1],rings[1][i],s,s,s,[q2,0],[q2,length*4],[q,length*4]);}
+    }
+    geometry(){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(this.p,3));g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2));g.setAttribute('color',new T.Float32BufferAttribute(this.c,3));g.computeVertexNormals();g.computeBoundingSphere();return g;}
+  }
+  function leaf(builder,base,angle,length,width,shade){
+    const x=Math.cos(angle),z=Math.sin(angle),tip=[base[0]+x*length,base[1]-length*.19,base[2]+z*length],center=[base[0]+x*length*.45,base[1]+width*.25,base[2]+z*length*.45];
+    const left=[center[0]-z*width,center[1]-width*.24,center[2]+x*width],right=[center[0]+z*width,center[1]-width*.24,center[2]-x*width],light=shade.map(c=>c*1.13);
+    builder.triangle(base,left,center,shade,shade,light);builder.triangle(left,tip,center,shade,shade,light);builder.triangle(base,center,right,shade,light,shade);builder.triangle(center,tip,right,light,shade,shade);
+  }
+  function leafCard(builder,base,end,width,roll,shade){
+    const a=point(...base),b=point(...end),axis=b.clone().sub(a).normalize(),side=point(0,1,0).cross(axis).normalize().applyAxisAngle(axis,roll).multiplyScalar(width*.5);
+    const left=a.clone().sub(side).toArray(),right=a.clone().add(side).toArray(),topLeft=b.clone().sub(side).toArray(),topRight=b.clone().add(side).toArray();
+    builder.triangle(left,right,topLeft,shade,shade,shade,[0,0],[1,0],[0,1]);builder.triangle(right,topRight,topLeft,shade,shade,shade,[1,0],[1,1],[0,1]);
+  }
+  function treeModel(kind,variant){
+    const key=kind+variant;if(treeModels.has(key))return treeModels.get(key);
+    const rng=random(74329+variant*1973+kind.length*313),wood=new MeshBuilder(),green=new MeshBuilder(),bendX=(rng()-.5)*.12,bendZ=(rng()-.5)*.12;
+    const bark=[.52,.37,.24],pine=kind==='forest',palm=kind==='island';
+    const trunk=t=>[bendX*t*t,t,bendZ*t*t];
+    for(let i=0;i<8;i++){const t=i/8,u=(i+1)/8;wood.tube(trunk(t),trunk(u),.038*Math.pow(1-t,.7)+.002,.038*Math.pow(1-u,.7)+.001,9,bark,rng);}
+    for(let i=0;i<6;i++){const a=i*TAU/6+rng()*.7;wood.tube([Math.cos(a)*.08,-.014,Math.sin(a)*.08],trunk(.12),.011,.028,6,bark,rng);}
+    const levels=pine?9:palm?1:5;
+    for(let l=0;l<levels;l++){
+      const t=palm?.93:pine?.27+l*.073:.43+l*.095;
+      const branches=palm?8+variant%3:pine?5+Math.floor(rng()*3):4+Math.floor(rng()*3);
+      for(let j=0;j<branches;j++){
+        const angle=(j/branches*TAU+l*2.399)+rng()*.38;
+        const base=trunk(t),radius=(palm?.33:pine?.31*(1-t)*1.43:.21+.05*Math.sin(l))* (.76+rng()*.48);
+        const end=[base[0]+Math.cos(angle)*radius,base[1]+(palm?.10:pine?-.045:.16),base[2]+Math.sin(angle)*radius];
+        wood.tube(base,end,(pine?.009:.014)*(1-t*.3),.0025,6,bark,rng);
+        for(let k=1;k<=5;k++){
+          const f=k/5,stem=base.map((n,i)=>n+(end[i]-n)*f);
+          for(const side of [-1,1]){
+            const a=angle+side*(pine?1.0:palm?1.1:1.4)+(rng()-.5)*.45;
+            const length=(pine?.10:palm?.14:.10)*(.8+rng()*.65)*(1-f*.46),branchTip=[stem[0]+Math.cos(a)*length,stem[1]+(pine?-.014:.035),stem[2]+Math.sin(a)*length];
+            if(!palm)wood.tube(stem,branchTip,.0025,.0008,4,bark,rng);
+            if(palm){for(let n=0;n<8;n++){const q=n/8,leafBase=stem.map((value,i)=>value+(branchTip[i]-value)*q),shade=[.18+rng()*.13,.38+rng()*.13,.09+rng()*.13];leaf(green,leafBase,a+(n%2?1:-1)*1.1,.085+rng()*.025,.015,shade);}}
+            else{const d=point(...branchTip).sub(point(...stem)).normalize(),tip=point(...branchTip).addScaledVector(d,pine?.045:.072),shade=.76+rng()*.24;leafCard(green,stem,tip.toArray(),pine?.105:.15,.15+rng()*.36,[shade,shade,shade]);leafCard(green,stem,tip.toArray(),pine?.100:.14,1.1+rng()*.6,[shade*.94,shade*.94,shade*.94]);}
+          }
+        }
+      }
+    }
+    const model={wood:wood.geometry(),green:green.geometry()};treeModels.set(key,model);return model;
+  }
+  const barkMaterial=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.92});
+  const leafMaterials=new Map(),leafTextures=new Map();
+  async function preload(){await Promise.all(['pine','oak','aspen'].map(async type=>{if(leafTextures.has(type))return;const texture=await new T.TextureLoader().loadAsync('hd-textures/'+type+'_color.png'+version);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;leafTextures.set(type,texture);}));}
+  function leafMaterial(kind){
+    const type=kind==='forest'?'pine':kind==='island'?'palm':kind==='riparian'?'aspen':'oak';if(leafMaterials.has(type))return leafMaterials.get(type);
+    const options={color:0xffffff,vertexColors:true,roughness:.86,side:T.DoubleSide};
+    if(type!=='palm'){options.map=leafTextures.get(type);options.alphaTest=.42;}
+    const material=new T.MeshStandardMaterial(options);leafMaterials.set(type,material);return material;
+  }
+  function prepareChunk(chunk){
+    if(chunk.hd)return;
+    const trunks=chunk.instances.filter(b=>b.mesh.material===V.p.bark),old=[];
+    for(const b of chunk.instances){if(b.mesh.material===V.p.bark||[V.p.pine,V.p.pineLight].includes(b.mesh.material)||b.mesh.material===V.p.grass&&b.mesh.geometry===V.geo.body)old.push(b.mesh);}
+    const groups=new Map();for(const bucket of trunks)for(const record of bucket.records){
+      const [x,y,z]=record.pos,kind=V.biomeAt(x,z),seed=(Math.imul(Math.floor(x*100),73856093)^Math.imul(Math.floor(z*100),19349663))>>>0,variant=seed%12,key=kind+'|'+variant;
+      if(!groups.has(key))groups.set(key,{kind,variant,records:[]});groups.get(key).records.push(record);
+    }
+    const newMeshes=[];for(const group of groups.values()){
+      const model=treeModel(group.kind,group.variant);
+      for(const [geometry,material] of [[model.wood,barkMaterial],[model.green,leafMaterial(group.kind)]]){
+        const mesh=new T.InstancedMesh(geometry,material,group.records.length);mesh.name='高清枝干与叶片';mesh.castShadow=true;mesh.receiveShadow=true;chunk.root.add(mesh);newMeshes.push({mesh,records:group.records});
+      }
+    }
+    chunk.hd={old,newMeshes,treeCount:[...groups.values()].reduce((n,g)=>n+g.records.length,0)};updateChunk(chunk);
+  }
+  function updateChunk(chunk){if(!chunk.hd)return;const dummy=new T.Object3D();for(const {mesh,records} of chunk.hd.newMeshes){for(let i=0;i<records.length;i++){
+      const {pos,scale,rot}=records[i],h=scale[1]/.7,seed=(Math.imul(Math.floor(pos[0]*100),73856093)^Math.imul(Math.floor(pos[2]*100),19349663))>>>0,rng=random(seed);dummy.position.set(pos[0],pos[1]-h*.30-V.excavatedDepth(pos[0],pos[2]),pos[2]);dummy.rotation.set((rng()-.5)*.095,rot[1],(rng()-.5)*.095);dummy.scale.set(h*(.82+rng()*.33),h,h*(.82+rng()*.33));dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+    }mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}}
+  function setChunk(chunk,active){if(active)prepareChunk(chunk);if(!chunk.hd)return;for(const mesh of chunk.hd.old)mesh.visible=!active;for(const {mesh} of chunk.hd.newMeshes)mesh.visible=active;}
+  function releaseChunk(chunk){if(chunk.hd)for(const {mesh} of chunk.hd.newMeshes)mesh.dispose();}
+  let fracturedRock=null;
+  function rockyGeometry(){if(fracturedRock)return fracturedRock;const g=new T.IcosahedronGeometry(.55,4),position=g.attributes.position,n=point(),colors=[];for(let i=0;i<position.count;i++){
+    n.fromBufferAttribute(position,i);const ax=Math.atan2(n.z,n.x),h=n.y,breaks=.82+.11*Math.sin(ax*3+h*9)+.065*Math.cos(ax*7-h*14),chips=.018*Math.sin(n.x*118+n.y*81+n.z*113)+.012*Math.cos(n.z*157-n.x*94);n.multiplyScalar(breaks+chips);n.y=Math.max(-.43,n.y);position.setXYZ(i,n.x,n.y,n.z);const shade=.83+.12*Math.sin(ax*8+h*13)**2+.05*Math.cos(ax*21+h*47);colors.push(shade,shade,shade);}
+    g.computeVertexNormals();G.softenNormals(g,.38);g.computeBoundingSphere();fracturedRock=g;return g;
+  }
+  function stoneChunk(chunk,active){for(const bucket of chunk.instances){const mesh=bucket.mesh;if(![V.p.rock,V.p.lightRock,V.p.basalt,V.p.ice].includes(mesh.material))continue;if(!bucket.normalGeometry){if(mesh.geometry!==G.rockGeometry()&&mesh.geometry!==V.geo.rock)continue;bucket.normalGeometry=mesh.geometry;}mesh.geometry=active?rockyGeometry():bucket.normalGeometry;}}
+
+  // 眼睛由贴近眼眶的杏仁形三角片组成，虹膜和竖瞳是眼面网格的一部分。
+  function eyeGeometry(side){
+    const p=[],c=[],triangles=24,iris=[.48,.24,.071],dark=[.035,.025,.018],gold=[.75,.47,.14];
+    const ring=(a,r,depth)=>[side*depth,Math.sin(a)*.35*r*(.72+.28*Math.abs(Math.sin(a))),Math.cos(a)*.48*r];
+    const triangle=(a,b,d,ca,cb,cd)=>{p.push(...a,...b,...d);c.push(...ca,...cb,...cd);};
+    for(let i=0;i<triangles;i++){const a=i/triangles*TAU,b=(i+1)/triangles*TAU,pa=ring(a,1,.025),pb=ring(b,1,.025),qa=ring(a,.67,.14),qb=ring(b,.67,.14),ra=ring(a,.30,.20),rb=ring(b,.30,.20),s=gold.map(v=>v*(.8+.2*Math.sin(a*7)**2));
+      triangle(pa,pb,qa,dark,dark,s);triangle(pb,qb,qa,dark,gold,s);triangle(qa,qb,ra,s,gold,iris);triangle(qb,rb,ra,gold,iris,iris);
+      const pupilA=[side*.22,ra[1]*1.4,ra[2]*.37],pupilB=[side*.22,rb[1]*1.4,rb[2]*.37];triangle(ra,rb,pupilA,iris,iris,dark);triangle(rb,pupilB,pupilA,iris,dark,dark);triangle(pupilA,pupilB,[side*.225,0,0],dark,dark,dark);
+    }
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
+  }
+  const eyes=[eyeGeometry(-1),eyeGeometry(1)],eyeMaterial=new T.MeshStandardMaterial({vertexColors:true,color:0xffffff,roughness:.31,side:T.DoubleSide});
+  const crystalGeometry=(()=>{const b=new MeshBuilder(),vertices=[];for(let i=0;i<6;i++){const a=i*TAU/6;vertices.push([Math.cos(a)*.5,-.48,Math.sin(a)*.5],[Math.cos(a)*.49,.20,Math.sin(a)*.49]);}for(let i=0;i<6;i++){const j=(i+1)%6,c=[.80+i%2*.16,.88+i%2*.10,.93];b.triangle(vertices[i*2],vertices[j*2],vertices[i*2+1],c);b.triangle(vertices[j*2],vertices[j*2+1],vertices[i*2+1],c);b.triangle(vertices[i*2+1],vertices[j*2+1],[.045,.55,.025],c);}return b.geometry();})();
+  const oreGeometry=new WeakMap(),oreMaterials=new WeakMap();
+  function setOre(ore,active){ore.visual.traverse(mesh=>{if(!mesh.isMesh||!mesh.userData.hdCrystal)return;if(active){if(!oreGeometry.has(mesh)){oreGeometry.set(mesh,mesh.geometry);const original=mesh.material;const material=original.clone();material.vertexColors=true;material.bumpScale=.095;material.roughness=.30;oreMaterials.set(mesh,{original,material});}mesh.geometry=crystalGeometry;mesh.material=oreMaterials.get(mesh).material;}else if(oreGeometry.has(mesh)){mesh.geometry=oreGeometry.get(mesh);mesh.material=oreMaterials.get(mesh).original;}});}
+  const sculpted=new Map();
+  function detailedGeometry(original){
+    if(sculpted.has(original))return sculpted.get(original);
+    const g=new T.IcosahedronGeometry(.57,original===V.geo.rock?2:3),p=g.attributes.position,normal=new T.Vector3();
+    for(let i=0;i<p.count;i++){normal.fromBufferAttribute(p,i);const a=Math.atan2(normal.z,normal.x),b=normal.y,relief=original===V.geo.rock?.88+.12*Math.sin(a*3+b*5)+.040*Math.cos(a*9-b*12):1+.018*Math.sin(a*17+b*32)+.009*Math.cos(a*41-b*18);normal.multiplyScalar(relief);p.setXYZ(i,normal.x,normal.y,normal.z);}
+    g.computeVertexNormals();G.softenNormals(g,original===V.geo.rock?.38:.83);g.computeBoundingSphere();sculpted.set(original,g);return g;
+  }
+  const scuteGeometry=(()=>{const g=new T.IcosahedronGeometry(.57,1),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);p.setXYZ(i,x*.47,y*(.88+.12*Math.cos(z*5)),z);}g.computeVertexNormals();g.computeBoundingSphere();return g;})();
+  // 关节蒙皮由沿骨骼排列的截面组成，膝肘弯曲后重新计算相邻截面。
+  function limbMesh(leg,form){
+    const segments=8,sides=14,geometry=new T.BufferGeometry(),positions=new Float32Array((segments+1)*(sides+1)*3),uv=[],indices=[];
+    for(let i=0;i<=segments;i++)for(let j=0;j<=sides;j++)uv.push(j/sides,i/segments);
+    for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){const a=i*(sides+1)+j,b=a+sides+1;indices.push(a,a+1,b,a+1,b+1,b);}
+    geometry.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.setIndex(indices);
+    const upper=leg.upper.children.find(o=>o.isMesh),lower=leg.lower.children.find(o=>o.isMesh),material=upper?.material||V.p.hide;
+    const mesh=new T.Mesh(geometry,material);mesh.name='连续关节皮肤';mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.visible=false;leg.upper.add(mesh);
+    const radius=Math.max(.16,(upper?.scale.x||.8)*.49),lowerRadius=Math.max(.10,(lower?.scale.x||.5)*.43);
+    const cores=['croc','sail','drake','horn','boar','ibex','bear','ape'].includes(form)?[...leg.upper.children,...leg.lower.children].filter(m=>m.isMesh&&[V.geo.body,V.geo.rock].includes(m.geometry)):[];
+    function update(){
+      const a=point(),b=leg.lower.position.clone(),c=leg.foot.position.clone().applyQuaternion(leg.lower.quaternion).add(b),radii=[radius*.76,radius, radius*.89,lowerRadius*.90,lowerRadius,lowerRadius*.89,lowerRadius*.71,lowerRadius*.59,lowerRadius*.58];
+      const tangent1=b.clone().normalize(),tangent2=c.clone().sub(b).normalize();
+      for(let i=0;i<=segments;i++){const f=i/segments,center=f<.5?a.clone().lerp(b,f*2):b.clone().lerp(c,(f-.5)*2),axis=tangent1.clone().lerp(tangent2,T.MathUtils.smoothstep(f,.27,.73)).normalize(),u=point(1,0,0).cross(axis).normalize(),v=axis.clone().cross(u);
+        for(let j=0;j<=sides;j++){const angle=j/sides*TAU,r=radii[i],vertex=center.clone().addScaledVector(u,Math.cos(angle)*r*.83).addScaledVector(v,Math.sin(angle)*r),offset=(i*(sides+1)+j)*3;positions.set(vertex.toArray(),offset);}
+      }
+      geometry.attributes.position.needsUpdate=true;geometry.computeVertexNormals();
+    }
+    return {mesh,update,cores};
+  }
+  function loft(rings){
+    const p=[],uv=[],color=[],indices=[],sides=28;
+    for(let i=0;i<rings.length;i++){
+      const [z,y,rx,top,bottom]=rings[i];for(let j=0;j<=sides;j++){
+        const a=TAU*j/sides,s=Math.sin(a),c=Math.cos(a),detail=1+.013*Math.sin(i*1.7+j*2.5)+.009*Math.cos(j*4.2+i*.72);
+        p.push(c*rx*detail,y+s*(s>=0?top:bottom)*detail,z);uv.push(j/sides*2.2,(z-rings[0][0])*.38);
+        const shade=.79+.21*Math.max(0,s)+.055*Math.sin(i*.7+j*1.9);color.push(shade,shade,shade*.98);
+      }
+    }
+    for(let i=0;i<rings.length-1;i++)for(let j=0;j<sides;j++){const a=i*(sides+1)+j,b=a+sides+1;indices.push(a,a+1,b,a+1,b+1,b);}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Float32BufferAttribute(color,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
+  }
+  function expandProfile(points){const result=[];for(let i=0;i<points.length-1;i++)for(let step=0;step<3;step++){const f=step/3;result.push(points[i].map((v,j)=>T.MathUtils.lerp(v,points[i+1][j],f)));}return [...result,points.at(-1)];}
+  function contour(meshes){
+    const bounds=meshes.map(m=>({x:m.position.x,y:m.position.y,z:m.position.z,rx:m.scale.x*.55,ry:m.scale.y*.55,rz:m.scale.z*.55})),start=Math.min(...bounds.map(b=>b.z-b.rz)),end=Math.max(...bounds.map(b=>b.z+b.rz)),rings=[];
+    for(let i=0;i<=22;i++){
+      const z=T.MathUtils.lerp(start,end,i/22),slices=bounds.map(b=>({...b,f:Math.sqrt(Math.max(0,1-((z-b.z)/b.rz)**2))})).filter(b=>b.f>.001);
+      if(!slices.length){const b=i===0?bounds.reduce((a,b)=>a.z-a.rz<b.z-b.rz?a:b):bounds.reduce((a,b)=>a.z+a.rz>b.z+b.rz?a:b);rings.push([z,b.y,.015,.015,.015]);continue;}
+      const rx=Math.max(...slices.map(b=>b.rx*b.f+Math.abs(b.x))),hi=Math.max(...slices.map(b=>b.y+b.ry*b.f)),lo=Math.min(...slices.map(b=>b.y-b.ry*b.f)),y=(hi+lo)/2;rings.push([z,y,rx,Math.max(.018,hi-y),Math.max(.018,y-lo)]);
+    }
+    return rings;
+  }
+  const skinTextures=(()=>{let result;return()=>{
+    if(result)return result;const size=256,rgba=new Uint8Array(size*size*4),height=new Uint8Array(size*size*4),rng=random(29517),cells=[];
+    const columns=18,rows=18;for(let y=0;y<rows;y++)for(let x=0;x<columns;x++)cells.push({x:x+.2+rng()*.65,y:y+.2+rng()*.65,v:rng()});
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const u=x/size*columns,v=y/size*rows,ix=Math.floor(u),iy=Math.floor(v);let nearest=99,next=99,variation=0;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const cx=ix+dx,cy=iy+dy,cell=cells[((cy%rows+rows)%rows)*columns+((cx%columns+columns)%columns)],a=cell.x-Math.floor(cell.x)+cx,b=cell.y-Math.floor(cell.y)+cy,d=(u-a)**2+(v-b)**2;if(d<nearest){next=nearest;nearest=d;variation=cell.v;}else if(d<next)next=d;}
+      const edge=T.MathUtils.smoothstep(Math.sqrt(next)-Math.sqrt(nearest),.015,.16),grain=rng()*.10,shade=.43+.32*edge+variation*.12+grain,i=(y*size+x)*4,level=Math.round(clamp(shade,0,1)*255),bump=Math.round(clamp(.20+.53*edge+.14*(1-nearest)+grain,0,1)*255);
+      rgba.set([level,level,level,255],i);height.set([bump,bump,bump,255],i);
+    }
+    const make=(pixels,srgb)=>{const t=new T.DataTexture(pixels,size,size);t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;if(srgb)t.colorSpace=T.SRGBColorSpace;t.needsUpdate=true;return t;};result={color:make(rgba,true),bump:make(height,false)};return result;
+  };})();
+  function shellFor(animal,node,kind){
+    const cores=node.children.filter(m=>m.isMesh&&(kind==='torso'?m.geometry===V.geo.body:[V.geo.body,V.geo.rock].includes(m.geometry))&&Math.abs(m.position.x)<.12);
+    if(cores.length===0)return null;
+    // 鳄兽的颅骨、吻部和下颌使用独立的解剖截面，避免多个椭球拼成嘴部。
+    const form=animal.species.model||animal.species.id;
+    const crocodile={torso:[[-5.5,2.3,.2,.3,.3],[-4.6,2.55,1.45,.65,.69],[-2.8,2.7,2.5,1.15,1.21],[0,2.72,2.72,1.45,1.29],[2.8,2.95,2.62,1.32,1.37],[4.4,2.81,1.84,.98,.91],[5.3,2.73,.86,.72,.57],[5.65,2.7,.03,.03,.03]],head:[[-1.1,.29,.08,.05,.05],[-.75,.31,1.10,.85,.65],[.35,.37,1.65,.98,.79],[1.30,.20,1.65,.83,.69],[2.12,-.03,1.41,.57,.39],[3.20,-.15,1.13,.38,.33],[4.75,-.17,1.02,.33,.29],[5.6,-.17,.83,.32,.28],[6.05,-.18,.48,.26,.17],[6.15,-.18,.03,.02,.02]],jaw:[[-.6,-.04,.03,.02,.02],[0,-.06,1.26,.28,.37],[1.2,-.13,1.35,.27,.36],[2.6,-.16,1.10,.27,.30],[3.45,-.17,.72,.24,.21],[3.8,-.15,.02,.02,.02]],tail:[[-6.25,-.63,.025,.022,.025],[-5,-.63,.32,.35,.30],[-3.8,-.50,.61,.48,.42],[-2.4,-.35,.89,.63,.58],[-1.1,-.11,1.24,.78,.80],[0,0,1.54,.93,.81],[.55,.06,.86,.65,.56],[.9,.05,.02,.02,.02]]};
+    const profile=form==='croc'?expandProfile(crocodile[kind]):contour(cores);
+    const material=cores[0].material.clone();material.vertexColors=true;material.roughness=.82;
+    if(!['horn','ape','boar','ibex','bear'].includes(form)){const pair=skinTextures();material.map=pair.color;material.normalMap=null;material.bumpMap=pair.bump;material.bumpScale=.062;}
+    const mesh=new T.Mesh(loft(profile),material);mesh.name='连续'+kind+'解剖网格';mesh.castShadow=true;mesh.receiveShadow=true;mesh.visible=false;node.add(mesh);
+    return {mesh,cores};
+  }
+  function prepareAnimal(animal){
+    const model=animal.rig?.model||animal.root;
+    if(originalModels.has(model))return originalModels.get(model);
+    const replacements=[],form=animal.species?.model||animal.species?.id;model.traverse(node=>{
+      if(!node.isMesh||Array.isArray(node.material))return;
+      const eye=node.userData.hdEye||node.geometry===V.geo.ball&&(node.material===V.p.leather||node.material===V.p.gold)&&Math.abs(node.position.x)>.08;
+      if(!eye&&node.geometry!==V.geo.body&&node.geometry!==V.geo.rock)return;
+      const scute=['croc','sail','drake'].includes(form)&&node.parent===animal.torso&&node.geometry===V.geo.rock&&Math.abs(node.position.x)>1;
+      const position=eye&&animal.species?node.position.clone():null,hdPosition=position?.clone();if(hdPosition)hdPosition.x+=Math.sign(position.x)*.125;
+      replacements.push({node,geometry:node.geometry,material:node.material,position,hdPosition,hdGeometry:eye?eyes[node.position.x>0?1:0]:scute?scuteGeometry:detailedGeometry(node.geometry),hdMaterial:eye?eyeMaterial:node.material});
+    });
+    const joints=[],shells=[];
+    if(animal.legs?.[0]?.lower)for(const leg of animal.legs)joints.push(limbMesh(leg,form));
+    if(animal.species)for(const kind of ['torso','head','jaw','tail']){const shell=shellFor(animal,animal[kind],kind);if(shell)shells.push(shell);}
+    if(animal.cape&&animal.model){
+      const cloth=new MeshBuilder(),width=.37;for(let i=0;i<14;i++)for(let j=0;j<8;j++){
+        const vertex=(x,y)=>{const u=x/14*2-1,t=y/8;return [u*width*(.67+t*.33),.52-t*1.12,-.07-.16*t*.5+.047*Math.cos(u*10+Math.sin(t*2)*.7)*t];};
+        const a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1),s=[.85,.85,.85];cloth.triangle(a,b,c,s,s,s,[i/14,j/8],[(i+1)/14,j/8],[i/14,(j+1)/8]);cloth.triangle(b,d,c,s,s,s,[(i+1)/14,j/8],[(i+1)/14,(j+1)/8],[i/14,(j+1)/8]);
+      }
+      const material=V.p.blue.clone();material.side=T.DoubleSide;material.vertexColors=true;const mesh=new T.Mesh(cloth.geometry(),material);mesh.name='猎人褶皱披风';mesh.position.copy(animal.cape.position);mesh.castShadow=true;mesh.receiveShadow=true;mesh.visible=false;animal.model.add(mesh);shells.push({mesh,cores:[animal.cape],follow:animal.cape});
+    }
+    const data={replacements,joints,shells,active:false};originalModels.set(model,data);return data;
+  }
+  function setAnimal(animal,active){const data=active?prepareAnimal(animal):originalModels.get(animal.rig?.model||animal.root);if(!data)return;if(data.active!==active){data.active=active;for(const item of data.replacements){item.node.geometry=active?item.hdGeometry:item.geometry;item.node.material=active?item.hdMaterial:item.material;if(item.position)item.node.position.copy(active?item.hdPosition:item.position);}for(const shell of data.shells){shell.mesh.visible=active;if(shell.follow)shell.mesh.rotation.copy(shell.follow.rotation);for(const core of shell.cores)core.visible=!active;}}for(const joint of data.joints){joint.mesh.visible=active;for(const core of joint.cores)core.visible=!active;if(active)joint.update();}}
+  let displayedAnimals=[];
+  function finishFrame(){for(const animal of displayedAnimals)setAnimal(animal,false);displayedAnimals=[];}
+
+  function skyEnvironment(){
+    if(environment)return environment;
+    const w=128,h=64,pixels=new Uint8Array(w*h*4);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const t=y/(h-1),sky=1-Math.abs(t-.4),sun=Math.exp(-((x/w-.68)**2+(t-.31)**2)*430),i=(y*w+x)*4;
+      pixels[i]=clamp(56+sky*109+sun*90,0,255);pixels[i+1]=clamp(66+sky*117+sun*65,0,255);pixels[i+2]=clamp(69+sky*139+sun*38,0,255);pixels[i+3]=255;}
+    environment=new T.DataTexture(pixels,w,h,T.RGBAFormat);environment.mapping=T.EquirectangularReflectionMapping;environment.colorSpace=T.SRGBColorSpace;environment.needsUpdate=true;return environment;
+  }
+  function wetMaterial(material,amount){
+    if(!material?.isMeshStandardMaterial||material.transparent||material===eyeMaterial)return;
+    if(!originalMaterials.has(material))originalMaterials.set(material,{roughness:material.roughness,env:material.envMapIntensity,color:material.color.clone()});
+    const base=originalMaterials.get(material);material.roughness=T.MathUtils.lerp(base.roughness,Math.min(base.roughness,.23),amount);material.envMapIntensity=base.env+amount*.95;material.color.copy(base.color).multiplyScalar(1-amount*.22);
+  }
+  function restoreMaterials(){for(const [material,base] of originalMaterials){material.roughness=base.roughness;material.envMapIntensity=base.env;material.color.copy(base.color);}originalMaterials.clear();}
+  function reflection(renderer,scene,camera,world,sky){
+    const water=world.stream.water.material,uniforms=water.userData.reflection,meshes=[...world.stream.active.values()].map(c=>c.water).filter(Boolean);waterCount=meshes.length;
+    if(!uniforms||!meshes.length||camera.position.y<.28){if(uniforms)uniforms.amount.value=0;return;}
+    if(!reflectionTarget){reflectionTarget=new T.WebGLRenderTarget(512,512,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType});mirror=new T.PerspectiveCamera();}
+    uniforms.amount.value=.68;uniforms.map.value=reflectionTarget.texture;
+    if(reflectionFrame++%3!==0)return;
+    mirror.copy(camera,false);mirror.position.copy(camera.position);mirror.position.y=.36-camera.position.y;const direction=camera.getWorldDirection(point());direction.y*=-1;mirror.up.set(0,-1,0);mirror.lookAt(mirror.position.clone().add(direction));mirror.updateMatrixWorld(true);mirror.updateProjectionMatrix();
+    const bias=new T.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);uniforms.matrix.value.copy(bias).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
+    const target=renderer.getRenderTarget(),oldPlanes=renderer.clippingPlanes,oldShadow=renderer.shadowMap.autoUpdate,oldSky=sky.position.clone();
+    for(const m of meshes)m.visible=false;if(beam)beam.visible=false;if(dust)dust.visible=false;sky.position.copy(mirror.position);renderer.clippingPlanes=[new T.Plane(point(0,1,0),-.18)];renderer.shadowMap.autoUpdate=false;
+    try{renderer.setRenderTarget(reflectionTarget);renderer.clear();renderer.render(scene,mirror);}finally{renderer.setRenderTarget(target);renderer.clippingPlanes=oldPlanes;renderer.shadowMap.autoUpdate=oldShadow;sky.position.copy(oldSky);for(const m of meshes)m.visible=true;}
+  }
+  function caveLight(scene,camera,active,time,raymarch=false){
+    if(!active){if(beam)beam.visible=false;if(dust)dust.visible=false;if(spotlight)spotlight.visible=false;return;}
+    if(!beam){
+      const geometry=new T.ConeGeometry(2.5,7.2,32,12,true);geometry.rotateX(Math.PI/2);geometry.translate(0,0,-3.6);
+      const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{t:{value:0}},vertexShader:'varying vec3 p; void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 p; uniform float t; void main(){float d=clamp(-p.z/7.2,0.,1.);float density=0.14*(1.-d)*smoothstep(0.,.18,d)*(0.72+0.28*sin(p.x*6.+p.y*7.+t*.4));gl_FragColor=vec4(.9,.71,.43,density);}' });
+      beam=new T.Mesh(geometry,material);beam.frustumCulled=false;scene.add(beam);
+      const rng=random(82),vertices=[];for(let i=0;i<85;i++)vertices.push((rng()-.5)*3,(rng()-.5)*2,-rng()*6);
+      const dots=new T.BufferGeometry();dots.setAttribute('position',new T.Float32BufferAttribute(vertices,3));const pixels=new Uint8Array(32*32*4);for(let y=0;y<32;y++)for(let x=0;x<32;x++){const radius=Math.hypot((x-15.5)/16,(y-15.5)/16),i=(y*32+x)*4;pixels.set([255,255,255,Math.round(255*(Math.max(0,1-radius)**2))],i);}const dotMap=new T.DataTexture(pixels,32,32);dotMap.needsUpdate=true;dotMap.magFilter=T.LinearFilter;dust=new T.Points(dots,new T.PointsMaterial({map:dotMap,color:0xffdfa6,size:.019,transparent:true,opacity:.43,depthWrite:false,blending:T.AdditiveBlending}));dust.frustumCulled=false;scene.add(dust);
+      spotlight=new T.SpotLight(0xffdfab,16,10,.37,.65,1.8);scene.add(spotlight,spotlight.target);
+    }
+    beam.visible=!raymarch;dust.visible=spotlight.visible=true;const origin=point(.28,-.29,-.08).applyQuaternion(camera.quaternion).add(camera.position);for(const obj of [beam,dust]){obj.position.copy(origin);obj.quaternion.copy(camera.quaternion);}spotlight.position.copy(origin);spotlight.target.position.copy(origin).add(camera.getWorldDirection(point()).multiplyScalar(7));beam.material.uniforms.t.value=time;dust.rotateZ(Math.sin(time*.31)*.002);
+  }
+  function rainSplashes(scene,camera,active,time){
+    if(!active){if(splashes)splashes.visible=false;return;}
+    if(!splashes){const g=new T.RingGeometry(.76,1,12);g.rotateX(-Math.PI/2);splashes=new T.InstancedMesh(g,new T.MeshBasicMaterial({color:0xc5dce0,transparent:true,opacity:.29,side:T.DoubleSide,depthWrite:false}),72);splashes.name='雨滴溅水波纹';splashes.frustumCulled=false;scene.add(splashes);}
+    const dummy=new T.Object3D(),px=Math.floor(camera.position.x/8)*8,pz=Math.floor(camera.position.z/8)*8,rng=random((Math.imul(px,19349663)^Math.imul(pz,73856093))>>>0);splashes.visible=true;
+    for(let i=0;i<splashes.count;i++){const x=px+(rng()-.5)*26,z=pz+(rng()-.5)*26,age=(time*(1.15+rng()*.3)+rng())%1,h=V.height(x,z),water=V.waterDepth(x,z)>.1,y=water?.19:h+.025;dummy.position.set(x,y,z);const scale=(water?.28:.13)*age;dummy.scale.setScalar(scale);dummy.updateMatrix();splashes.setMatrixAt(i,dummy.matrix);}
+    splashes.instanceMatrix.needsUpdate=true;
+  }
+  function setEnabled(active,scene,world,animals){enabled=active;activeWorld=world;if(active){scene.environment=skyEnvironment();barkMaterial.map=V.p.bark.map;barkMaterial.normalMap=V.p.bark.normalMap;barkMaterial.needsUpdate=true;}else{stopAmbience();scene.environment=null;restoreMaterials();caveLight(scene,null,false,0);rainSplashes(scene,null,false,0);const reflect=world.stream.water.material.userData.reflection;if(reflect){reflect.amount.value=0;reflect.rain.value=0;}}
+    for(const chunk of world.stream.active.values()){setChunk(chunk,active);stoneChunk(chunk,active);}if(!active){finishFrame();for(const animal of animals)if(animal.head){animal.head.rotation.y=0;for(const leg of animal.legs)leg.foot.rotation.x=0;}for(const ore of world.mining.ores)setOre(ore,false);}
+  }
+  function draw(renderer,scene,camera,world,sky,animals,condition,covered,time,raymarch){
+    if(!enabled)return;if(world!==activeWorld){restoreMaterials();activeWorld=world;reflectionFrame=0;}treeCount=0;for(const chunk of world.stream.active.values()){setChunk(chunk,true);stoneChunk(chunk,true);treeCount+=chunk.hd.treeCount;}
+    for(const animal of animals)if(animal.root.visible&&animal.root.position.distanceTo(camera.position)<65){setAnimal(animal,true);displayedAnimals.push(animal);}
+    const target=condition.id==='rain'||condition.id==='storm'?1:0;wet=T.MathUtils.lerp(wet,target,.045);const amount=covered?0:wet;
+    for(const material of [V.p.rock,V.p.lightRock,V.p.basalt,V.p.bark,V.p.ice,world.stream.terrainMaterial,barkMaterial])wetMaterial(material,amount);
+    for(const ore of world.mining.ores)if(ore.visual.visible&&ore.visual.position.distanceTo(camera.position)<25){setOre(ore,true);ore.visual.traverse(o=>{if(o.isMesh)wetMaterial(o.material,amount*.75);});}
+    const reflectionUniforms=world.stream.water.material.userData.reflection;if(reflectionUniforms)reflectionUniforms.rain.value=amount;
+    reflection(renderer,scene,camera,world,sky);caveLight(scene,camera,covered,time,raymarch);rainSplashes(scene,camera,!covered&&target===1,time);
+  }
+  // 各类巨兽分别采用不同的颈部节奏、咬合、步态及攻击预备动作。
+  const motions={rock:[.55,.42,.67],horn:[.88,.18,1.07],croc:[.32,.83,.71],ape:[.45,.6,1.29],boar:[.72,.35,1.51],sail:[.38,.76,.86],turtle:[.64,.32,.43],ibex:[.92,.22,1.32],scorpion:[.28,.46,1.65],drake:[.34,.96,1.19],bear:[.62,.67,.95],wyvern:[.25,.88,1.53],leviathan:[.17,.74,.77],reefCrab:[.29,.29,1.8],ray:[.17,.33,.72],whale:[.13,.63,.43],angler:[.21,.91,.64]};
+  function animate(animal,time,walking,injury){
+    if(!enabled||animal.state==='dead'||animal.state==='collapsed')return;
+    const form=animal.species.model||animal.species.id,[neck,bite,speed]=motions[form]||motions.rock,phase=time*speed*TAU;
+    if(animal.state==='feeding'){
+      const grazers=['horn','ibex','boar','turtle'],swimmers=['ray','whale','angler','leviathan'];
+      animal.head.rotation.x=neck+Math.sin(phase)*(grazers.includes(form)?.075:swimmers.includes(form)?.035:.145);
+      animal.jaw.rotation.x=.07+Math.abs(Math.sin(phase*(grazers.includes(form)?2.9:1.45)))*bite*(swimmers.includes(form)?.78:.55);
+      animal.head.rotation.y=Math.sin(phase*.42)*(grazers.includes(form)?.06:.17);
+      if(form==='croc'||form==='sail'){animal.head.rotation.x+=Math.max(0,Math.sin(phase*.5))*.18;animal.jaw.rotation.x+=Math.max(0,Math.cos(phase))*.22;}
+      if(form==='ape'||form==='bear')animal.torso.rotation.x+=Math.sin(phase)*.035;
+      if(form==='scorpion'||form==='reefCrab')for(const [i,part] of animal.parts.entries())if(!part.broken)part.node.rotation.y=(i?1:-1)*Math.sin(phase)*.15;
+    }else if(['telegraph','charging','recovery'].includes(animal.state)){
+      const pulse=Math.sin(phase),attack=animal.attackKind,windup=animal.state==='telegraph';animal.head.rotation.y=pulse*(form==='boar'||form==='horn'||form==='ibex'?.26:.09);
+      animal.jaw.rotation.x=Math.max(animal.jaw.rotation.x,bite*(windup?.65:.34));
+      if(['bite','riverLunge','flameJet'].includes(attack)){animal.head.rotation.x+=pulse*.15;animal.jaw.rotation.x=Math.max(animal.jaw.rotation.x,windup?.72:.15);}
+      else if(['buck','charge','tuskRake','ridgeLeap','whaleCharge'].includes(attack)){animal.head.rotation.x+=windup?.24:-.10;animal.torso.rotation.x+=pulse*.045;}
+      else if(['sandSting','tailSweep','roll'].includes(attack)&&!animal.tailSevered)animal.tail.rotation.y+=pulse*.11;
+      else if(['tidalPulse','trenchFlash','reefClap'].includes(attack))animal.torso.position.y+=pulse*.13;
+    }else {animal.head.rotation.y=Math.sin(phase*.24)*.035;for(let i=0;i<animal.legs.length;i++){const leg=animal.legs[i],limp=injury.legs[i]||0;leg.foot.rotation.x=walking?Math.sin(animal.gait+(i===1||i===2?Math.PI:0))*.12*(1-limp)*speed:0;}}
+  }
+  window.WildvaleHD={preload,setEnabled,draw,finishFrame,animate,updateChunk,releaseChunk,setAnimal,audioTick,cue,stopAmbience,snapshot:()=>({enabled,treeCount,waterCount,wet,beam:!!spotlight?.visible,reflection:!!reflectionTarget,models:treeModels.size,audio:currentAmbience,leafTextures:leafTextures.size,splashes:!!splashes?.visible})};
+})();

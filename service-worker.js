@@ -1,12 +1,18 @@
 /* 缓存经过版本校验的完整游戏资源，离线时也可加载相同版本。 */
-const CACHE_VERSION='1c0ea12b26381616';
+const CACHE_VERSION='95f84da1a3c946af';
 const CACHE_PREFIX='wildvale-web-';
 const CACHE_NAME=CACHE_PREFIX+CACHE_VERSION;
 const root=new URL('./',self.location.href);
 const files=['index.html','style.css','visual-textures.js','visuals.js','world.js','weather.js','fauna.js','factory.js','game.js','vendor/three.min.js','vendor/LICENSE.txt'];
 const urls=files.map(file=>{const url=new URL(file,root);url.searchParams.set('v',CACHE_VERSION);return url;});
-const assets=new Map(urls.map(url=>[url.pathname,url.href]));
+const hdFiles=['hd-pack.js',...['pine','oak','aspen'].map(name=>'hd-textures/'+name+'_color.png'),...['cave','forest','rain','waves','thunder','footstep_grass_000','footstep_grass_001','footstep_concrete_000','footstep_concrete_001','footstep_snow_000','impactMining_000','impactMining_001','impactMetal_heavy_000','impactPunch_medium_000','impactSoft_heavy_000','roar_01','roar_02','roar_03','howl'].map(name=>'hd-audio/'+name+'.ogg')];
+const hdUrls=hdFiles.map(file=>{const url=new URL(file,root);url.searchParams.set('v',CACHE_VERSION);return url;});
+const assets=new Map([...urls,...hdUrls].map(url=>[url.pathname,url.href]));
 const indexUrl=urls[0];
+
+self.addEventListener('message',event=>{
+  if(event.data?.type==='cache-hd')event.waitUntil((async()=>{const cache=await caches.open(CACHE_NAME);await cache.addAll(hdUrls.map(url=>new Request(url.href,{cache:'default'})));})().catch(()=>{}));
+});
 
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{

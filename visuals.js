@@ -161,12 +161,15 @@
 
   function waterMaterial(options){
     const m=new T.MeshStandardMaterial({...options,roughness:.22,metalness:0});const clock={value:0};m.userData.clock=clock;
+    const reflection={map:{value:null},matrix:{value:new T.Matrix4()},amount:{value:0},rain:{value:0}};m.userData.reflection=reflection;
     m.onBeforeCompile=shader=>{
       shader.uniforms.wildvaleTime=clock;
+      shader.uniforms.wildvaleReflection=reflection.map;shader.uniforms.wildvaleReflectionMatrix=reflection.matrix;shader.uniforms.wildvaleReflectionAmount=reflection.amount;shader.uniforms.wildvaleRain=reflection.rain;
       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 wildvaleWaterPos; varying float wildvaleDepth; attribute float waterDepth;')
         .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nwildvaleWaterPos=(modelMatrix*vec4(transformed,1.0)).xyz; wildvaleDepth=waterDepth;');
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
         varying vec3 wildvaleWaterPos; varying float wildvaleDepth; uniform float wildvaleTime;
+        uniform sampler2D wildvaleReflection;uniform mat4 wildvaleReflectionMatrix;uniform float wildvaleReflectionAmount;uniform float wildvaleRain;
         vec2 waveSlope(vec2 p){float t=wildvaleTime;return vec2(sin(p.x*2.15+p.y*.85+t*1.65)*.125+sin(p.x*4.4-p.y*3.1-t*1.0)*.059+cos(p.y*8.2+p.x*2.0+t*2.2)*.037,cos(p.y*1.93-p.x*.73+t*1.33)*.13+cos(p.x*3.4+p.y*3.1-t*1.5)*.065+sin(p.y*7.1-p.x*2.4+t*2.0)*.032);}`)
         .replace('#include <color_fragment>',`#include <color_fragment>
           vec2 wp=wildvaleWaterPos.xz;
@@ -178,10 +181,20 @@
           diffuseColor.rgb=mix(mix(shallow,deep,depthFactor),vec3(.30,.48,.53),fresnel*.52)+foam*vec3(.42,.50,.45);
           diffuseColor.a*=mix(.55,1.,max(fresnel,depthFactor));`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-          vec2 wave=waveSlope(wildvaleWaterPos.xz);vec3 waveNormal=normalize(vec3(-wave.x,1.,-wave.y));
-          normal=normalize(mat3(viewMatrix)*waveNormal)*(gl_FrontFacing?1.:-1.);`);
+          vec2 wave=waveSlope(wildvaleWaterPos.xz);
+          vec2 rainCell=wildvaleWaterPos.xz*2.75;vec2 local=fract(rainCell)-.5;float dropDistance=length(local);float age=fract(wildvaleTime*1.4+fract(sin(dot(floor(rainCell),vec2(127.1,311.7)))*43758.5453));
+          wave+=normalize(local+vec2(.0001))*cos((dropDistance-age*.78)*42.)*exp(-abs(dropDistance-age*.78)*23.)*(1.-age)*wildvaleRain*.19;
+          vec3 waveNormal=normalize(vec3(-wave.x,1.,-wave.y));
+          normal=normalize(mat3(viewMatrix)*waveNormal)*(gl_FrontFacing?1.:-1.);`)
+        .replace('#include <opaque_fragment>',`if(wildvaleReflectionAmount>0.0){
+          vec4 reflected=wildvaleReflectionMatrix*vec4(wildvaleWaterPos,1.0);
+          vec2 q=reflected.xy/max(.001,reflected.w)+waveSlope(wildvaleWaterPos.xz)*.025;
+          float valid=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
+          float grazing=pow(1.-abs(dot(normalize(cameraPosition-wildvaleWaterPos),vec3(0.,1.,0.))),3.0);
+          outgoingLight=mix(outgoingLight,texture2D(wildvaleReflection,clamp(q,0.,1.)).rgb,wildvaleReflectionAmount*(.13+.82*grazing)*valid);
+        }\n#include <opaque_fragment>`);
     };
-    m.customProgramCacheKey=()=> 'wildvale-water-2';return m;
+    m.customProgramCacheKey=()=> 'wildvale-water-reflection-3';return m;
   }
   function setWaterDepth(geometry,sample){
     const pos=geometry.attributes.position,depths=new Float32Array(pos.count);
@@ -209,12 +222,12 @@
 
   function createPipeline(renderer){
     const supported=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
-    if(!supported)return {supported:false,enabled:false,resize(){},render:(scene,camera)=>renderer.render(scene,camera)};
+    if(!supported)return {supported:false,enabled:false,resize(){},setCaveScatter(){},render:(scene,camera)=>renderer.render(scene,camera)};
     const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:true,stencilBuffer:false});
     target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.texture.generateMipmaps=false;
-    const uniforms={colorTexture:{value:target.texture},depthTexture:{value:target.depthTexture},resolution:{value:new T.Vector2(1,1)},cameraNear:{value:.1},cameraFar:{value:700},projectionScale:{value:new T.Vector2(1,1)},strength:{value:1}};
+    const uniforms={colorTexture:{value:target.texture},depthTexture:{value:target.depthTexture},resolution:{value:new T.Vector2(1,1)},cameraNear:{value:.1},cameraFar:{value:700},projectionScale:{value:new T.Vector2(1,1)},strength:{value:1},caveScatter:{value:0},scatterTime:{value:0}};
     const postMaterial=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
-      varying vec2 vUv; uniform sampler2D colorTexture,depthTexture; uniform vec2 resolution,projectionScale; uniform float cameraNear,cameraFar,strength;
+      varying vec2 vUv; uniform sampler2D colorTexture,depthTexture; uniform vec2 resolution,projectionScale; uniform float cameraNear,cameraFar,strength,caveScatter,scatterTime;
       float zAt(vec2 uv){float depth=texture2D(depthTexture,uv).r;return cameraNear*cameraFar/((cameraFar-cameraNear)*depth-cameraFar);}
       vec3 posAt(vec2 uv){float z=zAt(uv);return vec3((uv*2.-1.)*(-z)/projectionScale,z);}
       void main(){vec3 base=texture2D(colorTexture,vUv).rgb;float depth=texture2D(depthTexture,vUv).r;
@@ -224,6 +237,15 @@
           for(int i=0;i<6;i++){float a=angle+float(i)*1.0471976;float ring=.55+mod(float(i),2.)*.45;vec2 q=vUv+vec2(cos(a),sin(a))*radius*ring;
             if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){vec3 ray=posAt(q)-p;float distanceToSample=length(ray);if(distanceToSample>.035&&distanceToSample<1.65)occlusion+=max(dot(n,ray/distanceToSample)-.10,0.)*(1.-distanceToSample/1.65);}}
           base*=1.-clamp(occlusion*.13*strength,0.,.31);
+        }
+        if(caveScatter>0.){
+          vec3 ray=normalize(vec3((vUv*2.-1.)/projectionScale,-1.));float limit=min(8.,length(posAt(vUv))),amount=0.;
+          float jitter=fract(sin(dot(vUv*resolution,vec2(127.1,311.7)))*43758.5453);
+          for(int i=0;i<14;i++){float travel=(float(i)+jitter)*limit/14.;vec3 s=ray*travel-vec3(.28,-.29,-.08);float lengthInBeam=-s.z;float radius=.08+max(0.,lengthInBeam)*.35;
+            float cone=(1.-smoothstep(radius*.58,radius,length(s.xy)))*smoothstep(.04,.35,lengthInBeam);
+            float dust=.80+.20*sin(dot(s,vec3(13.1,9.7,2.4))+scatterTime*.7);
+            amount+=cone*dust*exp(-max(0.,lengthInBeam)*.20)*limit/14.;}
+          base+=vec3(1.,.77,.49)*amount*.057*caveScatter;
         }
         vec2 pixel=1./resolution;vec3 glow=vec3(0.);
         glow+=max(texture2D(colorTexture,vUv+vec2(pixel.x*4.,0.)).rgb-1.3,0.);glow+=max(texture2D(colorTexture,vUv-vec2(pixel.x*4.,0.)).rgb-1.3,0.);
@@ -236,7 +258,7 @@
         #include <colorspace_fragment>
       }`});
     const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1),quad=new T.Mesh(new T.PlaneGeometry(2,2),postMaterial);quad.frustumCulled=false;scene.add(quad);
-    const pipeline={supported:true,enabled:false,resize(){if(!this.enabled)return;const size=renderer.getDrawingBufferSize(new T.Vector2());target.setSize(Math.max(1,size.x),Math.max(1,size.y));uniforms.resolution.value.copy(size);},render(world,view){
+    const pipeline={supported:true,enabled:false,setCaveScatter(active,time){uniforms.caveScatter.value=active?1:0;uniforms.scatterTime.value=time;},resize(){if(!this.enabled)return;const size=renderer.getDrawingBufferSize(new T.Vector2());target.setSize(Math.max(1,size.x),Math.max(1,size.y));uniforms.resolution.value.copy(size);},render(world,view){
       if(!this.enabled){renderer.render(world,view);return;}
       uniforms.cameraNear.value=view.near;uniforms.cameraFar.value=view.far;uniforms.projectionScale.value.set(view.projectionMatrix.elements[0],view.projectionMatrix.elements[5]);
       renderer.setRenderTarget(target);renderer.render(world,view);renderer.setRenderTarget(null);renderer.render(scene,camera);
