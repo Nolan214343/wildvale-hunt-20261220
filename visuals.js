@@ -248,7 +248,7 @@
     target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.texture.generateMipmaps=false;
     // 高清使用独立半分辨率遮蔽和低分辨率辉光缓冲，避免每个全屏像素重复计算邻域光照。
     const aoTarget=new T.WebGLRenderTarget(1,1,{depthBuffer:false,stencilBuffer:false}),bloomTarget=new T.WebGLRenderTarget(1,1,{type:colorType,depthBuffer:false,stencilBuffer:false}),bloomTemp=bloomTarget.clone();
-    const uniforms={colorTexture:{value:target.texture},depthTexture:{value:target.depthTexture},aoTexture:{value:aoTarget.texture},bloomTexture:{value:bloomTarget.texture},resolution:{value:new T.Vector2(1,1)},aoResolution:{value:new T.Vector2(1,1)},cameraNear:{value:.1},cameraFar:{value:700},projectionScale:{value:new T.Vector2(1,1)},strength:{value:1},caveScatter:{value:0},scatterTime:{value:0},sunScatter:{value:0},sunDepth:{value:null},sunMatrix:{value:new T.Matrix4()},worldFromView:{value:new T.Matrix4()},sunDirection:{value:new T.Vector3()},sunDirectionView:{value:new T.Vector3()},sunTint:{value:new T.Color()},sunTexel:{value:new T.Vector2(1/2048,1/2048)},cinematic:{value:0},mobile:{value:0},daylight:{value:1},cloud:{value:0},mist:{value:0},fogTint:{value:new T.Color()},focusDistance:{value:16},fogEnd:{value:50},rimStrength:{value:0}};
+    const uniforms={colorTexture:{value:target.texture},depthTexture:{value:target.depthTexture},aoTexture:{value:aoTarget.texture},bloomTexture:{value:bloomTarget.texture},resolution:{value:new T.Vector2(1,1)},aoResolution:{value:new T.Vector2(1,1)},cameraNear:{value:.1},cameraFar:{value:700},projectionScale:{value:new T.Vector2(1,1)},strength:{value:1},caveScatter:{value:0},scatterTime:{value:0},sunScatter:{value:0},sunDepth:{value:null},sunMatrix:{value:new T.Matrix4()},worldFromView:{value:new T.Matrix4()},sunDirection:{value:new T.Vector3()},sunDirectionView:{value:new T.Vector3()},sunTint:{value:new T.Color()},sunTexel:{value:new T.Vector2(1/2048,1/2048)},cinematic:{value:0},mobile:{value:0},daylight:{value:1},cloud:{value:0},mist:{value:0},fogTint:{value:new T.Color()},focusDistance:{value:16},fogStart:{value:17},fogEnd:{value:50},rimStrength:{value:0}};
     const screenVertex='varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
     const aoMaterial=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,vertexShader:screenVertex,fragmentShader:`
       varying vec2 vUv; uniform sampler2D depthTexture; uniform vec2 projectionScale,resolution; uniform float cameraNear,cameraFar,mobile;
@@ -275,7 +275,7 @@
       `});
     const postMaterial=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
       varying vec2 vUv; uniform sampler2D colorTexture,depthTexture,aoTexture,bloomTexture; uniform vec2 resolution,projectionScale,aoResolution; uniform float cameraNear,cameraFar,strength,caveScatter,scatterTime;
-      uniform sampler2D sunDepth; uniform mat4 sunMatrix,worldFromView; uniform vec3 sunDirection,sunDirectionView,sunTint,fogTint; uniform float sunScatter,cinematic,mobile,daylight,cloud,mist,focusDistance,fogEnd,rimStrength; uniform vec2 sunTexel;
+      uniform sampler2D sunDepth; uniform mat4 sunMatrix,worldFromView; uniform vec3 sunDirection,sunDirectionView,sunTint,fogTint; uniform float sunScatter,cinematic,mobile,daylight,cloud,mist,focusDistance,fogStart,fogEnd,rimStrength; uniform vec2 sunTexel;
       #include <packing>
       float zAt(vec2 uv){float depth=texture2D(depthTexture,uv).r;return cameraNear*cameraFar/((cameraFar-cameraNear)*depth-cameraFar);}
       vec3 posAt(vec2 uv){float z=zAt(uv);return vec3((uv*2.-1.)*(-z)/projectionScale,z);}
@@ -302,13 +302,15 @@
       void main(){vec3 base=texture2D(colorTexture,vUv).rgb;float depth=texture2D(depthTexture,vUv).r;vec2 pixel=1./resolution;if(cinematic>.5)base=edgeAA(base,pixel);
         if(depth<.99996){vec3 p=posAt(vUv);vec3 n=normalize(cross(dFdx(p),dFdy(p))+vec3(0.,0.,.0000001));if(n.z<0.)n=-n;
           if(cinematic>.5){
-            base=farFocus(base,p.z)*filteredAO(p.z);
+            // 遮蔽和轮廓在浓雾中逐渐消失，避免远处已被雾遮住的几何深度重新显出条纹。
+            float visibility=1.-smoothstep(fogStart,max(fogStart+1.,fogEnd),-p.z);
+            base=mix(base,farFocus(base,p.z),smoothstep(.02,.21,visibility))*mix(1.,filteredAO(p.z),visibility*visibility);
             // 真实深度重建的轮廓光，仅在掠射表面、远侧轮廓和天光照射方向上增强。
             vec3 viewDirection=normalize(-p);float fresnel=pow(1.-clamp(dot(n,viewDirection),0.,1.),3.0);
             float edgeDepth=max(max(p.z-zAt(vUv+vec2(pixel.x,0.)),p.z-zAt(vUv-vec2(pixel.x,0.))),max(p.z-zAt(vUv+vec2(0.,pixel.y)),p.z-zAt(vUv-vec2(0.,pixel.y))));
             float silhouette=smoothstep(.16,1.2,edgeDepth);float facing=clamp(dot(n,sunDirectionView),0.,1.);float backlit=.40+.60*max(0.,-dot(viewDirection,sunDirectionView));
             float rim=(fresnel*.65+silhouette*.22)*(.18+.82*facing)*backlit*rimStrength*(1.-smoothstep(27.,48.,-p.z));
-            base+=sunTint*rim*.32;
+            base+=sunTint*rim*.32*visibility;
             // 低处薄雾随风移动，远处逐渐丢失对比度，近处保留纹理。
             vec3 world=(worldFromView*vec4(p,1.)).xyz;float heightLayer=exp(-max(0.,world.y-worldFromView[3].y+1.)*.12);
             float drifting=.86+.14*sin(world.x*.07+world.z*.09+scatterTime*.19);
@@ -332,7 +334,7 @@
         // 沿视线积分大气中的直射阳光，利用同一张太阳阴影图遮挡树干、枝叶和岩石后的光线。
         if(sunScatter>0.){
           vec3 ray=normalize(vec3((vUv*2.-1.)/projectionScale,-1.));vec3 direction=normalize(mat3(worldFromView)*ray);vec3 origin=worldFromView[3].xyz;
-          float limit=min(39.,length(posAt(vUv))),steps=mix(20.,12.,mobile),stepLength=limit/steps,scattered=0.,unlit=0.;
+          float limit=min(mix(39.,min(39.,fogEnd*.82),cinematic*cloud),length(posAt(vUv))),steps=mix(20.,12.,mobile),stepLength=limit/steps,scattered=0.,unlit=0.;
           float jitter=fract(sin(dot(floor(vUv*resolution*.5),vec2(12.9898,78.233)))*43758.5453);
           for(int i=0;i<20;i++){if(float(i)>=steps)break;float travel=(float(i)+.25+jitter*.65)*stepLength;vec3 samplePoint=origin+direction*travel;
             float visibility=solarVisibility(samplePoint);float density=(.82+.18*sin(samplePoint.x*.31+samplePoint.z*.27+samplePoint.y*.62+scatterTime*.09))*exp(-travel*.024);
@@ -370,9 +372,9 @@
         if(!active&&uniforms.cinematic.value){aoTarget.setSize(1,1);bloomTarget.setSize(1,1);bloomTemp.setSize(1,1);}
         uniforms.cinematic.value=active?1:0;uniforms.mobile.value=mobile?1:0;
       },
-      setAtmosphere({daylight,cloud,mist,fogColor,focusDistance,fogEnd,rim}){
+      setAtmosphere({daylight,cloud,mist,fogColor,focusDistance,fogStart,fogEnd,rim}){
         uniforms.daylight.value=daylight;uniforms.cloud.value=cloud;uniforms.mist.value=mist;
-        uniforms.fogTint.value.copy(fogColor);uniforms.focusDistance.value=focusDistance;uniforms.fogEnd.value=fogEnd;uniforms.rimStrength.value=rim;
+        uniforms.fogTint.value.copy(fogColor);uniforms.focusDistance.value=focusDistance;uniforms.fogStart.value=fogStart;uniforms.fogEnd.value=fogEnd;uniforms.rimStrength.value=rim;
       },
       snapshot(){return {active:this.enabled&&!!uniforms.cinematic.value,hdr:hdrSupported,ao:[aoTarget.width,aoTarget.height],bloom:[bloomTarget.width,bloomTarget.height],depthFocus:uniforms.focusDistance.value,fog:uniforms.mist.value,rim:uniforms.rimStrength.value,daylight:uniforms.daylight.value,cloud:uniforms.cloud.value,passes:this.enabled?(uniforms.cinematic.value?5:1):0};},
       resize(){
