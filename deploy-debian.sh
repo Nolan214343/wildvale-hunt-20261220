@@ -2,8 +2,8 @@
 # 在用户自己的 Debian/Ubuntu 服务器安装独立的《荒脊》静态网页服务。
 set -euo pipefail
 
-VERSION='1c0ea12b26381616'
-COMMIT='08287eae037671aa32728e3409cf08c90387c42a'
+VERSION='95f84da1a3c946af'
+COMMIT='f8167d8b9ced448d7e3968de1d2b40a4577a6b7d'
 PORT=8796
 BASE='/opt/wildvale-web'
 RELEASE="$BASE/releases/$VERSION"
@@ -38,7 +38,7 @@ work=$(mktemp -d "$BASE/.incoming.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 check_release() {
   local folder="$1" file
-  for file in index.html style.css visual-textures.js visuals.js world.js weather.js fauna.js factory.js game.js service-worker.js vendor/three.min.js vendor/LICENSE.txt; do
+  for file in index.html style.css visual-textures.js visuals.js world.js weather.js fauna.js factory.js game.js service-worker.js vendor/three.min.js vendor/LICENSE.txt hd-pack.js hd-textures/{pine,oak,aspen}_color.png hd-audio/{cave,forest,rain,waves,thunder,roar_01,roar_02,roar_03,howl,footstep_grass_000,footstep_grass_001,footstep_concrete_000,footstep_concrete_001,footstep_snow_000,impactMining_000,impactMining_001,impactMetal_heavy_000,impactPunch_medium_000,impactSoft_heavy_000}.ogg; do
     [[ -s "$folder/$file" ]] || { echo "发布文件缺失：$file"; return 1; }
   done
   grep -Fq "const CACHE_VERSION='$VERSION'" "$folder/service-worker.js"
