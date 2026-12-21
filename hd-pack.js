@@ -6,7 +6,7 @@
   const point=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
   const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const treeModels=new Map(),originalMaterials=new Map(),originalModels=new WeakMap();
-  let enabled=false, environment=null, reflectionTarget=null, mirror=null, reflectionFrame=0, beam=null, dust=null,spotlight=null,splashes=null,activeWorld=null;
+  let enabled=false, environment=null, reflectionTarget=null, mirror=null, reflectionFrame=0, beam=null, dust=null,spotlight=null,rainEffects=null,activeWorld=null;
   let wet=0,waterCount=0,treeCount=0;
   const version=new URL(document.currentScript.src).search,clips=new Map(),audioSources=new Map();
   const audioRng=random(97182);let ambienceToken=0,currentAmbience='',lastPosition=null,stepDistance=0,stepIndex=0;
@@ -117,7 +117,8 @@
     n.fromBufferAttribute(position,i);const ax=Math.atan2(n.z,n.x),h=n.y,breaks=.82+.11*Math.sin(ax*3+h*9)+.065*Math.cos(ax*7-h*14),chips=.018*Math.sin(n.x*118+n.y*81+n.z*113)+.012*Math.cos(n.z*157-n.x*94);n.multiplyScalar(breaks+chips);n.y=Math.max(-.43,n.y);position.setXYZ(i,n.x,n.y,n.z);const shade=.83+.12*Math.sin(ax*8+h*13)**2+.05*Math.cos(ax*21+h*47);colors.push(shade,shade,shade);}
     g.computeVertexNormals();G.softenNormals(g,.38);g.computeBoundingSphere();fracturedRock=g;return g;
   }
-  function stoneChunk(chunk,active){for(const bucket of chunk.instances){const mesh=bucket.mesh;if(![V.p.rock,V.p.lightRock,V.p.basalt,V.p.ice].includes(mesh.material))continue;if(!bucket.normalGeometry){if(mesh.geometry!==G.rockGeometry()&&mesh.geometry!==V.geo.rock)continue;bucket.normalGeometry=mesh.geometry;}mesh.geometry=active?rockyGeometry():bucket.normalGeometry;}}
+  const stoneMaterials=[V.p.rock,V.p.lightRock,V.p.basalt,V.p.ice];
+  function stoneChunk(chunk,active){for(const bucket of chunk.instances){const mesh=bucket.mesh;if(!stoneMaterials.includes(mesh.material))continue;if(!bucket.normalGeometry){if(mesh.geometry!==G.rockGeometry()&&mesh.geometry!==V.geo.rock)continue;bucket.normalGeometry=mesh.geometry;bucket.normalShadow=mesh.castShadow;bucket.hdStoneShadow=bucket.normalShadow||bucket.records.some(r=>r.pos[1]>.18&&Math.max(...r.scale)>.7);}mesh.geometry=active?rockyGeometry():bucket.normalGeometry;mesh.castShadow=active?bucket.hdStoneShadow:bucket.normalShadow;}}
 
   // 眼睛由贴近眼眶的杏仁形三角片组成，虹膜和竖瞳是眼面网格的一部分。
   function eyeGeometry(side){
@@ -271,13 +272,65 @@
     }
     beam.visible=!raymarch;dust.visible=spotlight.visible=true;const origin=point(.28,-.29,-.08).applyQuaternion(camera.quaternion).add(camera.position);for(const obj of [beam,dust]){obj.position.copy(origin);obj.quaternion.copy(camera.quaternion);}spotlight.position.copy(origin);spotlight.target.position.copy(origin).add(camera.getWorldDirection(point()).multiplyScalar(7));beam.material.uniforms.t.value=time;dust.rotateZ(Math.sin(time*.31)*.002);
   }
-  function rainSplashes(scene,camera,active,time){
-    if(!active){if(splashes)splashes.visible=false;return;}
-    if(!splashes){const g=new T.RingGeometry(.76,1,12);g.rotateX(-Math.PI/2);splashes=new T.InstancedMesh(g,new T.MeshBasicMaterial({color:0xc5dce0,transparent:true,opacity:.29,side:T.DoubleSide,depthWrite:false}),72);splashes.name='雨滴溅水波纹';splashes.frustumCulled=false;scene.add(splashes);}
-    const dummy=new T.Object3D(),px=Math.floor(camera.position.x/8)*8,pz=Math.floor(camera.position.z/8)*8,rng=random((Math.imul(px,19349663)^Math.imul(pz,73856093))>>>0);splashes.visible=true;
-    for(let i=0;i<splashes.count;i++){const x=px+(rng()-.5)*26,z=pz+(rng()-.5)*26,age=(time*(1.15+rng()*.3)+rng())%1,h=V.height(x,z),water=V.waterDepth(x,z)>.1,y=water?.19:h+.025;dummy.position.set(x,y,z);const scale=(water?.28:.13)*age;dummy.scale.setScalar(scale);dummy.updateMatrix();splashes.setMatrixAt(i,dummy.matrix);}
-    splashes.instanceMatrix.needsUpdate=true;
+  // 雨滴先沿落雨轨迹接触实际地表或岩石三角面，再从碰撞点发出水珠和衰减的圆形涟漪。
+  class RainImpacts {
+    constructor(scene){
+      this.count=112;this.dropsPerHit=5;this.slots=[];this.stones=[];this.rng=random(74237);this.center=point();this.lastTime=null;this.lastScan=-Infinity;this.world=null;this.statistics={ground:0,rock:0,water:0,droplets:0,ripples:0,falling:0,stoneCandidates:0};
+      this.ray=new T.Raycaster();this.proxy=new T.Mesh();this.down=point(0,-1,0);this.up=point(0,1,0);this.dummy=new T.Object3D();this.instanceMatrix=new T.Matrix4();this.normalMatrix=new T.Matrix3();
+      const plane=new T.PlaneGeometry(2,2);plane.rotateX(-Math.PI/2);this.ages=new T.InstancedBufferAttribute(new Float32Array(this.count),1).setUsage(T.DynamicDrawUsage);this.kinds=new T.InstancedBufferAttribute(new Float32Array(this.count),1).setUsage(T.DynamicDrawUsage);plane.setAttribute('impactAge',this.ages);plane.setAttribute('impactKind',this.kinds);
+      const rings=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,vertexShader:'attribute float impactAge,impactKind; varying vec2 rippleUv; varying float age,kind; void main(){rippleUv=uv;age=impactAge;kind=impactKind;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:`varying vec2 rippleUv;varying float age,kind;void main(){float r=length(rippleUv*2.-1.);if(age<0.||age>=1.||r>1.)discard;float a=smoothstep(0.,.09,age)*(1.-age)*(1.-age);float front=.12+age*.83;float first=exp(-pow((r-front)/.045,2.));float second=kind>1.5?exp(-pow((r-front*.66)/.035,2.))*.60:0.;float crown=kind<1.5?exp(-pow((r-front*.55)/.095,2.))*(1.-smoothstep(.10,.36,age))*.55:0.;gl_FragColor=vec4(.58,.75,.82,(first+second+crown)*a*(kind>1.5?.78:.53));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`});
+      this.ripples=new T.InstancedMesh(plane,rings,this.count);this.ripples.name='落雨接触面涟漪';
+      this.droplets=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({color:0xbddae5,metalness:.13,roughness:.12,transparent:true,opacity:.82,depthWrite:false,envMapIntensity:1.8}),this.count*this.dropsPerHit);this.droplets.name='碰撞后飞散的三维水珠';
+      const lineGeometry=new T.BufferGeometry();this.fallingPositions=new Float32Array(this.count*6);lineGeometry.setAttribute('position',new T.BufferAttribute(this.fallingPositions,3).setUsage(T.DynamicDrawUsage));this.falling=new T.LineSegments(lineGeometry,new T.LineBasicMaterial({color:0xd5eaf4,transparent:true,opacity:.63,depthWrite:false}));this.falling.name='即将接触地表的雨滴';
+      for(const mesh of [this.ripples,this.droplets,this.falling]){mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);}
+      this.ripples.instanceMatrix.setUsage(T.DynamicDrawUsage);this.droplets.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    }
+    stop(){this.ripples.visible=this.droplets.visible=this.falling.visible=false;this.lastTime=null;this.statistics={ground:0,rock:0,water:0,droplets:0,ripples:0,falling:0,stoneCandidates:0};}
+    scanStones(world,camera,time){
+      this.stones=[];this.lastScan=time;this.center.copy(camera.position);this.world=world;
+      const add=(mesh,matrix)=>{const geometry=mesh.geometry;if(!geometry.boundingSphere)geometry.computeBoundingSphere();const sphere=geometry.boundingSphere.clone().applyMatrix4(matrix);if(sphere.radius<.1||Math.hypot(sphere.center.x-camera.position.x,sphere.center.z-camera.position.z)>22+sphere.radius)return;this.stones.push({geometry,material:mesh.material,matrix:matrix.clone(),center:sphere.center,radius:sphere.radius});};
+      for(const chunk of world.stream.active.values())for(const bucket of chunk.instances){const mesh=bucket.mesh;if(!stoneMaterials.includes(mesh.material)||!mesh.visible)continue;mesh.updateWorldMatrix(true,false);for(let i=0;i<bucket.records.length;i++){const p=bucket.records[i].pos;if(Math.hypot(p[0]-camera.position.x,p[2]-camera.position.z)>26)continue;mesh.getMatrixAt(i,this.instanceMatrix);add(mesh,new T.Matrix4().multiplyMatrices(mesh.matrixWorld,this.instanceMatrix));}}
+      world.world.traverseVisible(mesh=>{if(!mesh.isMesh||mesh.isInstancedMesh||!stoneMaterials.includes(mesh.material))return;mesh.updateWorldMatrix(true,false);add(mesh,mesh.matrixWorld);});
+    }
+    surface(world,x,z){
+      const h=V.height(x,z),origin=point(x,h+32,z);this.ray.set(origin,this.down);this.ray.far=70;
+      let hit=null,kind=0,hitMatrix=null;const chunk=world.stream.active.get(V.chunkId(x,z));
+      if(chunk?.terrain){chunk.terrain.updateWorldMatrix(true,false);hit=this.ray.intersectObject(chunk.terrain,false)[0]||null;hitMatrix=chunk.terrain.matrixWorld;}
+      for(const stone of this.stones){if(Math.hypot(x-stone.center.x,z-stone.center.z)>stone.radius||stone.center.y+stone.radius<(hit?.point.y??h))continue;
+        this.proxy.geometry=stone.geometry;this.proxy.material=stone.material;this.proxy.matrixWorld.copy(stone.matrix);const candidate=this.ray.intersectObject(this.proxy,false)[0];if(candidate&&(!hit||candidate.distance<hit.distance)){hit=candidate;hitMatrix=stone.matrix;kind=1;}}
+      let pos=hit?.point.clone()||point(x,h,z),normal=this.up.clone();if(hit?.face&&hitMatrix){this.normalMatrix.getNormalMatrix(hitMatrix);normal.copy(hit.face.normal).applyMatrix3(this.normalMatrix).normalize();if(normal.y<0)normal.negate();}
+      if(V.waterDepth(x,z)>.1&&pos.y<.18){pos=point(x,.18,z);normal.copy(this.up);kind=2;}
+      return {pos:pos.addScaledVector(normal,.014),normal,kind};
+    }
+    spawn(world,camera,time,index,initial){
+      const rng=this.rng,angle=rng()*TAU,distance=2.0+Math.sqrt(rng())*14,forward=camera.getWorldDirection(point());let x=camera.position.x+forward.x*5+Math.cos(angle)*distance,z=camera.position.z+forward.z*5+Math.sin(angle)*distance;
+      if(this.stones.length&&index%4===0){const stone=this.stones[Math.floor(rng()*this.stones.length)];const theta=rng()*TAU,r=stone.radius*.36*Math.sqrt(rng());x=stone.center.x+Math.cos(theta)*r;z=stone.center.z+Math.sin(theta)*r;}
+      const result=this.surface(world,x,z),fallDuration=.18+rng()*.15,life=result.kind===2?.72:.43,seed=rng();return {...result,fallDuration,life,seed,start:initial?time-(rng()*(fallDuration+life)-fallDuration):time+fallDuration};
+    }
+    update(world,camera,time,condition){
+      const reset=this.world!==world||this.lastTime===null||time<this.lastTime||time-this.lastTime>1.2||this.center.distanceTo(camera.position)>14;
+      if(reset||time-this.lastScan>.7||this.center.distanceTo(camera.position)>4)this.scanStones(world,camera,time);
+      if(reset)this.slots=Array.from({length:this.count},(_,i)=>this.spawn(world,camera,time,i,true));
+      this.lastTime=time;this.ripples.visible=this.droplets.visible=this.falling.visible=true;const stat=this.statistics={ground:0,rock:0,water:0,droplets:0,ripples:0,falling:0,stoneCandidates:this.stones.length};const dummy=this.dummy;
+      const vx=Math.cos(condition.angle??0)*(condition.wind??.25)*3,vz=Math.sin(condition.angle??0)*(condition.wind??.25)*3,fallSpeed=condition.id==='storm'?19:15;
+      let streakCount=0;
+      for(let i=0;i<this.count;i++){
+        let s=this.slots[i],age=time-s.start;if(age>s.life){s=this.slots[i]=this.spawn(world,camera,time,i,false);age=time-s.start;}
+        this.ages.setX(i,age<0?-1:age/s.life);this.kinds.setX(i,s.kind);dummy.position.copy(s.pos);dummy.quaternion.setFromUnitVectors(this.up,s.normal);dummy.scale.setScalar(s.kind===2?.58:s.kind===1?.22:.26);dummy.updateMatrix();this.ripples.setMatrixAt(i,dummy.matrix);
+        if(age<0){const a=-age,offset=streakCount*6,length=.13;this.fallingPositions.set([s.pos.x-vx*a,s.pos.y+fallSpeed*a,s.pos.z-vz*a,s.pos.x-vx*(a+length),s.pos.y+fallSpeed*(a+length),s.pos.z-vz*(a+length)],offset);streakCount++;stat.falling++;}
+        else{stat.ripples++;stat[['ground','rock','water'][s.kind]]++;}
+        const t=age,rotation=new T.Quaternion().setFromUnitVectors(this.up,s.normal);for(let j=0;j<this.dropsPerHit;j++){
+          const phi=s.seed*TAU+j*2.399963,spread=.47+(j%3)*.24,vertical=.97+(j%2)*.48,visible=t>=0&&t<.36;
+          const displacement=point(Math.cos(phi)*spread*t,vertical*t-4.9*t*t,Math.sin(phi)*spread*t).applyQuaternion(rotation);dummy.position.copy(s.pos).add(displacement);dummy.quaternion.identity();let scale=visible&&displacement.dot(s.normal)>.005?(s.kind===2?.025:.032)*(1-t/.36):0;if(scale>0)stat.droplets++;dummy.scale.set(scale,scale*1.5,scale);dummy.updateMatrix();this.droplets.setMatrixAt(i*this.dropsPerHit+j,dummy.matrix);
+        }
+      }
+      this.falling.geometry.setDrawRange(0,streakCount*2);this.falling.geometry.attributes.position.needsUpdate=true;this.ripples.instanceMatrix.needsUpdate=this.droplets.instanceMatrix.needsUpdate=this.ages.needsUpdate=this.kinds.needsUpdate=true;
+    }
   }
+  function rainSplashes(scene,camera,active,time,world,condition){if(!active){rainEffects?.stop();return;}rainEffects ||= new RainImpacts(scene);rainEffects.update(world,camera,time,condition);}
   function setEnabled(active,scene,world,animals){enabled=active;activeWorld=world;if(active){scene.environment=skyEnvironment();barkMaterial.map=V.p.bark.map;barkMaterial.normalMap=V.p.bark.normalMap;barkMaterial.needsUpdate=true;}else{stopAmbience();scene.environment=null;restoreMaterials();caveLight(scene,null,false,0);rainSplashes(scene,null,false,0);const reflect=world.stream.water.material.userData.reflection;if(reflect){reflect.amount.value=0;reflect.rain.value=0;}}
     for(const chunk of world.stream.active.values()){setChunk(chunk,active);stoneChunk(chunk,active);}if(!active){finishFrame();for(const animal of animals)if(animal.head){animal.head.rotation.y=0;for(const leg of animal.legs)leg.foot.rotation.x=0;}for(const ore of world.mining.ores)setOre(ore,false);}
   }
@@ -288,7 +341,7 @@
     for(const material of [V.p.rock,V.p.lightRock,V.p.basalt,V.p.bark,V.p.ice,world.stream.terrainMaterial,barkMaterial])wetMaterial(material,amount);
     for(const ore of world.mining.ores)if(ore.visual.visible&&ore.visual.position.distanceTo(camera.position)<25){setOre(ore,true);ore.visual.traverse(o=>{if(o.isMesh)wetMaterial(o.material,amount*.75);});}
     const reflectionUniforms=world.stream.water.material.userData.reflection;if(reflectionUniforms)reflectionUniforms.rain.value=amount;
-    reflection(renderer,scene,camera,world,sky);caveLight(scene,camera,covered,time,raymarch);rainSplashes(scene,camera,!covered&&target===1,time);
+    reflection(renderer,scene,camera,world,sky);caveLight(scene,camera,covered,time,raymarch);rainSplashes(scene,camera,!covered&&target===1,time,world,condition);
   }
   // 各类巨兽分别采用不同的颈部节奏、咬合、步态及攻击预备动作。
   const motions={rock:[.55,.42,.67],horn:[.88,.18,1.07],croc:[.32,.83,.71],ape:[.45,.6,1.29],boar:[.72,.35,1.51],sail:[.38,.76,.86],turtle:[.64,.32,.43],ibex:[.92,.22,1.32],scorpion:[.28,.46,1.65],drake:[.34,.96,1.19],bear:[.62,.67,.95],wyvern:[.25,.88,1.53],leviathan:[.17,.74,.77],reefCrab:[.29,.29,1.8],ray:[.17,.33,.72],whale:[.13,.63,.43],angler:[.21,.91,.64]};
@@ -312,5 +365,5 @@
       else if(['tidalPulse','trenchFlash','reefClap'].includes(attack))animal.torso.position.y+=pulse*.13;
     }else {animal.head.rotation.y=Math.sin(phase*.24)*.035;for(let i=0;i<animal.legs.length;i++){const leg=animal.legs[i],limp=injury.legs[i]||0;leg.foot.rotation.x=walking?Math.sin(animal.gait+(i===1||i===2?Math.PI:0))*.12*(1-limp)*speed:0;}}
   }
-  window.WildvaleHD={preload,setEnabled,draw,finishFrame,animate,updateChunk,releaseChunk,setAnimal,audioTick,cue,stopAmbience,snapshot:()=>({enabled,treeCount,waterCount,wet,beam:!!spotlight?.visible,reflection:!!reflectionTarget,models:treeModels.size,audio:currentAmbience,leafTextures:leafTextures.size,splashes:!!splashes?.visible})};
+  window.WildvaleHD={preload,setEnabled,draw,finishFrame,animate,updateChunk,releaseChunk,setAnimal,audioTick,cue,stopAmbience,snapshot:()=>({enabled,treeCount,waterCount,wet,beam:!!spotlight?.visible,reflection:!!reflectionTarget,models:treeModels.size,audio:currentAmbience,leafTextures:leafTextures.size,splashes:!!rainEffects?.ripples.visible,rainImpacts:rainEffects?.statistics||null})};
 })();

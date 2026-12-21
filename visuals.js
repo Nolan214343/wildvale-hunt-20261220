@@ -222,14 +222,22 @@
 
   function createPipeline(renderer){
     const supported=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
-    if(!supported)return {supported:false,enabled:false,resize(){},setCaveScatter(){},render:(scene,camera)=>renderer.render(scene,camera)};
+    if(!supported)return {supported:false,enabled:false,resize(){},setCaveScatter(){},setSunScatter(){},sunScatterActive:false,render:(scene,camera)=>renderer.render(scene,camera)};
     const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:true,stencilBuffer:false});
     target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.texture.generateMipmaps=false;
-    const uniforms={colorTexture:{value:target.texture},depthTexture:{value:target.depthTexture},resolution:{value:new T.Vector2(1,1)},cameraNear:{value:.1},cameraFar:{value:700},projectionScale:{value:new T.Vector2(1,1)},strength:{value:1},caveScatter:{value:0},scatterTime:{value:0}};
+    const uniforms={colorTexture:{value:target.texture},depthTexture:{value:target.depthTexture},resolution:{value:new T.Vector2(1,1)},cameraNear:{value:.1},cameraFar:{value:700},projectionScale:{value:new T.Vector2(1,1)},strength:{value:1},caveScatter:{value:0},scatterTime:{value:0},sunScatter:{value:0},sunDepth:{value:null},sunMatrix:{value:new T.Matrix4()},worldFromView:{value:new T.Matrix4()},sunDirection:{value:new T.Vector3()},sunTint:{value:new T.Color()},sunTexel:{value:new T.Vector2(1/2048,1/2048)}};
     const postMaterial=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
       varying vec2 vUv; uniform sampler2D colorTexture,depthTexture; uniform vec2 resolution,projectionScale; uniform float cameraNear,cameraFar,strength,caveScatter,scatterTime;
+      uniform sampler2D sunDepth; uniform mat4 sunMatrix,worldFromView; uniform vec3 sunDirection,sunTint; uniform float sunScatter; uniform vec2 sunTexel;
+      #include <packing>
       float zAt(vec2 uv){float depth=texture2D(depthTexture,uv).r;return cameraNear*cameraFar/((cameraFar-cameraNear)*depth-cameraFar);}
       vec3 posAt(vec2 uv){float z=zAt(uv);return vec3((uv*2.-1.)*(-z)/projectionScale,z);}
+      float solarVisibility(vec3 world){vec4 p=sunMatrix*vec4(world,1.);vec3 q=p.xyz/p.w;
+        if(q.x<=0.||q.x>=1.||q.y<=0.||q.y>=1.||q.z<=0.||q.z>=1.)return 0.;
+        float a=step(q.z-.00055,unpackRGBAToDepth(texture2D(sunDepth,q.xy+sunTexel*vec2(-.6,-.6))));
+        float b=step(q.z-.00055,unpackRGBAToDepth(texture2D(sunDepth,q.xy+sunTexel*vec2(.6,.6))));
+        return (a+b)*.5;
+      }
       void main(){vec3 base=texture2D(colorTexture,vUv).rgb;float depth=texture2D(depthTexture,vUv).r;
         if(depth<.99996){vec3 p=posAt(vUv);vec3 n=normalize(cross(dFdx(p),dFdy(p)));if(n.z<0.)n=-n;
           float occlusion=0.;float angle=.37;
@@ -247,6 +255,18 @@
             amount+=cone*dust*exp(-max(0.,lengthInBeam)*.20)*limit/14.;}
           base+=vec3(1.,.77,.49)*amount*.057*caveScatter;
         }
+        // 沿视线积分大气中的直射阳光，利用同一张太阳阴影图遮挡树干、枝叶和岩石后的光线。
+        if(sunScatter>0.){
+          vec3 ray=normalize(vec3((vUv*2.-1.)/projectionScale,-1.));vec3 direction=normalize(mat3(worldFromView)*ray);vec3 origin=worldFromView[3].xyz;
+          float limit=min(39.,length(posAt(vUv))),stepLength=limit/20.,scattered=0.,unlit=0.;
+          float jitter=fract(sin(dot(floor(vUv*resolution*.5),vec2(12.9898,78.233)))*43758.5453);
+          for(int i=0;i<20;i++){float travel=(float(i)+.25+jitter*.65)*stepLength;vec3 samplePoint=origin+direction*travel;
+            float visibility=solarVisibility(samplePoint);float density=(.82+.18*sin(samplePoint.x*.31+samplePoint.z*.27+samplePoint.y*.62+scatterTime*.09))*exp(-travel*.024);
+            scattered+=visibility*density*stepLength;unlit+=(1.-visibility)*density*stepLength;}
+          float mu=max(0.,dot(direction,sunDirection));float phase=.32+1.65*pow(mu,5.);
+          float shafts=scattered/(1.+scattered*.035);float contrast=.70+.30*smoothstep(.0,5.,unlit);
+          base*=exp(-limit*.004*sunScatter);base+=sunTint*shafts*phase*contrast*.023*sunScatter;
+        }
         vec2 pixel=1./resolution;vec3 glow=vec3(0.);
         glow+=max(texture2D(colorTexture,vUv+vec2(pixel.x*4.,0.)).rgb-1.3,0.);glow+=max(texture2D(colorTexture,vUv-vec2(pixel.x*4.,0.)).rgb-1.3,0.);
         glow+=max(texture2D(colorTexture,vUv+vec2(0.,pixel.y*4.)).rgb-1.3,0.);glow+=max(texture2D(colorTexture,vUv-vec2(0.,pixel.y*4.)).rgb-1.3,0.);
@@ -258,10 +278,14 @@
         #include <colorspace_fragment>
       }`});
     const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1),quad=new T.Mesh(new T.PlaneGeometry(2,2),postMaterial);quad.frustumCulled=false;scene.add(quad);
-    const pipeline={supported:true,enabled:false,setCaveScatter(active,time){uniforms.caveScatter.value=active?1:0;uniforms.scatterTime.value=time;},resize(){if(!this.enabled)return;const size=renderer.getDrawingBufferSize(new T.Vector2());target.setSize(Math.max(1,size.x),Math.max(1,size.y));uniforms.resolution.value.copy(size);},render(world,view){
-      if(!this.enabled){renderer.render(world,view);return;}
+    let solarLight=null,solarStrength=0;
+    const pipeline={supported:true,enabled:false,sunScatterActive:false,setCaveScatter(active,time){uniforms.caveScatter.value=active?1:0;uniforms.scatterTime.value=time;},setSunScatter(light,strength){solarLight=light;solarStrength=strength;},resize(){if(!this.enabled)return;const size=renderer.getDrawingBufferSize(new T.Vector2());target.setSize(Math.max(1,size.x),Math.max(1,size.y));uniforms.resolution.value.copy(size);},render(world,view){
+      if(!this.enabled){this.sunScatterActive=false;renderer.render(world,view);return;}
       uniforms.cameraNear.value=view.near;uniforms.cameraFar.value=view.far;uniforms.projectionScale.value.set(view.projectionMatrix.elements[0],view.projectionMatrix.elements[5]);
-      renderer.setRenderTarget(target);renderer.render(world,view);renderer.setRenderTarget(null);renderer.render(scene,camera);
+      renderer.setRenderTarget(target);renderer.render(world,view);
+      const shadow=solarLight?.shadow;this.sunScatterActive=Boolean(solarStrength>0&&shadow?.map&&renderer.shadowMap.enabled);uniforms.sunScatter.value=this.sunScatterActive?solarStrength:0;
+      if(this.sunScatterActive){uniforms.sunDepth.value=shadow.map.texture;uniforms.sunMatrix.value.copy(shadow.matrix);uniforms.worldFromView.value.copy(view.matrixWorld);uniforms.sunDirection.value.copy(solarLight.position).sub(solarLight.target.position).normalize();uniforms.sunTint.value.copy(solarLight.color);uniforms.sunTexel.value.set(1/shadow.mapSize.x,1/shadow.mapSize.y);}
+      renderer.setRenderTarget(null);renderer.render(scene,camera);
     }};return pipeline;
   }
   window.WildvaleVisuals={material,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline};
