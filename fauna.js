@@ -3,7 +3,8 @@
   'use strict';
   const V=window.Valley,{T,PI,EXTENT,p,geo,group,shape,rock,clamp,distance,height,baseHeight,biomeAt,wetGround}=V;
   const v3=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-  const ordinary=['forest','grass','wetland','rock','water'];
+  const legacyOrdinary=['forest','grass','wetland','rock','water'];
+  const ordinary=[...legacyOrdinary,'river','riparian','alpine','scrub'];
   const species=(id,name,region,form,motion,size,color,accent,hp,diet='grazer',speed=1.5,food=2)=>({id,name,region,form,motion,size,color,accent,hp,diet,speed,food});
   const catalog=[
     species('pineDeer','松冠鹿','forest','deer','land',1.1,0x91694d,0xd8c297,42,'grazer',2.1,3),
@@ -36,7 +37,19 @@
     species('spottedDragonfly','斑翼蜻蜓','common','dragonfly','fly',1.0,0x75978c,0xd6c891,12,'grazer',3.1,1),
     species('silverHeron','银喙鹭','common','heron','fly',1.05,0xbecfc9,0x84979a,28,'grazer',2.8,2),
     species('fishWeasel','长尾鱼鼬','common','weasel','amphibious',.76,0x81583e,0xcfc09c,25,'predator',2.4,2),
-    species('waterLizard','斑背水蜥','common','waterLizard','amphibious',.85,0x78977a,0xe3bd6f,28,'grazer',2.0,2)
+    species('waterLizard','斑背水蜥','common','waterLizard','amphibious',.85,0x78977a,0xe3bd6f,28,'grazer',2.0,2),
+    species('riverTrout','岩纹鳟','river','fish','swim',.82,0x718c98,0xdd9d76,21,'grazer',2.4,2),
+    species('riverCrayfish','长钳溪虾','river','crab','amphibious',.63,0x9a6249,0xd5b683,24,'territorial',1.4,1),
+    species('riverKingfisher','蓝背捕鱼鸟','river','kite','fly',.53,0x3997a8,0xe5a449,16,'predator',3.8,1),
+    species('valleyDeer','河谷麂','riparian','deer','land',.77,0xb2744a,0xe1be9a,31,'grazer',2.4,2),
+    species('valleyBoar','河岸棕猪','riparian','boar','land',.92,0x836145,0xd7b394,46,'territorial',2,3),
+    species('valleyMarten','溪林貂','riparian','weasel','land',.83,0x684b37,0xe5bc7a,27,'predator',2.6,2),
+    species('alpineIbex','高山羱羊','alpine','goat','land',1.26,0x817568,0xcebfa4,60,'grazer',2.1,4),
+    species('alpineMarmot','高地旱獭','alpine','squirrel','land',.8,0x8f7861,0xc5aa85,24,'grazer',1.8,2),
+    species('alpineRaven','山地渡鸦','alpine','eagle','fly',.82,0x353a3f,0x767f82,29,'grazer',3.3,2),
+    species('scrubFox','灌丛赤狐','scrub','wolf','land',.76,0xb96d40,0xf0d0a4,33,'predator',2.8,2),
+    species('scrubAntelope','短角羚','scrub','goat','land',.95,0xc4a47a,0xe7d3ad,37,'grazer',2.8,3),
+    species('scrubLizard','沙背蜥','scrub','lizard','land',.76,0xb6a06b,0xcdbf8e,23,'predator',2.1,1)
   ];
   const byId=new Map(catalog.map(def=>[def.id,def]));
   const states=['roaming','resting','feeding','fleeing','hunting','telegraph','recovery','sedated','dead'];
@@ -81,9 +94,9 @@
   function animateAnimal(animal){const rig=animal.rig;if(!rig)return;const {model,legs,wings,tails}=rig,walking=['roaming','fleeing','hunting'].includes(animal.state),phase=animal.phase;model.rotation.z=animal.alive?0:1.25;model.rotation.x=animal.state==='telegraph'?-.14:0;model.position.y=animal.alive&&walking&&animal.def.motion==='land'?Math.abs(Math.sin(phase))*.035:0;
     legs.forEach((leg,i)=>leg.rotation.x=animal.alive&&walking?Math.sin(phase+(i%2?PI:0))*.46:0);wings.forEach((wing,i)=>wing.rotation.z=animal.alive?Math.sin(phase+i%2*PI)*.58:0);tails.forEach(t=>t.rotation.y=animal.alive&&walking?Math.sin(phase*.8)*.29:0);}
   class FaunaWorld {
-    constructor(world){this.world=world;this.animals=[];this.observed=new Set();this.palettes=new Map();this.elapsed=0;this.randomState=((V.currentSeed()??19341)^0x73fce529)>>>0;const rng=seeded((V.currentSeed()??19341)^0x6348da37),points=Object.fromEntries(Object.keys(V.biomes).map(id=>[id,[]]));
+    constructor(world){this.world=world;this.animals=[];this.observed=new Set();this.palettes=new Map();this.elapsed=0;this.randomState=((V.currentSeed()??19341)^0x73fce529)>>>0;const regionsForCommon=V.currentTerrainVersion()===2?ordinary:legacyOrdinary;const available=new Set(V.availableBiomes().map(([id])=>id));this.catalog=catalog.filter(def=>def.region==='common'||available.has(def.region));const rng=seeded((V.currentSeed()??19341)^0x6348da37),points=Object.fromEntries(V.availableBiomes().map(([id])=>[id,[]]));
       for(let z=-166;z<=166;z+=4)for(let x=-166;x<=166;x+=4){const px=x+(rng()-.5)*2.8,pz=z+(rng()-.5)*2.8,region=biomeAt(px,pz);if(!points[region]||distance({x:px,z:pz},V.camp)<19||world.obstacles.some(o=>Math.hypot(px-o.x,pz-o.z)<o.r+.75))continue;points[region].push([px,pz]);}
-      for(const def of catalog){const regions=def.region==='common'?ordinary:[def.region];for(const region of regions){const candidates=points[region].filter(([x,z])=>allowed(def,x,z));const count=def.region==='common'?1:2;for(let i=0;i<count;i++){const start=Math.floor(rng()*candidates.length);let point=null;for(let j=0;j<candidates.length;j++){const candidate=candidates[(start+j)%candidates.length];if(!this.animals.some(a=>Math.hypot(a.home.x-candidate[0],a.home.z-candidate[1])<3.3)){point=candidate;break;}}point||=candidates[start];if(!point)continue;const [x,z]=point,home=v3(x,surfaceY(def,x,z),z),root=group(world.world,home.toArray());root.rotation.y=rng()*PI*2;this.animals.push({id:this.animals.length,def,region,home,target:home.clone(),root,rig:null,hp:def.hp,alive:true,looted:false,state:'roaming',timer:1+rng()*5,hunger:20+rng()*32,phase:rng()*PI*2,attackDelay:0,victim:null});}}}
+      for(const def of this.catalog){const regions=def.region==='common'?regionsForCommon:[def.region];for(const region of regions){const candidates=points[region].filter(([x,z])=>allowed(def,x,z));const count=def.region==='common'?1:2;for(let i=0;i<count;i++){const start=Math.floor(rng()*candidates.length);let point=null;for(let j=0;j<candidates.length;j++){const candidate=candidates[(start+j)%candidates.length];if(!this.animals.some(a=>Math.hypot(a.home.x-candidate[0],a.home.z-candidate[1])<3.3)){point=candidate;break;}}point||=candidates[start];if(!point)continue;const [x,z]=point,home=v3(x,surfaceY(def,x,z),z),root=group(world.world,home.toArray());root.rotation.y=rng()*PI*2;this.animals.push({id:this.animals.length,def,region,home,target:home.clone(),root,rig:null,hp:def.hp,alive:true,looted:false,state:'roaming',timer:1+rng()*5,hunger:20+rng()*32,phase:rng()*PI*2,attackDelay:0,victim:null});}}}
     }
     palette(def){if(!this.palettes.has(def.id))this.palettes.set(def.id,{skin:material(def.color),accent:material(def.accent),dark:material(new T.Color(def.color).multiplyScalar(.60).getHex())});return this.palettes.get(def.id);}
     sync(){for(const animal of this.animals){const visible=!animal.looted&&V.isChunkActive(this.world,animal.root.position.x,animal.root.position.z);animal.root.visible=!animal.looted;if(visible&&!animal.rig)animal.rig=modelFor(animal.def,animal.root,this.palette(animal.def));else if(!visible&&animal.rig){animal.root.remove(animal.rig.model);animal.rig=null;}animateAnimal(animal);}}
