@@ -2,8 +2,8 @@
 # 在用户自己的 Debian/Ubuntu 服务器安装独立的《荒脊》静态网页服务。
 set -euo pipefail
 
-VERSION='95f84da1a3c946af'
-COMMIT='f8167d8b9ced448d7e3968de1d2b40a4577a6b7d'
+VERSION='b7a61b16d6109499'
+COMMIT='c38434eabd9746c3b8f9a54e33294b2da02c3258'
 PORT=8796
 BASE='/opt/wildvale-web'
 RELEASE="$BASE/releases/$VERSION"
