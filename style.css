@@ -87,6 +87,7 @@
 .control-options button[aria-pressed="true"]{background:#edc989;color:#26362a;border-color:#f8e2ac;box-shadow:inset 0 -3px #b18a51}
 .control-options button[aria-pressed="true"] small{color:#4d5a42}
 .settings-picker{max-width:100%;margin-bottom:18px}.settings-picker .control-options{max-width:360px}
+.graphics-picker .control-options{max-width:100%}.graphics-picker .control-options button{min-width:0}
 .save-transfer{display:flex;max-width:330px;gap:8px;margin:8px 0 0}.save-transfer button{flex:1;min-width:0;width:auto;font-size:12px;text-align:center;padding:8px 10px;box-shadow:none}.save-transfer button:disabled{opacity:.38;cursor:default}.save-settings{flex-wrap:wrap}.save-settings button{min-width:88px}
 .mobile-only{display:none}
 body[data-control-mode="mobile"] .desktop-only{display:none}

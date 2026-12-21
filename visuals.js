@@ -1,0 +1,246 @@
+/* 荒脊渲染层。只生成美术资源、着色与阴影，不改变地图、碰撞或生态随机数。 */
+(() => {
+  'use strict';
+  const T=THREE;
+  const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+  let textures=null,foliage=null,sceneryRock=null,grassGeometry=null,grassMaterial=null,shadowTexture=null,fireTexture=null,smokeTexture=null;
+  let coverFactor=1;
+
+  function hash(x,y,seed){
+    let n=Math.imul(x+seed,374761393)+Math.imul(y,668265263);
+    n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;
+  }
+  function noise(x,y,grid,seed){
+    x*=grid;y*=grid;const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
+    const u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),wrap=i=>((i%grid)+grid)%grid;
+    const a=hash(wrap(ix),wrap(iy),seed),b=hash(wrap(ix+1),wrap(iy),seed),c=hash(wrap(ix),wrap(iy+1),seed),d=hash(wrap(ix+1),wrap(iy+1),seed);
+    return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v;
+  }
+  function makeTexture(pixels,size,color){
+    const texture=new T.DataTexture(pixels,size,size,T.RGBAFormat);
+    texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
+    texture.generateMipmaps=true;texture.anisotropy=4;if(color)texture.colorSpace=T.SRGBColorSpace;texture.needsUpdate=true;return texture;
+  }
+  function surfacePair(kind){
+    const size=256,colors=new Uint8Array(size*size*4),heights=new Uint8Array(colors.length);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const u=x/size,v=y/size,p=(y*size+x)*4;
+      const large=noise(u,v,6,71),mid=noise(u,v,23,193),fine=noise(u,v,67,821),grain=hash(x,y,91);
+      let relief,shade,red=1,green=1,blue=1;
+      if(kind==='ground'){
+        const patch=noise(u,v,12,42),pebble=Math.max(0,(mid-.67)*2.7)*(.3+fine*.7);
+        relief=.26+large*.22+mid*.22+fine*.19+grain*.07+pebble*.12;
+        shade=.74+large*.13+mid*.12+fine*.09+grain*.045+pebble*.09;
+        red=.98+patch*.035;green=.98+large*.035;blue=.94+fine*.035;
+      }else if(kind==='stone'){
+        const vein=Math.pow(Math.max(0,Math.sin((u*8+v*5+large*.65)*Math.PI*2)),12);
+        relief=.18+large*.32+mid*.24+fine*.15+grain*.09-vein*.12;
+        shade=.71+large*.16+mid*.13+fine*.095+grain*.065-vein*.12;
+        red=1.015;green=1;blue=.98;
+      }else if(kind==='wood'){
+        const streak=.5+.5*Math.sin((u*23+noise(u,v,7,511)*.8)*Math.PI*2);
+        relief=.23+streak*.36+mid*.17+fine*.13+grain*.07;
+        shade=.70+streak*.19+large*.08+fine*.07+grain*.035;
+        red=1.03;green=1;blue=.95;
+      }else if(kind==='skin'){
+        const row=Math.floor(v*18),sx=(u*16+(row%2)*.5)%1,sy=(v*18)%1;
+        const ridge=1-clamp(Math.abs(sx-.5)*1.8+Math.abs(sy-.5)*1.8,0,1),scale=clamp(ridge*3,0,1);
+        relief=.20+scale*.37+mid*.17+fine*.15+grain*.08;
+        shade=.71+scale*.15+large*.08+mid*.07+fine*.055;
+      }else if(kind==='fur'){
+        const streak=sinFraction(u*57+noise(u,v,9,33)*2+v*6);
+        relief=.25+streak*.27+mid*.16+fine*.18+grain*.09;
+        shade=.74+streak*.13+large*.12+fine*.09+grain*.045;
+      }else{
+        relief=.25+large*.15+mid*.15+fine*.23+grain*.15;
+        shade=.79+large*.08+mid*.08+fine*.095+grain*.065;
+      }
+      colors[p]=clamp(Math.round(shade*red*255),0,255);colors[p+1]=clamp(Math.round(shade*green*255),0,255);colors[p+2]=clamp(Math.round(shade*blue*255),0,255);colors[p+3]=255;
+      const h=clamp(Math.round(relief*255),0,255);heights[p]=heights[p+1]=heights[p+2]=h;heights[p+3]=255;
+    }
+    return {color:makeTexture(colors,size,true),bump:makeTexture(heights,size,false)};
+  }
+  function sinFraction(value){return .5+.5*Math.sin(value*Math.PI*2);}
+  function surfaces(){
+    if(textures)return textures;
+    textures={ground:surfacePair('ground'),stone:surfacePair('stone'),wood:surfacePair('wood'),skin:surfacePair('skin'),fur:surfacePair('fur'),organic:surfacePair('organic')};textures.bark={...textures.wood};
+    for(const [kind,asset] of Object.entries(window.WildvalePhotoTextures||{})){
+      const pair=textures[kind];if(!pair)continue;pair.waiting=[];
+      const loader=new T.TextureLoader();let available=0;
+      const ready=()=>{if(++available!==2)return;pair.photoReady=true;for(const m of pair.waiting)applyPhoto(m,pair,kind);pair.waiting.length=0;};
+      const failed=()=>{if(pair.waiting)pair.waiting.length=0;pair.waiting=null;};
+      const configure=(texture,color)=>{texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=4;if(color)texture.colorSpace=T.SRGBColorSpace;return texture;};
+      pair.photo=configure(loader.load(asset.color,ready,undefined,failed),true);
+      pair.normal=configure(loader.load(asset.normal,ready,undefined,failed),false);
+    }
+    return textures;
+  }
+  function applyPhoto(m,pair,kind){m.map=pair.photo;m.bumpMap=null;m.normalMap=pair.normal;m.normalScale.setScalar(kind==='ground'?.85:kind==='stone'?.75:.60);m.needsUpdate=true;}
+  function material(options,kind='organic'){
+    const m=new T.MeshStandardMaterial(options);
+    // 瞬时特效、透明物和自发光指示仍采用原先的材质规则。
+    if(m.transparent||m.emissiveIntensity>1&&m.emissive.getHex()!==0)return m;
+    const pair=surfaces()[kind]||surfaces().organic;m.map=pair.color;m.bumpMap=pair.bump;
+    m.bumpScale=kind==='stone'?.12:kind==='wood'?.045:kind==='ground'?.17:kind==='skin'?.09:.035;
+    if(pair.photoReady)applyPhoto(m,pair,kind);else if(pair.waiting)pair.waiting.push(m);
+    return m;
+  }
+  function planarUV(geometry,scale=.52){
+    const position=geometry.getAttribute('position'),uv=new Float32Array(position.count*2);
+    for(let i=0;i<position.count;i++){uv[i*2]=position.getX(i)*scale;uv[i*2+1]=position.getZ(i)*scale;}
+    geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+  }
+  function softenNormals(geometry,amount){
+    const positions=geometry.attributes.position,normals=geometry.attributes.normal,a=new T.Vector3(),b=new T.Vector3();
+    if(!normals)return;
+    for(let i=0;i<normals.count;i++){a.fromBufferAttribute(normals,i);b.fromBufferAttribute(positions,i).normalize();a.lerp(b,amount).normalize();normals.setXYZ(i,a.x,a.y,a.z);}
+    normals.needsUpdate=true;
+  }
+  function pineGeometry(){
+    if(foliage)return foliage;
+    const positions=[],uv=[],colors=[],indices=[],rings=6,sides=21;
+    for(let row=0;row<=rings;row++){
+      const t=row/rings,baseRadius=.53*Math.pow(1-t,.86);const y=-.5+t;
+      for(let j=0;j<=sides;j++){
+        const a=j/sides*Math.PI*2,branch=Math.cos(a*7+row*.8)*.16+Math.sin(a*11+row*.45)*.07;
+        const radius=baseRadius*(1+branch*(1-t));const height=y+(row===0?Math.sin(a*7)*.058:Math.sin(a*7+row*.6)*.045*(1-t));
+        positions.push(Math.cos(a)*radius,height,Math.sin(a)*radius);uv.push(j/sides,t);
+        const shade=.77+.18*t+.055*Math.cos(a*7+row*.8);colors.push(shade,shade,shade);
+      }
+    }
+    for(let row=0;row<rings;row++)for(let j=0;j<sides;j++){
+      const a=row*(sides+1)+j,b=a+sides+1;indices.push(a,b,a+1,a+1,b,b+1);
+    }
+    // 树冠底部的针叶枝条填满由外观几何形成的边缘。
+    const base=positions.length/3;positions.push(0,-.47,0);uv.push(.5,.5);colors.push(.72,.72,.72);
+    for(let j=0;j<sides;j++)indices.push(base,j,j+1);
+    foliage=new T.BufferGeometry();foliage.setAttribute('position',new T.Float32BufferAttribute(positions,3));foliage.setAttribute('uv',new T.Float32BufferAttribute(uv,2));foliage.setAttribute('color',new T.Float32BufferAttribute(colors,3));foliage.setIndex(indices);foliage.computeVertexNormals();foliage.computeBoundingSphere();return foliage;
+  }
+  function rockGeometry(){
+    if(sceneryRock)return sceneryRock;
+    sceneryRock=new T.IcosahedronGeometry(.55,2);const position=sceneryRock.attributes.position,p=new T.Vector3();
+    for(let i=0;i<position.count;i++){p.fromBufferAttribute(position,i);const n=noise(p.x*1.4+4,p.z*1.4+p.y*.5+4,8,876),bulge=.88+n*.20;p.multiplyScalar(bulge);p.y=Math.max(-.44,p.y);position.setXYZ(i,p.x,p.y,p.z);}
+    sceneryRock.computeVertexNormals();softenNormals(sceneryRock,.46);sceneryRock.computeBoundingSphere();return sceneryRock;
+  }
+  function grassBladeGeometry(){
+    if(grassGeometry)return grassGeometry;
+    const p=[],c=[],indices=[];
+    for(let i=0;i<7;i++){
+      const a=i*2.39996,w=.024+hash(i,1,911)*.033,h=.23+hash(i,3,911)*.35,lean=.10+hash(i,2,911)*.17;
+      const cx=Math.sin(a)*.11,cz=Math.cos(a)*.11,dx=Math.cos(a),dz=Math.sin(a),sideX=-dz*w,sideZ=dx*w,base=p.length/3;
+      p.push(cx-sideX,0,cz-sideZ,cx+sideX,0,cz+sideZ,cx+dx*lean*.35-sideX*.7,h*.62,cz+dz*lean*.35-sideZ*.7,cx+dx*lean*.35+sideX*.7,h*.62,cz+dz*lean*.35+sideZ*.7,cx+dx*lean,h,cz+dz*lean);
+      c.push(.36,.42,.24,.36,.42,.24,.66,.74,.40,.66,.74,.40,.93,.94,.61);
+      indices.push(base,base+1,base+2,base+1,base+3,base+2,base+2,base+3,base+4);
+    }
+    grassGeometry=new T.BufferGeometry();grassGeometry.setAttribute('position',new T.Float32BufferAttribute(p,3));grassGeometry.setAttribute('color',new T.Float32BufferAttribute(c,3));grassGeometry.setIndex(indices);grassGeometry.computeVertexNormals();return grassGeometry;
+  }
+  function setCoverFactor(factor){coverFactor=factor;}
+  function applyCoverFactor(mesh){if(mesh)mesh.count=Math.min(mesh.userData.fullCount,Math.floor(mesh.userData.fullCount*coverFactor));}
+  function buildCover(bounds,world,{height,depth,biomeAt,wetGround,pathDistance,camp}){
+    grassMaterial ||= new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,side:T.DoubleSide,roughness:.96,flatShading:false});
+    const originX=bounds.gx*2-world.extent,originZ=bounds.gz*2-world.extent,seed=world.seed??19341,records=[];
+    const shades={forest:0x76a36a,grass:0x9db966,riparian:0x7da76b,wetland:0x77ad83,alpine:0x98b878,scrub:0xb4a16a,island:0x85b56f,coast:0xb7bb79};
+    for(let i=0;i<610;i++){
+      const x=originX+hash(i,1,seed+bounds.gx*413+bounds.gz*997)*bounds.w*2,z=originZ+hash(i,2,seed+bounds.gx*413+bounds.gz*997)*bounds.h*2;
+      if(pathDistance(x,z)<1.8||Math.hypot(x-camp.x,z-camp.z)<7.5)continue;
+      const y=height(x,z),region=biomeAt(x,z,y),color=shades[region];if(!color||y<.25||depth(x,z)>.10||wetGround(x,z))continue;
+      if((region==='coast'||region==='scrub')&&hash(i,3,seed)>.36)continue;
+      if(noise(x*.17,z*.17,5,seed)<.31)continue;
+      const scale=.58+hash(i,4,seed)*.95;records.push({x,y,z,scale,rotation:hash(i,5,seed)*Math.PI*2,color:new T.Color(color).multiplyScalar(.75+hash(i,6,seed)*.30)});
+    }
+    if(!records.length)return null;
+    const mesh=new T.InstancedMesh(grassBladeGeometry(),grassMaterial,records.length),dummy=new T.Object3D();mesh.name='地表草丛细节';mesh.receiveShadow=true;
+    for(let i=0;i<records.length;i++){const r=records[i];dummy.position.set(r.x,r.y-.018,r.z);dummy.scale.setScalar(r.scale);dummy.rotation.y=r.rotation;dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,r.color);}
+    mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.userData.fullCount=records.length;mesh.userData.records=records;applyCoverFactor(mesh);return mesh;
+  }
+  function refreshCover(mesh,depth){
+    if(!mesh)return;const dummy=new T.Object3D();let modified=false;
+    mesh.userData.records.forEach((r,i)=>{const removed=depth(r.x,r.z)>.10;if(removed===Boolean(r.removed))return;r.removed=removed;dummy.position.set(r.x,r.y-.018,r.z);dummy.rotation.y=r.rotation;dummy.scale.setScalar(removed?0:r.scale);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);modified=true;});
+    if(modified)mesh.instanceMatrix.needsUpdate=true;
+  }
+
+  function waterMaterial(options){
+    const m=new T.MeshStandardMaterial({...options,roughness:.22,metalness:0});const clock={value:0};m.userData.clock=clock;
+    m.onBeforeCompile=shader=>{
+      shader.uniforms.wildvaleTime=clock;
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 wildvaleWaterPos; varying float wildvaleDepth; attribute float waterDepth;')
+        .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nwildvaleWaterPos=(modelMatrix*vec4(transformed,1.0)).xyz; wildvaleDepth=waterDepth;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+        varying vec3 wildvaleWaterPos; varying float wildvaleDepth; uniform float wildvaleTime;
+        vec2 waveSlope(vec2 p){float t=wildvaleTime;return vec2(sin(p.x*2.15+p.y*.85+t*1.65)*.125+sin(p.x*4.4-p.y*3.1-t*1.0)*.059+cos(p.y*8.2+p.x*2.0+t*2.2)*.037,cos(p.y*1.93-p.x*.73+t*1.33)*.13+cos(p.x*3.4+p.y*3.1-t*1.5)*.065+sin(p.y*7.1-p.x*2.4+t*2.0)*.032);}`)
+        .replace('#include <color_fragment>',`#include <color_fragment>
+          vec2 wp=wildvaleWaterPos.xz;
+          float depthFactor=smoothstep(.2,5.0,wildvaleDepth);
+          vec3 shallow=vec3(.11,.40,.34),deep=vec3(.022,.126,.19);
+          float fresnel=pow(1.0-abs(dot(normalize(cameraPosition-wildvaleWaterPos),vec3(0.,1.,0.))),4.0);
+          float ripple=.5+.5*sin(wp.x*3.2+wp.y*1.3+sin(wp.y*1.7-wildvaleTime*.8)*1.4+wildvaleTime*1.8);
+          float foam=(1.-smoothstep(.15,.75,wildvaleDepth))*smoothstep(.76,.98,ripple)*.5;
+          diffuseColor.rgb=mix(mix(shallow,deep,depthFactor),vec3(.30,.48,.53),fresnel*.52)+foam*vec3(.42,.50,.45);
+          diffuseColor.a*=mix(.55,1.,max(fresnel,depthFactor));`)
+        .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+          vec2 wave=waveSlope(wildvaleWaterPos.xz);vec3 waveNormal=normalize(vec3(-wave.x,1.,-wave.y));
+          normal=normalize(mat3(viewMatrix)*waveNormal)*(gl_FrontFacing?1.:-1.);`);
+    };
+    m.customProgramCacheKey=()=> 'wildvale-water-2';return m;
+  }
+  function setWaterDepth(geometry,sample){
+    const pos=geometry.attributes.position,depths=new Float32Array(pos.count);
+    for(let i=0;i<pos.count;i++)depths[i]=Math.max(0,sample(pos.getX(i),pos.getY(i),pos.getZ(i)));
+    geometry.setAttribute('waterDepth',new T.BufferAttribute(depths,1));
+  }
+  function shadow(){
+    if(!shadowTexture){const size=64,data=new Uint8Array(size*size*4);for(let y=0;y<size;y++)for(let x=0;x<size;x++){const r=Math.hypot((x+.5-size/2)/(size/2),(y+.5-size/2)/(size/2)),i=(y*size+x)*4;data[i]=data[i+1]=data[i+2]=0;data[i+3]=Math.round(255*Math.pow(Math.max(0,1-r*r),2.3));}shadowTexture=new T.DataTexture(data,size,size);shadowTexture.needsUpdate=true;shadowTexture.minFilter=T.LinearFilter;shadowTexture.magFilter=T.LinearFilter;}
+    const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.27,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));mesh.rotation.x=-Math.PI/2;mesh.renderOrder=1;mesh.visible=false;return mesh;
+  }
+  function effectTexture(fire){
+    const size=128,data=new Uint8Array(size*size*4);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const u=x/(size-1),v=y/(size-1),p=(y*size+x)*4;
+      if(fire){const height=1-v,center=.5+(noise(height,.37,8,81)-.5)*.19*height,width=.28*Math.pow(1-height,.64)+.015,side=Math.abs(u-center)/width,edge=clamp(1-side,0,1)*clamp(height*12,0,1)*clamp((1-height)*7,0,1),inner=clamp(1-side*1.7,0,1)*clamp(1-height,0,1);
+        data[p]=255;data[p+1]=Math.round(85+170*inner);data[p+2]=Math.round(20+208*inner*inner);data[p+3]=Math.round(255*Math.pow(edge,.7));
+      }else{const r=Math.hypot((u-.5)*2,(v-.5)*2),cloud=clamp((1-r)*1.8,0,1)*(.6+.4*noise(u,v,8,81));data[p]=data[p+1]=data[p+2]=210;data[p+3]=Math.round(255*cloud*cloud);}
+    }
+    const texture=new T.DataTexture(data,size,size);texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.needsUpdate=true;texture.minFilter=T.LinearFilter;texture.magFilter=T.LinearFilter;return texture;
+  }
+  function effectSprite(fire){
+    const texture=fire?(fireTexture ||= effectTexture(true)):(smokeTexture ||= effectTexture(false));
+    return new T.Sprite(new T.SpriteMaterial({map:texture,color:fire?0xffe4bc:0xb3b9b0,transparent:true,opacity:fire?.96:.23,depthWrite:false,blending:fire?T.AdditiveBlending:T.NormalBlending}));
+  }
+
+  function createPipeline(renderer){
+    const supported=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
+    if(!supported)return {supported:false,enabled:false,resize(){},render:(scene,camera)=>renderer.render(scene,camera)};
+    const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:true,stencilBuffer:false});
+    target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.texture.generateMipmaps=false;
+    const uniforms={colorTexture:{value:target.texture},depthTexture:{value:target.depthTexture},resolution:{value:new T.Vector2(1,1)},cameraNear:{value:.1},cameraFar:{value:700},projectionScale:{value:new T.Vector2(1,1)},strength:{value:1}};
+    const postMaterial=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
+      varying vec2 vUv; uniform sampler2D colorTexture,depthTexture; uniform vec2 resolution,projectionScale; uniform float cameraNear,cameraFar,strength;
+      float zAt(vec2 uv){float depth=texture2D(depthTexture,uv).r;return cameraNear*cameraFar/((cameraFar-cameraNear)*depth-cameraFar);}
+      vec3 posAt(vec2 uv){float z=zAt(uv);return vec3((uv*2.-1.)*(-z)/projectionScale,z);}
+      void main(){vec3 base=texture2D(colorTexture,vUv).rgb;float depth=texture2D(depthTexture,vUv).r;
+        if(depth<.99996){vec3 p=posAt(vUv);vec3 n=normalize(cross(dFdx(p),dFdy(p)));if(n.z<0.)n=-n;
+          float occlusion=0.;float angle=.37;
+          vec2 radius=clamp(.75*projectionScale/max(1.,-p.z)*.5,vec2(.003),vec2(.09));
+          for(int i=0;i<6;i++){float a=angle+float(i)*1.0471976;float ring=.55+mod(float(i),2.)*.45;vec2 q=vUv+vec2(cos(a),sin(a))*radius*ring;
+            if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){vec3 ray=posAt(q)-p;float distanceToSample=length(ray);if(distanceToSample>.035&&distanceToSample<1.65)occlusion+=max(dot(n,ray/distanceToSample)-.10,0.)*(1.-distanceToSample/1.65);}}
+          base*=1.-clamp(occlusion*.13*strength,0.,.31);
+        }
+        vec2 pixel=1./resolution;vec3 glow=vec3(0.);
+        glow+=max(texture2D(colorTexture,vUv+vec2(pixel.x*4.,0.)).rgb-1.3,0.);glow+=max(texture2D(colorTexture,vUv-vec2(pixel.x*4.,0.)).rgb-1.3,0.);
+        glow+=max(texture2D(colorTexture,vUv+vec2(0.,pixel.y*4.)).rgb-1.3,0.);glow+=max(texture2D(colorTexture,vUv-vec2(0.,pixel.y*4.)).rgb-1.3,0.);
+        base+=glow*.035;vec3 around=(texture2D(colorTexture,vUv+vec2(pixel.x,0.)).rgb+texture2D(colorTexture,vUv-vec2(pixel.x,0.)).rgb+texture2D(colorTexture,vUv+vec2(0.,pixel.y)).rgb+texture2D(colorTexture,vUv-vec2(0.,pixel.y)).rgb)*.25;
+        float contrast=abs(dot(base-around,vec3(.2126,.7152,.0722)));base=mix(base,around,smoothstep(.14,.45,contrast)*.20);
+        float vignette=1.-smoothstep(.42,.91,length((vUv-.5)*vec2(1.1,1.)))*.09;base*=vignette;
+        gl_FragColor=vec4(base,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`});
+    const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1),quad=new T.Mesh(new T.PlaneGeometry(2,2),postMaterial);quad.frustumCulled=false;scene.add(quad);
+    const pipeline={supported:true,enabled:false,resize(){if(!this.enabled)return;const size=renderer.getDrawingBufferSize(new T.Vector2());target.setSize(Math.max(1,size.x),Math.max(1,size.y));uniforms.resolution.value.copy(size);},render(world,view){
+      if(!this.enabled){renderer.render(world,view);return;}
+      uniforms.cameraNear.value=view.near;uniforms.cameraFar.value=view.far;uniforms.projectionScale.value.set(view.projectionMatrix.elements[0],view.projectionMatrix.elements[5]);
+      renderer.setRenderTarget(target);renderer.render(world,view);renderer.setRenderTarget(null);renderer.render(scene,camera);
+    }};return pipeline;
+  }
+  window.WildvaleVisuals={material,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline};
+})();

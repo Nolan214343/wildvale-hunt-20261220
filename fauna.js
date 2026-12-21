@@ -85,7 +85,7 @@
   function rod(parent,material,a,b,r,taper=false){const start=v3(...a),end=v3(...b),delta=end.clone().sub(start),o=mesh(parent,taper?'cone':'cyl',material,start.clone().lerp(end,.5).toArray(),[r,delta.length(),r]);o.quaternion.setFromUnitVectors(v3(0,1,0),delta.normalize());return o;}
   const mammalForms={deer:[.58,.70,1.25,.78,.28],reindeer:[.72,.90,1.58,.68,.36],horse:[.65,.86,1.70,.95,.40],bison:[1.06,1.08,1.75,.62,.54],goat:[.52,.74,1.1,.55,.34],cat:[.68,.60,1.32,.53,.32],wolf:[.63,.64,1.36,.67,.39],boar:[.85,.73,1.33,.42,.43],squirrel:[.46,.46,.73,.30,.30],otter:[.52,.44,1.42,.23,.28],weasel:[.38,.37,1.26,.24,.24],rhino:[1.08,.98,1.75,.55,.58]};
   const birdForms={eagle:[.47,.57,.96,.18,1.28],kite:[.34,.41,.75,.12,1.48],gull:[.35,.41,.93,.16,1.18],owl:[.56,.68,.79,.13,.92],duck:[.52,.51,1.05,.24,.68],heron:[.38,.56,.91,.86,.95],ostrich:[.64,.79,1.17,1.10,.55]};
-  const material=(color)=>new T.MeshStandardMaterial({color,roughness:.87,flatShading:true});
+  const material=(color,kind)=>window.WildvaleVisuals?window.WildvaleVisuals.material({color,roughness:.87,flatShading:false},kind):new T.MeshStandardMaterial({color,roughness:.87,flatShading:true});
   // 低多边形骨架按身体类型构建，再按物种改变比例、角、翼、尾、甲壳和四肢。
   function modelFor(def,parent,palette){const model=group(parent),{skin,accent,dark}=palette,legs=[],wings=[],tails=[],form=def.form;model.scale.setScalar(def.size);
     const B=(pos,scale,m=skin)=>mesh(model,'body',m,pos,scale),R=(pos,scale,m=accent,rot)=>mesh(model,'rock',m,pos,scale,rot),eye=(x,y,z)=>mesh(model,'ball',p.leather,[x,y,z],[.085,.085,.085]);
@@ -139,7 +139,7 @@
         root.rotation.y=random()*PI*2;this.world.world.remove(root);this.animals.push({id:this.animals.length,def,region,home,target:home.clone(),root,rig:null,hp:def.hp,alive:true,looted:false,state:'roaming',timer:1+random()*5,hunger:20+random()*32,phase:random()*PI*2,attackDelay:0,victim:null,remote:id});
       }
     }
-    palette(def){if(!this.palettes.has(def.id))this.palettes.set(def.id,{skin:material(def.color),accent:material(def.accent),dark:material(new T.Color(def.color).multiplyScalar(.60).getHex())});return this.palettes.get(def.id);}
+    palette(def){if(!this.palettes.has(def.id)){const kind=def.form in mammalForms||def.form in birdForms?'fur':'skin';this.palettes.set(def.id,{skin:material(def.color,kind),accent:material(def.accent,kind),dark:material(new T.Color(def.color).multiplyScalar(.60).getHex(),kind)});}return this.palettes.get(def.id);}
     sync(){for(const animal of this.animals){const visible=!animal.looted&&V.isChunkActive(this.world,animal.root.position.x,animal.root.position.z);animal.root.visible=!animal.looted;if(animal.remote!==undefined){if(visible&&!animal.root.parent)this.world.world.add(animal.root);else if(!visible&&animal.root.parent)this.world.world.remove(animal.root);}if(visible&&!animal.rig)animal.rig=modelFor(animal.def,animal.root,this.palette(animal.def));else if(!visible&&animal.rig){animal.root.remove(animal.rig.model);animal.rig=null;}animateAnimal(animal);}}
     release(){for(const animal of this.animals)if(animal.rig){animal.root.remove(animal.rig.model);animal.rig=null;}for(const item of this.palettes.values())for(const m of Object.values(item))m.dispose();this.palettes.clear();}
     observe(player,underground){if(underground)return;for(const a of this.animals)if(a.alive&&distance(a.root.position,player)<18&&(!a.def.depth||Math.abs(a.root.position.y-player.y)<8))this.observed.add(a.def.id);}
