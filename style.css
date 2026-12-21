@@ -47,7 +47,7 @@
 .material-grid{gap:8px;margin-bottom:10px}.material-grid>div{padding:6px 10px}.material-grid small{margin-top:0}
 .recipe{padding:10px 14px}.recipe h4{margin:4px 0}.recipe p{min-height:21px;margin:4px 0 7px}.recipe-cost{min-height:18px}.recipe-grid{gap:8px}.recipe button{padding:7px 7px}
 .workshop-footer{margin-top:8px}
-.workshop-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:0 0 10px}
+.workshop-tabs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:0 0 10px}
 .workshop-tabs button{flex:1;min-width:0;padding:10px 8px;margin:0;border:1px solid var(--line);background:#263a30;color:#e5dbc3;font-size:14px;box-shadow:none;transition:none}
 .workshop-tabs button[aria-pressed="true"]{background:#edc989;color:#26362a;border-color:#f8e2ac}
 .progress-stock{font-size:13px;color:var(--gold);line-height:1.6;padding:6px 0 12px}
@@ -190,3 +190,22 @@ body[data-control-mode="mobile"][data-orientation="landscape"] .cover .control-o
 body[data-control-mode="mobile"][data-orientation="landscape"] .map-dialog{width:min(680px,100%)}
 body[data-control-mode="mobile"][data-orientation="landscape"] #mapCanvas{width:min(540px,calc(var(--game-height) - 160px),100%)}
 body[data-control-mode="mobile"][data-orientation="landscape"] .recipe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* 工厂格点图与设备缓存管理。网格方向与世界地图一致，管线可以和物料设施叠放。 */
+#factory{padding:12px;align-items:flex-start}
+.factory-dialog.panel{width:min(1070px,96vw);max-height:calc(100dvh - 24px);padding:18px 22px;text-align:left;overflow:auto;overscroll-behavior:contain;backdrop-filter:none}
+.factory-header{display:flex;align-items:center;gap:9px;position:sticky;top:-18px;z-index:2;background:#1b2c25;padding:9px 0;border-bottom:1px solid var(--line);margin:0 0 14px}
+.factory-header>div{flex:1;min-width:0}.factory-header h2{font-size:24px;margin:0 0 4px}.factory-meta{font-size:12px;color:var(--muted);line-height:1.4}.factory-header button{width:auto;min-width:0;white-space:nowrap;font-size:13px;padding:10px 14px;margin:0}
+.factory-layout{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:20px;align-items:start}.factory-grid-region{min-width:0}
+.factory-map-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 7px;color:var(--gold);font-size:13px}
+.factory-grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));aspect-ratio:1;gap:2px;padding:4px;border:1px solid #a7b39855;background:#1a2822}
+.factory-grid .factory-cell{position:relative;width:auto;height:auto;min-width:0;min-height:0;padding:0;margin:0;box-shadow:none;border:1px solid #76866b51;background:#354934;color:#b6c5a8;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center;transition:none}
+.factory-grid .factory-cell.blocked{background:#29332e;color:#79837a}.factory-grid .factory-cell.ore-near{background:#6c6840;color:#e9d295}.factory-grid .factory-cell.occupied{background:#485b53;color:#f2e5bc;font-weight:700}
+.factory-grid .factory-cell.has-steam{border-bottom:4px solid #bf9051}.factory-grid .factory-cell.has-power{border-bottom:4px solid #67b4c8}.factory-grid .factory-cell.selected{outline:2px solid #efcd86;outline-offset:-1px;background:#6d7954;color:#fff4d8;z-index:1}.factory-grid .factory-cell.carrying::after{content:"";position:absolute;right:3px;top:3px;width:5px;height:5px;border-radius:50%;background:#f3d18a}
+.factory-key{display:flex;gap:7px 12px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:11px}.factory-legend-steam{color:#d3a76c}.factory-legend-power{color:#89c6d2}
+.factory-panel{display:grid;gap:7px;min-width:0}.factory-panel h3{margin:0 0 5px;font-size:16px;color:var(--gold)}.factory-panel label{display:grid;grid-template-columns:77px minmax(0,1fr);align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.factory-panel select,.factory-panel input{width:100%;min-width:0;font:inherit;font-size:14px;padding:8px 7px;color:var(--ink);background:#263a30;border:1px solid var(--line)}.factory-panel button{margin:0;padding:9px 8px;min-width:0;font-size:13px;box-shadow:none}.factory-panel button:disabled{opacity:.44;cursor:default}
+.factory-cost{color:var(--gold);line-height:1.45;font-size:12px;min-height:18px}.factory-machine{display:grid;gap:6px;padding:11px 12px;background:#21352c;border:1px solid var(--line);margin-top:7px}.factory-machine-status{font-size:12px;color:#b9d5a8;min-height:16px}.factory-buffer{display:grid;gap:5px;background:#172920;border:1px solid var(--line);padding:8px;color:var(--gold);font-size:12px}.factory-buffer span{color:var(--ink);padding-left:5px;overflow-wrap:anywhere}.factory-load{display:grid;grid-template-columns:minmax(0,1fr) 55px 54px;gap:5px}.factory-demolish{display:grid;grid-template-columns:1fr 1fr;gap:5px}.factory-message{font-size:13px!important;margin:9px 0 0!important;min-height:18px;color:var(--gold)!important}
+@media(max-width:780px){.factory-dialog.panel{width:100%;padding:12px}.factory-header{top:-12px}.factory-layout{gap:10px}.factory-grid .factory-cell{font-size:10px}.factory-header h2{font-size:19px}.factory-header button{font-size:12px;padding:8px 9px}.factory-panel label{grid-template-columns:62px minmax(0,1fr);font-size:11px}.factory-panel select,.factory-panel input{font-size:13px}}
+@media(max-width:560px) and (orientation:portrait){.factory-layout{grid-template-columns:1fr}.factory-grid .factory-cell{font-size:12px}.factory-header{flex-wrap:wrap}.factory-header>div{flex-basis:100%}.factory-grid{max-width:430px;width:100%}}
+body[data-control-mode="mobile"][data-orientation="landscape"] .factory-dialog{max-height:calc(var(--game-height) - 20px);padding:10px}.factory-grid .factory-cell{touch-action:manipulation}
