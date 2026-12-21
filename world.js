@@ -9,6 +9,24 @@
     {id:'horn',name:'峰角',subtitle:'高地角兽',home:[83,-34],rest:[91,-24],habitat:'峰角草甸',diet:'grazer',hunger:34,energy:66,heading:235,hp:320,range:19,walk:2.0,chase:3.8,bodyY:4.85,headY:.5,tailY:4.2,tailSlope:.2,climbMin:-5.65,climbMax:8.4,tailBreak:false,collapseScale:1.05,route:[[83,-34],[61,-17],[43,3],[32,14],[57,5],[73,-18]],color:'#e5af78'},
     {id:'croc',name:'棘背',subtitle:'沼地鳄兽',home:[-92,64],rest:[-98,72],habitat:'棘背芦苇滩',diet:'predator',hunger:79,energy:86,heading:145,hp:425,range:11,walk:1.4,chase:2.85,bodyY:2.8,headY:.0,tailY:2.15,tailSlope:.14,climbMin:-8.9,climbMax:8.8,tailBreak:false,collapseScale:.55,route:[[-92,64],[-65,72],[-30,58],[0,46],[-28,58],[-61,70]],color:'#8dbca2'}
   ];
+  // 新种群沿用原有四肢、头颈、尾部与可破坏部位骨架，独立定义生态、体型和攻击。
+  const giant=(id,name,region,habitat,role,model,skin,accent,partName,lootName,stats,attack)=>({
+    id,name,region,habitat,role,model,skin,accent,partName,lootName,partMaterial:id+'Part',lootMaterial:id+'Hide',
+    partKeys:['partRight','partLeft'],home:[0,0],rest:[0,0],route:[[0,0]],heading:0,
+    subtitle:habitat,hunger:45,energy:74,range:12,walk:1.8,chase:3.5,bodyY:4.3,headY:.25,tailY:3.5,tailSlope:.25,climbMin:-6.5,climbMax:7.5,collapseScale:1,tailBreak:false,
+    color:'#'+accent.toString(16).padStart(6,'0'),...stats,attack
+  });
+  const regionalGiants=[
+    giant('groveApe','林冠','forest','林冠藤穴','horn','ape',0x5e5446,0x7f9b59,'林冠肩骨','林冠韧皮',{hp:390,diet:'omnivore',bodyY:4.9,range:12,chase:3.2}, {kind:'groveSlam',name:'双臂砸地',type:'circle',offset:5.3,radius:6.4,damage:36,windup:1.25,stamina:12,push:3}),
+    giant('tuskBoar','河獠','riparian','河獠泥岸巢','horn','boar',0x76503c,0xe1b786,'河獠弯牙','河獠粗皮',{hp:365,diet:'omnivore',bodyY:3.7,range:13,chase:4.2}, {kind:'tuskRake',name:'弯牙横掠',type:'sector',offset:1.5,radius:11,angle:1.35,damage:33,windup:.96,push:5}),
+    giant('riverSail','澜帆','river','澜帆浅滩','croc','sail',0x3e756e,0x5db6bd,'澜帆背鳍','澜帆水鳞',{hp:345,diet:'predator',bodyY:2.75,tailY:2.25,climbMin:-9,climbMax:9,collapseScale:.57,amphibious:true,tailBreak:true,range:15,chase:4.3,hunger:68}, {kind:'riverLunge',name:'逐浪突咬',type:'lane',offset:1,width:2.5,length:13,damage:32,windup:.78,advance:5.5}),
+    giant('lakeShell','湖垒','water','湖垒浅湖居','rock','turtle',0x46635b,0xb5a773,'湖垒盾甲','湖垒厚壳',{hp:510,diet:'grazer',bodyY:3.3,tailY:1.9,climbMin:-5.8,climbMax:6.5,collapseScale:.6,amphibious:true,range:10,walk:1.25,chase:2.3}, {kind:'shellSpin',name:'旋壳环击',type:'circle',offset:0,radius:10,damage:42,windup:1.8,push:4}),
+    giant('ridgeIbex','断峰','alpine','断峰高崖巢','horn','ibex',0x8a8170,0xe9d7b3,'断峰盘角','断峰绒皮',{hp:335,diet:'grazer',bodyY:4.95,tailY:4,range:19,walk:2.2,chase:4.7}, {kind:'ridgeLeap',name:'越崖跃撞',type:'circle',offset:11,radius:5.2,damage:41,windup:1.28,advance:11,push:2}),
+    giant('sandScorpion','沙镰','scrub','沙镰旱地穴','croc','scorpion',0xa8794b,0x5f3d2c,'沙镰钳甲','沙镰砂甲',{hp:375,diet:'predator',bodyY:2.7,tailY:2.6,climbMin:-8.5,climbMax:6.4,tailBreak:true,collapseScale:.65,range:13,chase:3.9,hunger:73}, {kind:'sandSting',name:'毒钩刺击',type:'sector',offset:1,radius:12,angle:.36,damage:25,windup:.72,stamina:30}),
+    giant('emberDrake','烬冠','volcano','烬冠玄岩窟','rock','drake',0x473a38,0xf77634,'烬冠焰腺','烬冠玄鳞',{hp:465,diet:'predator',bodyY:3.7,tailY:3.1,climbMin:-8.5,climbMax:9,tailBreak:true,range:19,chase:3.1,hunger:63}, {kind:'flameJet',name:'熔焰喷吐',type:'sector',offset:2.5,radius:17,angle:.55,damage:38,windup:1.55,stamina:10,color:0xff6c32}),
+    giant('frostBear','霜牙','frost','霜牙冰穴','croc','bear',0xd0dfe0,0x7e9dae,'霜牙冰齿','霜牙毛皮',{hp:440,diet:'predator',bodyY:4.5,tailY:3.6,range:13,walk:1.8,chase:3.8,hunger:64}, {kind:'frostBurst',name:'霜息震荡',type:'circle',offset:0,radius:11,damage:31,windup:1.48,stamina:36,color:0x92e2ff})
+  ];
+  const giantSpecies=[...speciesList,...regionalGiants];
   const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
   const mix = (a,b,t) => a+(b-a)*t;
   const smooth = t => {t=clamp(t,0,1);return t*t*(3-2*t);};
@@ -561,6 +579,7 @@
     if(data.animals!==undefined&&(!Array.isArray(data.animals)||![world.mining.legacyAnimalCount,world.mining.legacyBiomeAnimalCount,world.mining.legacyExpandedAnimalCount,world.mining.caveAnimals.length].includes(data.animals.length)||data.animals.some((a,i)=>!a||a.id!==i||!Number.isFinite(a.hp)||a.hp<0||a.hp>world.mining.caveAnimals[i].maxHp||typeof a.alive!=='boolean'||typeof a.looted!=='boolean'||!['roaming','fleeing','hunting','guarding','telegraph','recovery','dead'].includes(a.state)||![a.timer,a.hunger,a.phase,a.attackDelay,a.rotation].every(Number.isFinite)||!Array.isArray(a.position)||a.position.length!==3||!a.position.every(Number.isFinite)||!Number.isInteger(a.target)||!Array.isArray(a.route)||!a.route.every(id=>Number.isInteger(id)&&id>=0&&id<CELL_SIZE*CELL_SIZE)||!(a.attackVictim===null||a.attackVictim==='player'||Number.isInteger(a.attackVictim)&&a.attackVictim>=0&&a.attackVictim<data.animals.length))))return false;return true;}
   function restoreMining(world,data){terrainCuts.clear();tunnelCells.clear();tunnelProgress.clear();shafts.clear();installNaturalLayout(world.mining.caverns);for(const room of world.mining.caverns)room.discovered=false;for(const ore of world.mining.ores){ore.hits=0;ore.mined=false;}if(data){for(const [index,depth] of data.cuts)terrainCuts.set(index,depth);data.ores.forEach((state,i)=>{world.mining.ores[i].hits=state.hits;world.mining.ores[i].mined=state.mined;});for(const [id,floor] of data.tunnels??[]){const retained=layersAt(id).filter(cell=>!(cell.natural!==undefined&&floor<cellTop(cell)+.2&&floor+TUNNEL_HEIGHT+.2>cell.floor));tunnelCells.set(id,retained);addCell(id,{floor,openTop:false});}for(const [id,floor,hits] of data.progress??[])if(!passageAt(id,floor))tunnelProgress.set(progressKey(id,floor),{id,floor,hits});for(const [id,low,high] of data.shafts??[]){const ranges=rangesAt(id);ranges.push({low,high});shafts.set(id,ranges);}data.caverns?.forEach((known,i)=>world.mining.caverns[i].discovered=known);data.animals?.forEach((state,i)=>{const animal=world.mining.caveAnimals[i];for(const name of animalFields)animal[name]=state[name];animal.root.position.fromArray(state.position);animal.root.rotation.y=state.rotation;animal.route=[...state.route];});}refreshExcavation(world);for(const animal of world.mining.caveAnimals)animal.root.visible=world.mining.caverns[animal.cavern].discovered&&!animal.looted;}
   function buildBeast(world,species=speciesList[0]){
+    if(species.model)return buildRegionalBeast(world,species);
     if(species.id==='horn')return buildHornBeast(world,species);
     if(species.id==='croc')return buildCrocBeast(world,species);
     const root=group(world,ground(...species.home).toArray());root.rotation.y=species.heading*PI/180;const torso=group(root);
@@ -576,6 +595,78 @@
     shape(stump,geo.cyl,p.bone,[0,.05,-.57],[.57,.035,.46],[PI/2,0,0]);stump.visible=false;
     const legs=[];for(let i=0;i<4;i++){let side=i%2?1:-1,front=i<2;const upper=group(root,[side*2.05,front?4.2:3.9,front?2.95:-3.08]);rock(upper,p.armor,[0,-.95,0],[2.15,2.9,2.35]);const lower=group(upper,[side*.13,-1.75,.12]);rock(lower,p.hide,[0,-.91,0],[1.6,2.7,1.7]);const foot=group(lower,[0,-1.75,.12]);body(foot,p.underhide,[0,.08,.25],[1.95,.95,2.4]);for(let j=-1;j<=1;j++)beam(foot,p.bone,[j*.52,.12,.9],[j*.58,-.12,1.58],.32,true);legs.push({upper,lower,foot,hip:upper.position.clone()});}
     return finishBeast(world,species,{root,torso,head,jaw,tail,stump,legs,parts:[]});
+  }
+  function buildRegionalBeast(world,species){
+    const type=species.model,root=group(world,ground(...species.home).toArray()),torso=group(root);
+    root.rotation.y=species.heading*PI/180;
+    const skin=mat(species.skin),accent=mat(species.accent),dark=mat(new T.Color(species.skin).multiplyScalar(.62)),pale=mat(new T.Color(species.accent).lerp(new T.Color(0xded4b6),.35));
+    const profiles={
+      ape:[5.5,5.0,7.0,4.75,2.4,3.25,1.5],boar:[4.1,3.5,8.2,3.35,2.2,3.75,2.4],
+      sail:[4.0,2.2,11.0,2.05,2.65,4.5,4.1],turtle:[7.1,3.35,8.7,2.35,2.1,3.65,2.15],
+      ibex:[3.3,3.15,8.0,4.4,1.45,3.8,1.9],scorpion:[5.5,2.25,8.0,2.35,1.9,3.4,1.45],
+      drake:[5.0,3.5,10.3,3.1,2.65,4.65,3.5],bear:[5.0,4.0,8.4,3.9,2.75,3.65,2.3]
+    };
+    const [width,thickness,length,legY,headWidth,headZ,snout]=profiles[type],y=species.bodyY;
+    species.bodyWidth=width*.5;species.bodyLength=length*.5;
+    body(torso,skin,[0,y,0],[width,thickness,length]);body(torso,pale,[0,y-thickness*.25,.15],[width*.85,thickness*.53,length*.85]);
+    const parts=[];
+    function breakPart(parent,key,side,position,build){const node=group(parent,position);build(node);parts.push({key,name:(side<0?'右':'左')+species.partName,node,threshold:4,material:species.partMaterial,dropName:species.partName});return node;}
+    const head=group(torso,[0,y+(type==='ape'?1.15:type==='ibex'?.75:type==='bear'?.55:0),headZ]);
+    const jaw=group(head,[0,-.7,snout*.46]);
+    body(head,skin,[0,.25,snout*.28],[headWidth,headWidth*.76,snout]);
+    body(jaw,pale,[0,-.07,snout*.27],[headWidth*.77,.64,snout*.72]);
+    for(const side of [-1,1]){
+      rock(head,dark,[side*headWidth*.42,.52,snout*.47],[.52,.61,.73]);shape(head,geo.ball,p.gold,[side*headWidth*.51,.55,snout*.53],[.20,.26,.26]);
+      if(type!=='turtle'&&type!=='scorpion'&&type!=='sail')rock(head,skin,[side*headWidth*.49,headWidth*.36,.05],[.69,.85,.58],[0,0,side*.32]);
+    }
+    if(type==='ape'){
+      body(torso,dark,[0,y+.75,1.85],[6.1,4.6,4.4]);body(torso,pale,[0,y+.05,2.9],[3.7,3.7,2.0]);rock(head,dark,[0,1.0,.2],[2.25,1.25,1.7]);rock(jaw,pale,[0,-.14,.9],[1.9,.72,1.15]);
+      for(const side of [-1,1])breakPart(torso,side<0?'partRight':'partLeft',side,[side*2.32,y+1.30,1.9],n=>{rock(n,accent,[0,0,0],[1.7,2.2,2.1],[0,0,side*.30]);for(let i=0;i<3;i++)beam(n,dark,[0,.8,-.5+i*.48],[side*.45,1.8,-.6+i*.55],.51,true);});
+    }else if(type==='boar'){
+      body(torso,dark,[0,y+.53,2.1],[4.7,4.0,4.4]);for(let i=0;i<7;i++)rock(torso,accent,[0,y+1.58,-2.3+i*.75],[.95,.95,1.15],[.38,0,0]);
+      rock(head,skin,[0,-.1,snout*.85],[2.0,1.1,1.4]);for(const side of [-1,1])breakPart(head,side<0?'partRight':'partLeft',side,[side*.72,-.56,snout*.56],n=>{beam(n,pale,[0,0,0],[side*.7,-.05,.95],.70);beam(n,pale,[side*.7,-.05,.95],[side*1.25,.5,1.5],.58,true);beam(n,pale,[side*1.25,.5,1.5],[side*1.34,1.03,1.8],.34,true);});
+    }else if(type==='sail'){
+      body(head,skin,[0,-.05,snout*.74],[2.05,.93,snout*.85]);for(const side of [-1,1])for(let i=0;i<5;i++)beam(head,pale,[side*.75,-.35,.95+i*.48],[side*.83,-.85,1.02+i*.48],.23,true);
+      for(const side of [-1,1])breakPart(torso,side<0?'partRight':'partLeft',side,[side*.5,y+.8,side*1.45],n=>{for(let i=0;i<4;i++)shape(n,geo.wedge,accent,[0,.72,-1.4+i*.83],[.62,2.1+Math.sin(i)*.7,1.23],[.21,0,side*.22]);});
+      for(let i=0;i<7;i++)for(const side of [-1,1])rock(torso,accent,[side*1.75,y+.3,-4.3+i*1.32],[.85,.65,1.4]);
+    }else if(type==='turtle'){
+      body(torso,dark,[0,y+.38,0],[7.4,3.9,8.8]);body(torso,accent,[0,y+1.0,0],[6.3,3.1,7.6]);
+      for(const side of [-1,1])breakPart(torso,side<0?'partRight':'partLeft',side,[side*2.26,y+1.2,.1],n=>{for(let i=0;i<3;i++)rock(n,i%2?accent:dark,[side*.15,.14,-2.0+i*1.85],[2.2,1.45,2.2],[.09,side*.15,side*.22]);});
+      for(let i=0;i<3;i++)rock(torso,pale,[0,y+2.25,-1.8+i*1.75],[1.8,.48,1.9]);shape(jaw,geo.wedge,dark,[0,.13,1.2],[1.7,.65,1.3],[PI/2,0,0]);
+    }else if(type==='ibex'){
+      body(torso,dark,[0,y+.05,2.1],[3.65,3.45,3.9]);body(head,skin,[0,-.4,.5],[1.5,2.0,1.8]);beam(jaw,dark,[0,-.1,.5],[0,-.9,.7],.54,true);
+      for(const side of [-1,1])breakPart(head,side<0?'partRight':'partLeft',side,[side*.55,.55,.1],n=>{const nodes=[[0,0,0],[side*.33,1.2,-.12],[side*.55,2.25,-.83],[side*.72,2.35,-1.85],[side*.77,1.65,-2.37]];for(let i=1;i<nodes.length;i++)beam(n,pale,nodes[i-1],nodes[i],.68-i*.105,i===nodes.length-1);for(let i=1;i<4;i++)rock(n,dark,nodes[i],[.49,.49,.49]);});
+    }else if(type==='scorpion'){
+      for(let i=0;i<4;i++)rock(torso,i%2?accent:dark,[0,y+.8,-2.8+i*1.38],[4.3-i*.18,.86,1.5]);
+      for(const side of [-1,1])breakPart(head,side<0?'partRight':'partLeft',side,[side*1.25,-.02,.35],n=>{beam(n,dark,[0,0,0],[side*1.02,.05,1.55],.83);body(n,accent,[side*1.15,.16,1.95],[1.75,1.25,2.0]);beam(n,dark,[side*.83,.13,2.5],[side*.45,.2,3.7],.78,true);beam(n,dark,[side*1.54,.13,2.48],[side*1.36,.2,3.75],.72,true);});
+    }else if(type==='drake'){
+      const glow=mat(0xf47534,{emissive:0xff4b09,emissiveIntensity:1.05});
+      for(let i=0;i<7;i++){rock(torso,dark,[0,y+1.25,-4.2+i*1.48],[2.05,1.34,1.65]);beam(torso,accent,[0,y+1.7,-4.2+i*1.48],[0,y+3.0,-4.55+i*1.48],1.1,true);}
+      for(const side of [-1,1])breakPart(head,side<0?'partRight':'partLeft',side,[side*1.03,-.25,1.22],n=>{rock(n,dark,[0,0,0],[1.25,1.5,1.85]);for(let i=0;i<3;i++)rock(n,glow,[side*.56,.4-i*.42,.07],[.42,.32,1.1]);beam(n,dark,[0,.53,-.42],[side*.6,1.7,-.8],.68,true);});
+    }else if(type==='bear'){
+      body(torso,skin,[0,y+.55,1.8],[5.6,4.85,4.8]);for(const side of [-1,1])for(let i=0;i<4;i++)rock(torso,pale,[side*1.9,y+.75,-1.8+i*1.1],[1.55,1.7,1.7],[0,.25,side*.30]);
+      for(const side of [-1,1])breakPart(head,side<0?'partRight':'partLeft',side,[side*.83,-.4,snout*.65],n=>{beam(n,pale,[0,0,0],[side*.13,-1.4,.44],.63,true);rock(n,accent,[0,.26,.04],[.54,.82,.9]);});
+      rock(head,dark,[0,-.08,snout*.94],[1.25,.75,.49]);
+    }
+    const tail=group(torso,[0,species.tailY,-length*.48]),stump=group(torso,tail.position.toArray());stump.visible=false;
+    if(type==='scorpion'){
+      const points=[[0,0,0],[0,.9,-1.25],[0,2.4,-1.9],[0,4.1,-1.4],[0,4.8,.1],[0,4.6,1.4]];for(let i=1;i<points.length;i++){beam(tail,dark,points[i-1],points[i],1.3-i*.12);rock(tail,accent,points[i],[1.3-i*.1,1.2-i*.09,1.25-i*.09]);}beam(tail,pale,points.at(-1),[0,3.3,2.25],.82,true);
+    }else if(type==='sail'||type==='drake'){
+      for(let i=0;i<5;i++){const s=1-i*.15;body(tail,i%2?skin:dark,[0,-i*.15,-i*1.15],[width*.57*s,1.4*s,2.6*s]);if(type==='sail')shape(tail,geo.wedge,accent,[0,.5*s-i*.1,-i*1.15],[.5,1.55*s,1.4*s],[.35,0,0]);}
+    }else if(type==='ibex'||type==='boar')beam(tail,dark,[0,0,0],[0,-.45,-1.45],.69,true);
+    else body(tail,dark,[0,-.15,-.48],[1.15,.85,1.4]);
+    if(species.tailBreak){rock(stump,skin,[0,0,-.12],[1.7,1.25,.8]);shape(stump,geo.cyl,p.bone,[0,0,-.4],[.82,.09,.82],[PI/2,0,0]);}
+    const legs=[];
+    for(let i=0;i<4;i++){const side=i%2?1:-1,front=i<2,hip=legY+(type==='ape'&&front?.65:0),x=side*width*.37,z=front?length*.31:-length*.31;
+      const upper=group(root,[x,hip,z]),lower=group(upper,[side*(type==='scorpion'?.75:.08),-hip*.48,.14]),foot=group(lower,[side*(type==='scorpion'?.65:.04),-hip*.49,.16]);
+      const girth=type==='ape'&&front?1.85:type==='ibex'?.87:type==='turtle'?1.7:type==='scorpion'?.82:1.36;
+      body(upper,skin,[side*.12,-hip*.24,0],[girth,hip*.75,girth*1.2]);beam(lower,dark,[0,0,0],[0,-hip*.45,.08],girth*.78);body(foot,type==='ibex'?dark:pale,[0,0,.18],[girth*1.05,.64,girth*1.25]);
+      if(type==='scorpion'){beam(upper,dark,[0,0,0],[side*1.5,-hip*.47,-.57],.52);beam(upper,accent,[side*1.5,-hip*.47,-.57],[side*2.2,-hip*.94,-.67],.42,true);}
+      else if(type==='turtle')body(foot,skin,[side*.35,.08,.22],[2.5,.56,1.65]);
+      else for(let j=-1;j<=1;j++)beam(foot,dark,[j*girth*.26,.08,girth*.48],[j*girth*.30,-.06,girth*.82],girth*.18,true);
+      legs.push({upper,lower,foot,hip:upper.position.clone()});
+    }
+    return finishBeast(world,species,{root,torso,head,jaw,tail,stump,legs,parts});
   }
   function buildHornBeast(world,species){
     const root=group(world,ground(...species.home).toArray());root.rotation.y=species.heading*PI/180;const torso=group(root);
@@ -649,5 +740,5 @@
     const spineBracers=[la,ra].map(arm=>{const g=group(arm);rock(g,p.pineLight,[0,-.40,0],[.28,.34,.29]);beam(g,p.bone,[.10,-.41,0],[.32,-.30,.02],.14,true);g.visible=false;return g;});
     return {root,model,la,ra,ll,rl,cape,grip,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
   }
-  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
+  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
 })();
