@@ -26,7 +26,11 @@
     giant('emberDrake','烬冠','volcano','烬冠玄岩窟','rock','drake',0x473a38,0xf77634,'烬冠焰腺','烬冠玄鳞',{hp:465,diet:'predator',bodyY:3.7,tailY:3.1,climbMin:-8.5,climbMax:9,tailBreak:true,range:19,chase:3.1,hunger:63}, {kind:'flameJet',name:'熔焰喷吐',type:'sector',offset:2.5,radius:17,angle:.55,damage:38,windup:1.55,stamina:10,color:0xff6c32}),
     giant('frostBear','霜牙','frost','霜牙冰穴','croc','bear',0xd0dfe0,0x7e9dae,'霜牙冰齿','霜牙毛皮',{hp:440,diet:'predator',bodyY:4.5,tailY:3.6,range:13,walk:1.8,chase:3.8,hunger:64}, {kind:'frostBurst',name:'霜息震荡',type:'circle',offset:0,radius:11,damage:31,windup:1.48,stamina:36,color:0x92e2ff}),
     giant('skywing','天翎','alpine','天翎绝壁巢','croc','wyvern',0x657680,0xd0c7a6,'天翎翼膜','天翎羽皮',{hp:380,diet:'predator',bodyY:3.8,tailY:3,range:20,chase:5.5,walk:2.8,hunger:64,mobility:'flight',tailBreak:true,climbMin:-8.3,climbMax:8.5}, {kind:'skyDive',name:'高空俯冲',type:'circle',offset:9,radius:7,damage:42,windup:1.25,advance:9,push:3,color:0xa7d7f2}),
-    giant('abyssFin','渊鳍','water','渊鳍深湖穴','croc','leviathan',0x244b65,0x58adbf,'渊鳍胸鳍','渊鳍深鳞',{hp:560,diet:'predator',bodyY:2.7,tailY:2.5,range:18,chase:5.1,walk:2.5,hunger:68,mobility:'dive',amphibious:true,tailBreak:true,climbMin:-10,climbMax:9,collapseScale:.6}, {kind:'abyssSurge',name:'深水激流',type:'lane',offset:2,width:3.1,length:15,damage:39,windup:1.1,advance:6,stamina:15,color:0x55c8dd})
+    giant('abyssFin','渊鳍','water','渊鳍深湖穴','croc','leviathan',0x244b65,0x58adbf,'渊鳍胸鳍','渊鳍深鳞',{hp:560,diet:'predator',bodyY:2.7,tailY:2.5,range:18,chase:5.1,walk:2.5,hunger:68,mobility:'dive',amphibious:true,tailBreak:true,climbMin:-10,climbMax:9,collapseScale:.6}, {kind:'abyssSurge',name:'深水激流',type:'lane',offset:2,width:3.1,length:15,damage:39,windup:1.1,advance:6,stamina:15,color:0x55c8dd}),
+    giant('reefCrab','礁铠','reef','礁铠珊瑚巢','rock','reefCrab',0x9f5741,0xead0ac,'礁铠巨钳','礁铠珊甲',{hp:580,diet:'omnivore',bodyY:2.8,tailY:1.8,range:11,chase:3.7,walk:2.2,mobility:'dive',amphibious:true,collapseScale:.65,marineDepth:6,swimSpeed:9}, {kind:'reefClap',name:'双钳震波',type:'circle',offset:3,radius:8,damage:42,windup:1.2,push:3,color:0xffa56e}),
+    giant('tideRay','潮鳐','openSea','潮鳐远洋洄游场','croc','ray',0x316c85,0x70c5bc,'潮鳐巨鳍','潮鳐银皮',{hp:440,diet:'predator',bodyY:2.7,tailY:2.2,range:17,chase:6.2,walk:3.1,mobility:'dive',amphibious:true,tailBreak:true,collapseScale:.6,marineDepth:19,swimSpeed:17}, {kind:'tidalPulse',name:'潮鳍环流',type:'circle',offset:0,radius:14,damage:34,windup:1.25,stamina:24,color:0x62dcf2}),
+    giant('deepWhale','深鲸','deepSea','深鲸冷流峡谷','croc','whale',0x354f70,0xb3becb,'深鲸胸鳍','深鲸厚皮',{hp:760,diet:'predator',bodyY:3.4,tailY:2.8,range:22,chase:5.9,walk:3.0,mobility:'dive',amphibious:true,tailBreak:true,collapseScale:.8,marineDepth:47,swimSpeed:15,climbMin:-10,climbMax:9}, {kind:'whaleCharge',name:'深流冲撞',type:'lane',offset:0,width:4,length:20,damage:51,windup:1.5,advance:12,color:0x8ac8ff}),
+    giant('trenchLamp','渊灯','trench','渊灯海沟热泉巢','croc','angler',0x332e4f,0xa7e9b3,'渊灯荧鳍','渊灯深甲',{hp:680,diet:'predator',bodyY:3.0,tailY:2.5,range:18,chase:5.4,walk:2.6,mobility:'dive',amphibious:true,tailBreak:true,marineDepth:108,swimSpeed:13,climbMin:-10,climbMax:9}, {kind:'trenchFlash',name:'幽光诱爆',type:'circle',offset:5,radius:12,damage:45,windup:1.8,stamina:30,color:0xb6ffc8})
   ];
   const giantSpecies=[...speciesList,...regionalGiants];
   const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
@@ -39,15 +43,25 @@
   const TERRAIN_STEP=2,MAX_DIG_DEPTH=100,TUNNEL_HEIGHT=2.8;
   const CHUNK_CELLS=18,CHUNK_SIZE=CHUNK_CELLS*TERRAIN_STEP,CHUNK_RADIUS=1;
   const terrainCuts=new Map(),tunnelCells=new Map(),tunnelProgress=new Map(),shafts=new Map();
-  let worldSeed=null,lakeRadius=19,terrainVersion=1;
+  let worldSeed=null,lakeRadius=19,terrainVersion=1,oceanAngle=0;
   const river=[];
   const biomes={forest:{name:'松林',color:0x496d50,light:0x76905c},grass:{name:'草原',color:0x9fa45d,light:0xc7bd80},wetland:{name:'湿地',color:0x527c68,light:0x83a08a},rock:{name:'岩岭',color:0x878878,light:0xb4ada0},water:{name:'湖泊',color:0x52868c,light:0x52868c},volcano:{name:'火山',color:0x493933,light:0x856049},frost:{name:'严寒雪原',color:0x9cb9c4,light:0xe2eeeb}};
   const extremeCenters={volcano:{x:126,z:-124},frost:{x:-126,z:125}};
   const newBiomes={river:{name:'河流',color:0x4b8b99,light:0x65a2aa},riparian:{name:'河谷林地',color:0x527a49,light:0x8ca76a},alpine:{name:'高山草甸',color:0x8d9c65,light:0xb4bb89},scrub:{name:'干旱灌丛',color:0xb49b69,light:0xcbb785}};
-  Object.assign(biomes,newBiomes);
-  const availableBiomes=()=>Object.entries(biomes).filter(([id])=>terrainVersion>=2||!(id in newBiomes));
+  const oceanBiomes={coast:{name:'海岸沙滩',color:0xd3c18e,light:0xe0d5ae},island:{name:'海岛林地',color:0x679459,light:0x9cb66e},shallowSea:{name:'浅海',color:0x60b8b9,light:0x8cd6c9},reef:{name:'珊瑚礁',color:0x419f99,light:0x69c5b9},openSea:{name:'远洋中层',color:0x397eac,light:0x69abc5},deepSea:{name:'深海',color:0x285184,light:0x3a6ca2},trench:{name:'海沟',color:0x222e58,light:0x424975}};
+  const seaBiomes=['shallowSea','reef','openSea','deepSea','trench'];
+  const marineResources={
+    seaSalt:{name:'海盐',color:0xeee4cb,regions:['coast']},
+    kelpFiber:{name:'海藻纤维',color:0x578f54,regions:['shallowSea','reef']},
+    pearl:{name:'海珍珠',color:0xf0d6d9,regions:['shallowSea','reef','openSea']},
+    reefCoral:{name:'珊瑚石',color:0xdc806e,regions:['reef']},
+    manganeseNodule:{name:'锰结核',color:0x484f60,regions:['openSea','deepSea']},
+    hydroCrystal:{name:'热泉晶矿',color:0x71d9c8,regions:['trench']}
+  };
+  Object.assign(biomes,newBiomes,oceanBiomes);
+  const availableBiomes=()=>Object.entries(biomes).filter(([id])=>(terrainVersion>=2||!(id in newBiomes))&&(terrainVersion>=4||!(id in oceanBiomes)));
   const currentTerrainVersion=()=>terrainVersion;
-  function configureWorld(seed=null,version=seed===null?1:2){worldSeed=seed;terrainVersion=seed===null?1:version;EXTENT=terrainVersion===3?WIDE_EXTENT:START_EXTENT;CELL_SIZE=EXTENT;TERRAIN_SIZE=CELL_SIZE+1;CHUNK_COUNT=Math.ceil(CELL_SIZE/CHUNK_CELLS);river.length=0;terrainCuts.clear();tunnelCells.clear();tunnelProgress.clear();shafts.clear();const climate=rand((seed??19341)^0x2fa8c91d);Object.assign(extremeCenters.volcano,{x:Math.round(126+(climate()-.5)*18),z:Math.round(-124+(climate()-.5)*18)});Object.assign(extremeCenters.frost,{x:Math.round(-126+(climate()-.5)*18),z:Math.round(125+(climate()-.5)*18)});for(let i=0;i<speciesList.length;i++){const legacy=legacyLayout[i];Object.assign(speciesList[i],{home:[...legacy.home],rest:[...legacy.rest],heading:legacy.heading,route:legacy.route.map(p=>[...p])});}
+  function configureWorld(seed=null,version=seed===null?1:2){worldSeed=seed;terrainVersion=seed===null?1:version;oceanAngle=rand((seed??19341)^0x812d7a)()*PI*2;EXTENT=terrainVersion>=3?WIDE_EXTENT:START_EXTENT;CELL_SIZE=EXTENT;TERRAIN_SIZE=CELL_SIZE+1;CHUNK_COUNT=Math.ceil(CELL_SIZE/CHUNK_CELLS);river.length=0;terrainCuts.clear();tunnelCells.clear();tunnelProgress.clear();shafts.clear();const climate=rand((seed??19341)^0x2fa8c91d);Object.assign(extremeCenters.volcano,{x:Math.round(126+(climate()-.5)*18),z:Math.round(-124+(climate()-.5)*18)});Object.assign(extremeCenters.frost,{x:Math.round(-126+(climate()-.5)*18),z:Math.round(125+(climate()-.5)*18)});for(let i=0;i<speciesList.length;i++){const legacy=legacyLayout[i];Object.assign(speciesList[i],{home:[...legacy.home],rest:[...legacy.rest],heading:legacy.heading,route:legacy.route.map(p=>[...p])});}
     if(seed===null){Object.assign(camp,{x:0,z:-48});Object.assign(lake,{x:-79,z:32});Object.assign(ruins,{x:74,z:101});Object.assign(meeting,{x:25,z:20});lakeRadius=19;forest.x=0;forest.z=85;trail.splice(0,trail.length,[0,-48],[4,-22],[15,5],[27,31],[57,64],[74,101]);return;}
     const random=rand(seed^0x9e3779b9),r=(a,b)=>Math.round(mix(a,b,random()));
     Object.assign(camp,{x:r(-20,20),z:r(-72,-48)});Object.assign(lake,{x:r(-106,-73),z:r(15,43)});lakeRadius=r(19,27);
@@ -103,6 +117,28 @@
   }
   function shoreDistance(x,z){return Math.hypot(x-lake.x,z-lake.z)+(noise(x*.052+17,z*.048+91)-.5)*11;}
   function volcanoDistance(x,z){return distance({x,z},extremeCenters.volcano)+(noise(x*.064+83,z*.064+31)-.5)*9;}
+  function marineTerrain(x,z,landHeight,landBiome){
+    // 随种子旋转的大陆边缘，噪声形成海湾、岬角及连续大陆架。
+    const c=Math.cos(oceanAngle),s=Math.sin(oceanAngle),along=x*c+z*s,across=-x*s+z*c;
+    const coast=2100+(noise(across*.00027+15,17)-.5)*2100+(noise(across*.0011+33,71)-.5)*650;
+    const dist=along-coast;
+    if(dist<=-170)return {h:landHeight,biome:landBiome,marine:false};
+    if(dist<=0){const h=mix(landHeight,.18-dist*.035,1-smooth(-dist/170));return {h,biome:dist>-60&&h<5?'coast':landBiome,marine:false};}
+    const shelf=10*smooth(dist/240)+31*smooth((dist-240)/720)+44*smooth((dist-960)/1800);
+    const trenchBand=1-smooth(Math.abs(noise(x*.00083+21,z*.00083+14)-.5)/.11);
+    let depth=shelf+smooth(dist/420)*(4+noise(x*.009+73,z*.009+52)*8+trenchBand*65*smooth((dist-1600)/2800)),h=.18-depth;
+    // 每个海域格中生成相互分离的海山，岛体露出海面，水下延伸成礁岸。
+    const tile=1100,tx=Math.floor(x/tile),tz=Math.floor(z/tile),ix=(tx+.31+hash(tx+163,tz+41)*.38)*tile,iz=(tz+.31+hash(tx+71,tz+199)*.38)*tile;
+    const radius=110+hash(tx+19,tz+32)*140,rad=Math.hypot(x-ix,z-iz),island=hash(tx+72,tz+113)>.56;
+    if(island&&dist>240&&rad<radius*1.9){
+      const edge=(noise(x*.018+51,z*.018+31)-.5)*25,elevation=(1-(rad+edge)/radius)*(18+hash(tx+63,tz+17)*24);
+      h=mix(h,elevation,1-smooth((rad-radius*.83)/(radius*1.07)));
+      if(h>=.18)return {h,biome:h<3.4?'coast':'island',marine:false};
+    }
+    depth=.18-h;
+    const reef=depth>=4&&depth<27&&(island&&rad<radius*1.75||noise(x*.005+98,z*.005+23)>.54);
+    return {h,biome:reef?'reef':depth<13?'shallowSea':depth<48?'openSea':depth<96?'deepSea':'trench',marine:true};
+  }
   function regionalTerrain(x,z){
     // 大尺度气候场、连续山岭和低洼集水带跨越数百至数千米，独立于区块边界。
     const relief=noise(x*.0017+12,z*.0017+93),ridge=1-Math.abs(noise(x*.005+47,z*.005+18)*2-1);
@@ -128,10 +164,10 @@
     else if(h>26&&ridge>.65)biome='rock';
     else if(moisture<.35)biome='scrub';
     else biome=moisture>.61?'forest':'grass';
-    return {h,biome};
+    return terrainVersion===4?marineTerrain(x,z,h,biome):{h,biome,marine:false};
   }
   function baseHeight(x,z){
-    if(terrainVersion===3&&Math.max(Math.abs(x),Math.abs(z))>=300)return regionalTerrain(x,z).h;
+    if(terrainVersion>=3&&Math.max(Math.abs(x),Math.abs(z))>=300)return regionalTerrain(x,z).h;
     if(terrainVersion===1)return legacyBaseHeight(x,z);
     const broad=noise(x*.014+93,z*.014+11),detail=noise(x*.078+37,z*.078+19);
     let h=4+broad*8+noise(x*.035+21,z*.035+53)*5+detail*2.4;
@@ -157,12 +193,13 @@
       const d=Math.min(Math.hypot(x-species.home[0],z-species.home[1]),Math.hypot(x-species.rest[0],z-species.rest[1]));
       h=mix(species.id==='croc'?4.3:species.id==='horn'?7.4:7.1,h,smooth((d-17)/16));
     }
-    if(terrainVersion===3)h=mix(h,regionalTerrain(x,z).h,smooth((Math.max(Math.abs(x),Math.abs(z))-180)/120));
+    if(terrainVersion>=3)h=mix(h,regionalTerrain(x,z).h,smooth((Math.max(Math.abs(x),Math.abs(z))-180)/120));
     return h;
   }
   // 原地表生成规则仍用于种子、栖息地、矿脉和旧存档。仅加深天然湖泊的水下盆底。
   function naturalHeight(x,z,raw=baseHeight(x,z)){
-    if(terrainVersion!==3||raw>=.18)return raw;
+    if(terrainVersion<3||raw>=.18)return raw;
+    if(terrainVersion===4&&Math.max(Math.abs(x),Math.abs(z))>=300&&regionalTerrain(x,z).marine)return raw;
     const blend=smooth((Math.max(Math.abs(x),Math.abs(z))-180)/120);
     const shore=shoreDistance(x,z),starter=smooth((lakeRadius-shore)/(lakeRadius*.72));
     const relief=noise(x*.0017+12,z*.0017+93),basin=noise(x*.0032+62,z*.0032+84);
@@ -171,6 +208,9 @@
     return raw-32*mix(starter,regional,blend)*smooth((.18-raw)/1.75);
   }
   const waterDepth=(x,z)=>baseHeight(x,z)<.18?Math.max(0,.18-naturalHeight(x,z)):0;
+  const marineAt=(x,z)=>terrainVersion===4&&seaBiomes.includes(biomeAt(x,z));
+  function marineLayer(x,z,y){if(!marineAt(x,z))return null;const depth=Math.max(0,.18-y);return depth<13?'shallowSea':depth<48?'openSea':depth<96?'deepSea':'trench';}
+
   const gridIndex=(x,z)=>z*TERRAIN_SIZE+x;
   const gridWorld=index=>[(index%TERRAIN_SIZE)*TERRAIN_STEP-EXTENT,Math.floor(index/TERRAIN_SIZE)*TERRAIN_STEP-EXTENT];
   function snapTerrain(x,z){const gx=clamp(Math.round((x+EXTENT)/TERRAIN_STEP),0,TERRAIN_SIZE-1),gz=clamp(Math.round((z+EXTENT)/TERRAIN_STEP),0,TERRAIN_SIZE-1);return gridWorld(gridIndex(gx,gz));}
@@ -206,7 +246,7 @@
     if(Math.hypot(x-horn.home[0],z-horn.home[1])<41+border||distance(pos,camp)<35+border||distance(pos,meeting)<22+border)return 'grass';
     return distance(pos,forest)<40+border||noise(x*.020+67,z*.020+43)>.51?'forest':'grass';}
   function biomeAt(x,z,h=baseHeight(x,z)){
-    if(terrainVersion===3&&Math.max(Math.abs(x),Math.abs(z))>=240){const biome=regionalTerrain(x,z).biome;return h<.18?(biome==='water'?'water':'river'):['water','river'].includes(biome)?'wetland':biome;}
+    if(terrainVersion>=3&&Math.max(Math.abs(x),Math.abs(z))>=240){const biome=regionalTerrain(x,z).biome;if(seaBiomes.includes(biome))return h<.18?biome:'coast';return h<.18?(biome==='water'?'water':'river'):['water','river'].includes(biome)?'wetland':biome;}
     if(terrainVersion===1){if(h<.18)return 'water';if(speciesList.some(s=>Math.min(Math.hypot(x-s.home[0],z-s.home[1]),Math.hypot(x-s.rest[0],z-s.rest[1]))<23))return legacyBiomeAt(x,z,h);const border=(noise(x*.041+131,z*.041+71)-.5)*15;if(distance({x,z},extremeCenters.volcano)<43+border)return 'volcano';if(distance({x,z},extremeCenters.frost)<48+border)return 'frost';return legacyBiomeAt(x,z,h);}
     const shore=shoreDistance(x,z),channel=riverDistance(x,z),border=(noise(x*.035+131,z*.035+71)-.5)*8;
     if(h<.18)return shore<lakeRadius+3?'water':'river';
@@ -235,14 +275,14 @@
   function body(parent,m,pos,s,r){return shape(parent,geo.body,m,pos,s,r);}
   function beam(parent,m,a,b,width,taper=false){const av=new T.Vector3(...a),bv=new T.Vector3(...b),delta=bv.clone().sub(av),pos=av.clone().add(bv).multiplyScalar(.5);const o=shape(parent,taper?geo.cone:geo.cyl,m,pos.toArray(),[width,delta.length(),width]);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return o;}
   function terrainColor(x,z,h){const depth=excavatedDepth(x,z);if(depth>.06){const soil=new T.Color(0x8a674b).lerp(new T.Color(0x655e54),clamp((depth-1.6)/5,0,1));return soil.lerp(new T.Color(0xa28b72),noise(x*.19+17,z*.19+48)*.25);}
-    const id=biomeAt(x,z,h),extreme=id==='volcano'||id==='frost',biome=worldSeed===null&&!extreme?null:biomes[id];const c=new T.Color(biome?biome.color:0x779255).lerp(new T.Color(biome?biome.light:0xa9ae76),noise(x*.029+51,z*.027+18));if(!extreme){if(terrainVersion===1||id==='rock')c.lerp(new T.Color(0x989d94),clamp((h-14)/18,0,1));const d=pathDistance(x,z);c.lerp(new T.Color(0xc1ab7d),1-smooth((d-1.7)/2.3));if(h<2.5)c.lerp(new T.Color(0xc8b181),1-clamp(h/2.5,0,1));}return c;}
+    const id=biomeAt(x,z,h),extreme=id==='volcano'||id==='frost',biome=worldSeed===null&&!extreme?null:biomes[id];if(seaBiomes.includes(id)){const bed={shallowSea:0xa49a70,reef:0x7d8771,openSea:0x647d78,deepSea:0x485c67,trench:0x383e4c};return new T.Color(bed[id]).lerp(new T.Color(biome.light),noise(x*.12+51,z*.11+18)*.22);}const c=new T.Color(biome?biome.color:0x779255).lerp(new T.Color(biome?biome.light:0xa9ae76),noise(x*.029+51,z*.027+18));if(!extreme){if(terrainVersion===1||id==='rock')c.lerp(new T.Color(0x989d94),clamp((h-14)/18,0,1));const d=pathDistance(x,z);c.lerp(new T.Color(0xc1ab7d),1-smooth((d-1.7)/2.3));if(h<2.5)c.lerp(new T.Color(0xc8b181),1-clamp(h/2.5,0,1));}return c;}
   function buildWorld(scene){
     const generated=worldSeed!==null,rng=rand(generated?worldSeed^0x7f4a7c15:19341);const R=(a,b)=>mix(a,b,rng());const world=group(scene);const obstacles=[], herbs=[], tracks=[];
     const stream={root:group(world),active:new Map(),layouts:new Map(),created:0,released:0,center:null,terrainMaterial:new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})};
     stream.root.name='区块场景';
     // 远景山峰不再创建网格，但保留过去版本的随机数序列，确保矿脉、资源和种群位置不变。
     for(let i=0;i<28;i++){R(224,264);R(65,115);R(35,58);R(-16,16);for(let j=0;j<10;j++)R(.82,1.3);R(-17,17);R(0,PI);}
-    const waterMat=new T.MeshStandardMaterial({color:0x498d94,roughness:.22,metalness:.18,transparent:true,opacity:terrainVersion===3?.75:.88,side:terrainVersion===3?T.DoubleSide:T.FrontSide,depthWrite:terrainVersion!==3});
+    const waterMat=new T.MeshStandardMaterial({color:0x498d94,roughness:.22,metalness:.18,transparent:true,opacity:terrainVersion>=3?.75:.88,side:terrainVersion>=3?T.DoubleSide:T.FrontSide,depthWrite:terrainVersion<3});
     const waterSize=generated?(lakeRadius+14)*2:64;stream.water={size:waterSize,material:waterMat};
     const waves=group(world,[lake.x,.25,lake.z]);waves.userData.chunkChildren=true;const waveMat=new T.MeshBasicMaterial({color:0xa3d5cf,transparent:true,opacity:.26});
     for(let i=0;i<28;i++){let x=R(generated?-lakeRadius:-18,generated?lakeRadius:18),z=R(generated?-lakeRadius:-18,generated?lakeRadius:18);if(height(lake.x+x,lake.z+z)<.1)shape(waves,geo.box,waveMat,[x,0,z],[R(1.2,4.8),.025,R(.06,.15)],[0,R(-.25,.25),0],false);}
@@ -310,7 +350,7 @@
     for(const machine of Object.values(techMachines))machine.visible=false;
     const climateRng=rand((worldSeed??19341)^0x3a7f0241);for(const [kind,center] of Object.entries(extremeCenters)){for(let i=0;i<105;i++){const angle=climateRng()*2*PI,radius=6+36*climateRng(),x=center.x+Math.cos(angle)*radius,z=center.z+Math.sin(angle)*radius,y=height(x,z);if(biomeAt(x,z)!==kind||y<.5)continue;const size=.4+climateRng()*1.5;if(kind==='volcano'){instance(geo.cyl,p.basalt,[x,y+size*.46,z],[size*.75,size,size*.78],[0,angle,.12]);if(i%4===0){instance(geo.box,p.ember,[x+.75,y+.10,z],[.16,.10,size*1.9],[0,angle,0],false);instance(geo.rock,p.ash,[x-.65,y+.18,z+.4],[.7,.42,.8]);}}else{instance(geo.wedge,p.ice,[x,y+size*.48,z],[size*.52,size,size*.52],[.12,angle,.18]);if(i%3===0)instance(geo.rock,p.snow,[x+.4,y+.18,z+.4],[size,.45,size]);}}}
     stream.remote=new Set();stream.remoteObjects=new Map();stream.addInstance=instance;stream.addHerb=herb;
-    const result={world,obstacles,herbs,tracks,waves,flame,smoke,campLight,habitats,foodSites,wildlife,initialWildlifeCount:wildlife.length,seed:worldSeed,stream,weaponBench,gunBench,techMachines};result.mining=buildMining(result);refreshTunnels(result);refreshMining(result);return result;
+    const result={world,obstacles,herbs,tracks,waves,flame,smoke,campLight,habitats,foodSites,wildlife,marineResources:[],initialWildlifeCount:wildlife.length,seed:worldSeed,stream,weaponBench,gunBench,techMachines};result.mining=buildMining(result);refreshTunnels(result);refreshMining(result);return result;
   }
   function buildPrey(world,home,heading=0,wander=1,phase=0){const fur=mat(0xa47c51),paleFur=mat(0xc3b88b),darkFur=mat(0x604b37),animal=group(world,home.toArray()),model=group(animal);animal.rotation.y=heading;
     body(model,fur,[0,.89,0],[.81,.73,1.45]);body(model,paleFur,[0,.83,.53],[.48,.60,.76]);const neck=group(model,[0,1.1,.50]);body(neck,fur,[0,.13,.15],[.46,.67,.45]);rock(neck,paleFur,[0,.38,.35],[.45,.42,.62]);
@@ -322,8 +362,24 @@
   function chunkId(x,z){if(x<-EXTENT||x>EXTENT||z<-EXTENT||z>EXTENT)return null;const ix=clamp(Math.floor((x+EXTENT)/CHUNK_SIZE),0,CHUNK_COUNT-1),iz=clamp(Math.floor((z+EXTENT)/CHUNK_SIZE),0,CHUNK_COUNT-1);return iz*CHUNK_COUNT+ix;}
   function chunkBounds(id){const gx=(id%CHUNK_COUNT)*CHUNK_CELLS,gz=Math.floor(id/CHUNK_COUNT)*CHUNK_CELLS;return {gx,gz,w:Math.min(CHUNK_CELLS,CELL_SIZE-gx),h:Math.min(CHUNK_CELLS,CELL_SIZE-gz)};}
   function chunkArea(id){const b=chunkBounds(id);return {x:b.gx*2-EXTENT,z:b.gz*2-EXTENT,w:b.w*2,h:b.h*2};}
-  function remoteChunk(id){if(terrainVersion!==3||!Number.isInteger(id)||id<0||id>=CHUNK_COUNT*CHUNK_COUNT)return false;const b=chunkArea(id);return Math.abs(b.x+b.w/2)>START_EXTENT||Math.abs(b.z+b.h/2)>START_EXTENT;}
+  function remoteChunk(id){if(terrainVersion<3||!Number.isInteger(id)||id<0||id>=CHUNK_COUNT*CHUNK_COUNT)return false;const b=chunkArea(id);return Math.abs(b.x+b.w/2)>START_EXTENT||Math.abs(b.z+b.h/2)>START_EXTENT;}
   function regionRandom(id,salt=0){return rand((worldSeed??19341)^Math.imul(id+1,2654435761)^salt);}
+  const oceanMats=Object.fromEntries(Object.entries(marineResources).map(([id,definition])=>[id,mat(definition.color,id==='hydroCrystal'?{emissive:0x31a89c,emissiveIntensity:.8}:{})]));
+  Object.assign(p,Object.fromEntries(Object.entries(oceanMats).map(([id,material])=>['marine'+id,material])));
+  function createMarineResource(world,type,x,z,quantity){
+    const position=ground(x,z,.18),visual=group(world.world,position.toArray()),material=oceanMats[type];
+    if(type==='kelpFiber'){for(let i=0;i<5;i++){const a=i*PI*2/5,stem=[Math.cos(a)*.32,.95+i%3*.43,Math.sin(a)*.32];beam(visual,material,[0,0,0],stem,.13,true);shape(visual,geo.wedge,material,[stem[0]*1.4,stem[1]*.72,stem[2]+.3],[.45,.9,.24],[.2,a,.55]);}}
+    else if(type==='pearl'){rock(visual,p.lightRock,[0,.1,0],[1.3,.36,1.12]);rock(visual,p.rock,[0,.35,-.31],[1.14,.38,.8],[.48,0,0]);shape(visual,geo.ball,material,[0,.51,.18],[.53,.53,.53]);}
+    else if(type==='reefCoral'){for(let i=0;i<6;i++){const a=i*PI*2/6,x=Math.cos(a)*.38,z=Math.sin(a)*.38,y=.76+i%3*.35;beam(visual,material,[0,.05,0],[x,y,z],.22,true);beam(visual,material,[x*.6,y*.65,z*.6],[x*1.5,y+.28,z*1.2],.12,true);}}
+    else if(type==='hydroCrystal'){rock(visual,p.basalt,[0,.25,0],[1.6,.6,1.4]);for(let i=0;i<4;i++){const a=i*PI/2;shape(visual,geo.wedge,material,[Math.cos(a)*.45,.68+i%2*.25,Math.sin(a)*.45],[.43,1.2,.43],[.12,a,.22]);}}
+    else for(let i=0;i<4;i++){const a=i*1.9;rock(visual,material,[Math.cos(a)*.40,.22,Math.sin(a)*.40],[.65,.46,.62],[.14,a,.21]);}
+    world.marineResources.push({id:world.marineResources.length,type,position,visual,quantity,taken:false});
+  }
+  function generateMarineResources(world,id,b){
+    const random=regionRandom(id,0x5b712d);
+    for(let i=0;i<8;i++){const x=b.x+3+random()*(b.w-6),z=b.z+3+random()*(b.h-6),biome=biomeAt(x,z),types=Object.entries(marineResources).filter(([,def])=>def.regions.includes(biome));if(!types.length)continue;
+      const type=types[Math.floor(random()*types.length)][0];createMarineResource(world,type,x,z,type==='kelpFiber'||type==='seaSalt'?2:1);if(i>=1)break;}
+  }
   // 远处只保存已生成区块的记录；每个区块的内容由世界种子和区块坐标独立决定。
   function ensureRemoteChunk(world,id){
     if(!remoteChunk(id)||world.stream.remote.has(id))return false;
@@ -340,6 +396,7 @@
       if(i===0){const position=ground(x,z),visual=group(world.world,position.toArray()),type=biome==='forest'||biome==='riparian'?'browse':'graze';for(let j=0;j<5;j++)rock(visual,p.darkGrass,[Math.sin(j*2.4)*.8,.3,Math.cos(j*2.4)*.8],[.65,.6,.65]);world.foodSites.push({kind:'plant',type,position,visual,richness:1,biome,regeneration:.009});}
       else if(i===1)world.stream.addHerb(x,z);
     }
+    if(terrainVersion===4)generateMarineResources(world,id,b);
     const objects=world.world.children.slice(prior);world.stream.remoteObjects.set(id,objects);
     for(const object of objects)world.world.remove(object);
     world.onRemoteChunk?.(id);
@@ -349,14 +406,15 @@
     const b=chunkArea(id),random=regionRandom(id,0x7b83a9),r=(a,c)=>mix(a,c,random()),put=world.stream.addInstance;
     for(let i=0;i<44;i++){
       const x=b.x+r(1,b.w-1),z=b.z+r(1,b.h-1),y=baseHeight(x,z),biome=biomeAt(x,z,y);if(y<.5)continue;
-      const angle=r(0,PI*2),s=r(.4,1.7),wooded=biome==='forest'||biome==='riparian';
+      const angle=r(0,PI*2),s=r(.4,1.7),wooded=biome==='forest'||biome==='riparian'||biome==='island';
       if(wooded&&i<11&&!world.mining.veins.some(v=>Math.hypot(x-v.x,z-v.z)<4)){
         const h=r(5,11),w=h*.39;put(geo.cyl,p.bark,[x,y+h*.30,z],[h*.085,h*.7,h*.085],[0,angle,0]);
-        for(let j=0;j<3;j++)put(biome==='forest'?geo.cone:geo.body,j%2?p.pineLight:p.pine,[x,y+h*(.44+j*.18),z],[w*(1-j*.17),h*.51,w*(1-j*.17)],[0,angle+j*.43,0]);
+        if(biome==='island')for(let j=0;j<6;j++){const a=angle+j*PI/3;put(geo.body,p.pineLight,[x+Math.cos(a)*w*.38,y+h*.72,z+Math.sin(a)*w*.38],[w*.85,.43,w*.36],[0,-a,.16],false);}
+        else for(let j=0;j<3;j++)put(biome==='forest'?geo.cone:geo.body,j%2?p.pineLight:p.pine,[x,y+h*(.44+j*.18),z],[w*(1-j*.17),h*.51,w*(1-j*.17)],[0,angle+j*.43,0]);
         world.obstacles.push({x,z,r:h*.055,remote:id});
       }else if(['rock','volcano','frost','alpine'].includes(biome)&&i<19){put(geo.rock,p.rock,[x,y+s*.22,z],[s*1.55,s,s*1.35],[.12,angle,.18]);if(s>1.4)world.obstacles.push({x,z,r:s*.65,remote:id});}
       else if(biome==='scrub'){put(geo.body,p.darkGrass,[x,y+s*.15,z],[s*.82,s*.45,s*.8],[0,angle,0],false);}
-      else if(!['volcano','frost'].includes(biome)){put(geo.cone,p.grass,[x,y+s*.2,z],[s*.36,s*.6,s*.38],[0,angle,.12],false);}
+      else if(!['volcano','frost'].includes(biome)&&(biome!=='coast'||i%7===0)){put(geo.cone,p.grass,[x,y+s*.2,z],[s*.36,s*.6,s*.38],[0,angle,.12],false);}
     }
     const seabed=regionRandom(id,0x18b92d);
     for(let i=0;i<18;i++){
@@ -365,6 +423,8 @@
       const y=naturalHeight(x,z),s=.7+seabed()*2.1,a=seabed()*PI*2;
       put(geo.rock,p.rock,[x,y+s*.25,z],[s*1.4,s*.75,s*1.2],[.2,a,.14],false);
       if(i%3===0)for(let j=0;j<3;j++)put(geo.cone,p.darkGrass,[x+(j-1)*.32,y+.6,z],[.25,1.3+j*.35,.3],[.2,a,.25],false);
+      if(terrainVersion===4&&biomeAt(x,z)==='reef')for(let j=0;j<4;j++){const d=j*PI*.5;put(geo.rock,oceanMats.reefCoral,[x+Math.cos(d)*.4,y+.65,z+Math.sin(d)*.4],[.46,1.4,.46],[.36,d,.33],false);}
+      if(terrainVersion===4&&biomeAt(x,z)==='trench'&&i%5===0){put(geo.cyl,p.basalt,[x,y+1.1,z],[1.15,2.3,1.15],[.08,a,.1]);put(geo.wedge,oceanMats.hydroCrystal,[x+.6,y+.7,z],[.43,1.25,.43],[.2,a,.22]);}
     }
   }
   function cellChunk(id){return Math.floor(Math.floor(id/CELL_SIZE)/CHUNK_CELLS)*CHUNK_COUNT+Math.floor((id%CELL_SIZE)/CHUNK_CELLS);}
@@ -608,8 +668,8 @@
   const animalFields=['hp','alive','looted','state','timer','hunger','phase','attackDelay','target','attackVictim'];
   function captureMining(world){return {biomeVersion:1,layerVersion:1,shafts:knownShafts(),cuts:[...terrainCuts.entries()].sort((a,b)=>a[0]-b[0]),ores:world.mining.ores.map(ore=>({hits:ore.hits,mined:ore.mined})),tunnels:[...allCells()].filter(([,cell])=>cell.natural===undefined).map(([id,cell])=>[id,cell.floor]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),progress:[...tunnelProgress.values()].map(state=>[state.id,state.floor,state.hits]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),caverns:world.mining.caverns.map(room=>room.discovered),animals:world.mining.caveAnimals.map(animal=>({id:animal.id,...Object.fromEntries(animalFields.map(name=>[name,animal[name]])),position:animal.root.position.toArray(),rotation:animal.root.rotation.y,route:[...animal.route]}))};}
   function validMining(world,data){if(data===undefined)return true;if(!data||!Array.isArray(data.cuts)||!Array.isArray(data.ores)||![world.mining.baseOreCount,world.mining.legacyOreCount,world.mining.legacyNaturalOreCount,world.mining.legacyBiomeOreCount,world.mining.legacyLayerOreCount,world.mining.legacyTechOreCount,world.mining.ores.length].includes(data.ores.length))return false;const ids=new Set();for(const cut of data.cuts){if(!Array.isArray(cut)||cut.length!==2||!Number.isInteger(cut[0])||cut[0]<0||cut[0]>=TERRAIN_SIZE*TERRAIN_SIZE||!Number.isFinite(cut[1])||cut[1]<=0||cut[1]>MAX_DIG_DEPTH||ids.has(cut[0]))return false;ids.add(cut[0]);}
-    if(!data.ores.every(ore=>ore&&Number.isInteger(ore.hits)&&ore.hits>=0&&typeof ore.mined==='boolean'))return false;const caveIds=new Set();for(const key of ['tunnels','progress']){const records=data[key]??[];if(!Array.isArray(records))return false;for(const record of records){if(!Array.isArray(record)||record.length!==(key==='tunnels'?2:3)||!Number.isInteger(record[0])||record[0]<0||record[0]>=CELL_SIZE*CELL_SIZE||!Number.isFinite(record[1])||record[1]<-120||record[1]>(terrainVersion===3?120:75)||caveIds.has(progressKey(record[0],record[1]))||key==='progress'&&record[2]!==1)return false;caveIds.add(progressKey(record[0],record[1]));}}
-    const ranges=data.shafts??[];if(!Array.isArray(ranges)||ranges.some(r=>!Array.isArray(r)||r.length!==3||!Number.isInteger(r[0])||r[0]<0||r[0]>=CELL_SIZE*CELL_SIZE||!Number.isFinite(r[1])||!Number.isFinite(r[2])||r[1]<-120||r[2]>(terrainVersion===3?120:75)||r[2]-r[1]<2.5))return false;
+    if(!data.ores.every(ore=>ore&&Number.isInteger(ore.hits)&&ore.hits>=0&&typeof ore.mined==='boolean'))return false;const caveIds=new Set();for(const key of ['tunnels','progress']){const records=data[key]??[];if(!Array.isArray(records))return false;for(const record of records){if(!Array.isArray(record)||record.length!==(key==='tunnels'?2:3)||!Number.isInteger(record[0])||record[0]<0||record[0]>=CELL_SIZE*CELL_SIZE||!Number.isFinite(record[1])||record[1]<-120||record[1]>(terrainVersion>=3?120:75)||caveIds.has(progressKey(record[0],record[1]))||key==='progress'&&record[2]!==1)return false;caveIds.add(progressKey(record[0],record[1]));}}
+    const ranges=data.shafts??[];if(!Array.isArray(ranges)||ranges.some(r=>!Array.isArray(r)||r.length!==3||!Number.isInteger(r[0])||r[0]<0||r[0]>=CELL_SIZE*CELL_SIZE||!Number.isFinite(r[1])||!Number.isFinite(r[2])||r[1]<-120||r[2]>(terrainVersion>=3?120:75)||r[2]-r[1]<2.5))return false;
     if(data.caverns!==undefined&&(!Array.isArray(data.caverns)||![world.mining.legacyCavernCount,world.mining.legacyBiomeCavernCount,world.mining.caverns.length].includes(data.caverns.length)||data.caverns.some(flag=>typeof flag!=='boolean')))return false;
     if(data.animals!==undefined&&(!Array.isArray(data.animals)||![world.mining.legacyAnimalCount,world.mining.legacyBiomeAnimalCount,world.mining.legacyExpandedAnimalCount,world.mining.caveAnimals.length].includes(data.animals.length)||data.animals.some((a,i)=>!a||a.id!==i||!Number.isFinite(a.hp)||a.hp<0||a.hp>world.mining.caveAnimals[i].maxHp||typeof a.alive!=='boolean'||typeof a.looted!=='boolean'||!['roaming','fleeing','hunting','guarding','telegraph','recovery','dead'].includes(a.state)||![a.timer,a.hunger,a.phase,a.attackDelay,a.rotation].every(Number.isFinite)||!Array.isArray(a.position)||a.position.length!==3||!a.position.every(Number.isFinite)||!Number.isInteger(a.target)||!Array.isArray(a.route)||!a.route.every(id=>Number.isInteger(id)&&id>=0&&id<CELL_SIZE*CELL_SIZE)||!(a.attackVictim===null||a.attackVictim==='player'||Number.isInteger(a.attackVictim)&&a.attackVictim>=0&&a.attackVictim<data.animals.length))))return false;return true;}
   function restoreMining(world,data){terrainCuts.clear();tunnelCells.clear();tunnelProgress.clear();shafts.clear();installNaturalLayout(world.mining.caverns);for(const room of world.mining.caverns)room.discovered=false;for(const ore of world.mining.ores){ore.hits=0;ore.mined=false;}if(data){for(const [index,depth] of data.cuts)terrainCuts.set(index,depth);data.ores.forEach((state,i)=>{world.mining.ores[i].hits=state.hits;world.mining.ores[i].mined=state.mined;});for(const [id,floor] of data.tunnels??[]){const retained=layersAt(id).filter(cell=>!(cell.natural!==undefined&&floor<cellTop(cell)+.2&&floor+TUNNEL_HEIGHT+.2>cell.floor));tunnelCells.set(id,retained);addCell(id,{floor,openTop:false});}for(const [id,floor,hits] of data.progress??[])if(!passageAt(id,floor))tunnelProgress.set(progressKey(id,floor),{id,floor,hits});for(const [id,low,high] of data.shafts??[]){const ranges=rangesAt(id);ranges.push({low,high});shafts.set(id,ranges);}data.caverns?.forEach((known,i)=>world.mining.caverns[i].discovered=known);data.animals?.forEach((state,i)=>{const animal=world.mining.caveAnimals[i];for(const name of animalFields)animal[name]=state[name];animal.root.position.fromArray(state.position);animal.root.rotation.y=state.rotation;animal.route=[...state.route];});}refreshExcavation(world);for(const animal of world.mining.caveAnimals)animal.root.visible=world.mining.caverns[animal.cavern].discovered&&!animal.looted;}
@@ -640,7 +700,8 @@
       sail:[4.0,2.2,11.0,2.05,2.65,4.5,4.1],turtle:[7.1,3.35,8.7,2.35,2.1,3.65,2.15],
       ibex:[3.3,3.15,8.0,4.4,1.45,3.8,1.9],scorpion:[5.5,2.25,8.0,2.35,1.9,3.4,1.45],
       drake:[5.0,3.5,10.3,3.1,2.65,4.65,3.5],bear:[5.0,4.0,8.4,3.9,2.75,3.65,2.3],
-      wyvern:[4.1,3.45,8.8,3.05,1.85,3.9,2.3],leviathan:[5.8,3.4,12.4,1.9,3.3,5.1,3.2]
+      wyvern:[4.1,3.45,8.8,3.05,1.85,3.9,2.3],leviathan:[5.8,3.4,12.4,1.9,3.3,5.1,3.2],
+      reefCrab:[6.0,2.7,7.0,2.1,2.1,3.1,1.3],ray:[7.0,1.25,8.3,2.2,2.9,3.5,1.7],whale:[6.3,4.5,14.8,2.2,4.2,6,3.8],angler:[5.0,3.6,10.8,1.8,4.1,4.4,3.0]
     };
     const [width,thickness,length,legY,headWidth,headZ,snout]=profiles[type],y=species.bodyY;
     species.bodyWidth=width*.5;species.bodyLength=length*.5;
@@ -694,20 +755,33 @@
         for(const [a,b] of [[joint,elbow],[elbow,tip],[elbow,back],[elbow,inner]])beam(n,dark,a,b,.36,true);
         for(let i=0;i<3;i++)beam(n,accent,[side*(2.5+i*1.45),.15,-1.1],[side*(3.4+i*1.6),-.3,-3.1-i*.28],.56,true);
       });
-    }else if(type==='leviathan'){
+    }else if(type==='leviathan'||type==='whale'){
       body(torso,dark,[0,y+.36,-.7],[5.5,3.5,11.4]);body(head,skin,[0,-.12,2.0],[3.75,2.05,4.4]);body(jaw,pale,[0,-.16,1.7],[3.2,.92,3.2]);
       for(const side of [-1,1]){for(let i=0;i<5;i++)beam(head,pale,[side*1.15,-.75,1.2+i*.45],[side*1.17,-1.25,1.25+i*.45],.26,true);
-        breakPart(torso,side<0?'partRight':'partLeft',side,[side*2.3,y-.15,2.1],n=>{body(n,dark,[side*.9,-.28,-.28],[2.5,.68,2.1]);beam(n,accent,[0,0,0],[side*3.85,-.6,-1.7],1.65,true);});
+        breakPart(torso,side<0?'partRight':'partLeft',side,[side*2.3,y-.15,2.1],n=>{body(n,dark,[side*.9,-.28,-.28],[2.5,.68,2.1]);beam(n,accent,[0,0,0],[side*(type==='whale'?5:3.85),-.6,-1.7],1.65,true);});
       }
-      for(let i=0;i<4;i++)shape(torso,geo.wedge,accent,[0,y+1.55,-2.45+i*1.45],[.6,2.15,1.75],[.26,0,0]);
+      for(let i=0;i<(type==='whale'?1:4);i++)shape(torso,geo.wedge,accent,[0,y+1.55,-2.45+i*1.45],[.6,type==='whale'?2.9:2.15,1.75],[.26,0,0]);
+      if(type==='whale')for(let i=0;i<4;i++)beam(jaw,dark,[0,-.3,.4+i*.4],[0,-.65,.48+i*.4],.20);
+    }else if(type==='reefCrab'){
+      rock(torso,dark,[0,y+.72,-.3],[6.2,2.1,6.0]);for(let i=0;i<6;i++)rock(torso,accent,[Math.cos(i*PI/3)*2.1,y+1.4,Math.sin(i*PI/3)*2.1],[1.3,.85,1.4]);
+      for(const side of [-1,1])breakPart(head,side<0?'partRight':'partLeft',side,[side*1.25,.05,.25],n=>{beam(n,dark,[0,0,0],[side*1.5,.12,1.5],1.05);body(n,skin,[side*1.65,.16,2.2],[2.5,1.55,2.3]);beam(n,pale,[side*1.2,.25,2.8],[side*.72,.1,4.1],.85,true);beam(n,pale,[side*2.1,.25,2.8],[side*1.68,.1,4.2],.85,true);});
+    }else if(type==='ray'){
+      body(torso,skin,[0,y+.1,.2],[5.5,1.55,6.8]);body(head,pale,[0,-.15,1.4],[2.75,.78,2.35]);const membrane=mat(species.skin,{side:T.DoubleSide});
+      for(const side of [-1,1])breakPart(torso,side<0?'partRight':'partLeft',side,[side*2.2,y,.2],n=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([[0,0,2],[side*6,.3,-.8],[side*2.5,-.2,-3.5],[0,0,2],[side*2.5,-.2,-3.5],[0,0,-3]].flat(),3));g.computeVertexNormals();shape(n,g,membrane,[0,0,0],[1,1,1]);for(const end of [[side*6,.3,-.8],[side*2.5,-.2,-3.5]])beam(n,accent,[0,0,0],end,.54,true);});
+    }else if(type==='angler'){
+      const glow=mat(0xa4f2b9,{emissive:0x60eab8,emissiveIntensity:1.4});body(head,skin,[0,.1,1.65],[4.3,3.2,3.5]);body(jaw,dark,[0,-.32,1.6],[4.1,1.65,3.2]);
+      for(const side of [-1,1]){for(let i=0;i<5;i++)beam(head,pale,[side*1.42,-.7,.9+i*.43],[side*1.4,-1.65,1+i*.43],.36,true);breakPart(torso,side<0?'partRight':'partLeft',side,[side*2,y+.25,1.5],n=>{beam(n,skin,[0,0,0],[side*3.3,-.35,-1.1],1.55,true);for(let i=0;i<3;i++)rock(n,glow,[side*(.5+i*.8),.12,-i*.3],[.35,.35,.35]);});}
+      beam(head,dark,[0,1.1,1],[0,3.2,2.1],.37);beam(head,dark,[0,3.2,2.1],[0,3,3.4],.26);shape(head,geo.ball,glow,[0,2.77,3.48],[.92,.92,.92]);
     }
     const tail=group(torso,[0,species.tailY,-length*.48]),stump=group(torso,tail.position.toArray());stump.visible=false;
     if(type==='scorpion'){
       const points=[[0,0,0],[0,.9,-1.25],[0,2.4,-1.9],[0,4.1,-1.4],[0,4.8,.1],[0,4.6,1.4]];for(let i=1;i<points.length;i++){beam(tail,dark,points[i-1],points[i],1.3-i*.12);rock(tail,accent,points[i],[1.3-i*.1,1.2-i*.09,1.25-i*.09]);}beam(tail,pale,points.at(-1),[0,3.3,2.25],.82,true);
-    }else if(type==='sail'||type==='drake'||type==='wyvern'||type==='leviathan'){
+    }else if(type==='sail'||type==='drake'||type==='wyvern'||type==='leviathan'||type==='whale'||type==='angler'){
       for(let i=0;i<5;i++){const s=1-i*.15;body(tail,i%2?skin:dark,[0,-i*.15,-i*1.15],[width*.57*s,1.4*s,2.6*s]);if(type==='sail')shape(tail,geo.wedge,accent,[0,.5*s-i*.1,-i*1.15],[.5,1.55*s,1.4*s],[.35,0,0]);}
-      if(type==='leviathan')for(const side of [-1,1])beam(tail,accent,[0,-.62,-5.3],[side*3.25,-.58,-7],1.65,true);
+      if(type==='leviathan'||type==='whale'||type==='angler')for(const side of [-1,1])beam(tail,accent,[0,-.62,-5.3],[side*(type==='whale'?4.3:3.25),-.58,-7],1.65,true);
       if(type==='wyvern')shape(tail,geo.wedge,accent,[0,-.55,-5.2],[1.75,.32,1.8],[PI/2,0,0]);
+    }else if(type==='ray'){
+      beam(tail,skin,[0,0,0],[0,-.06,-3.2],.55,true);beam(tail,dark,[0,-.06,-3.2],[.2,.1,-6.5],.27,true);
     }else if(type==='ibex'||type==='boar')beam(tail,dark,[0,0,0],[0,-.45,-1.45],.69,true);
     else body(tail,dark,[0,-.15,-.48],[1.15,.85,1.4]);
     if(species.tailBreak){rock(stump,skin,[0,0,-.12],[1.7,1.25,.8]);shape(stump,geo.cyl,p.bone,[0,0,-.4],[.82,.09,.82],[PI/2,0,0]);}
@@ -716,8 +790,8 @@
       const upper=group(root,[x,hip,z]),lower=group(upper,[side*(type==='scorpion'?.75:.08),-hip*.48,.14]),foot=group(lower,[side*(type==='scorpion'?.65:.04),-hip*.49,.16]);
       const girth=type==='ape'&&front?1.85:type==='ibex'?.87:type==='turtle'?1.7:type==='scorpion'?.82:1.36;
       body(upper,skin,[side*.12,-hip*.24,0],[girth,hip*.75,girth*1.2]);beam(lower,dark,[0,0,0],[0,-hip*.45,.08],girth*.78);body(foot,type==='ibex'?dark:pale,[0,0,.18],[girth*1.05,.64,girth*1.25]);
-      if(type==='scorpion'){beam(upper,dark,[0,0,0],[side*1.5,-hip*.47,-.57],.52);beam(upper,accent,[side*1.5,-hip*.47,-.57],[side*2.2,-hip*.94,-.67],.42,true);}
-      else if(type==='turtle'||type==='leviathan')body(foot,skin,[side*.35,.08,.22],[2.5,.56,1.65]);
+      if(type==='scorpion'||type==='reefCrab'){beam(upper,dark,[0,0,0],[side*1.5,-hip*.47,-.57],.52);beam(upper,accent,[side*1.5,-hip*.47,-.57],[side*2.2,-hip*.94,-.67],.42,true);}
+      else if(['turtle','leviathan','whale','ray','angler'].includes(type))body(foot,skin,[side*.35,.08,.22],[2.5,.56,1.65]);
       else for(let j=-1;j<=1;j++)beam(foot,dark,[j*girth*.26,.08,girth*.48],[j*girth*.30,-.06,girth*.82],girth*.18,true);
       legs.push({upper,lower,foot,hip:upper.position.clone()});
     }
@@ -795,5 +869,5 @@
     const spineBracers=[la,ra].map(arm=>{const g=group(arm);rock(g,p.pineLight,[0,-.40,0],[.28,.34,.29]);beam(g,p.bone,[.10,-.41,0],[.32,-.30,.02],.14,true);g.visible=false;return g;});
     return {root,model,la,ra,ll,rl,cape,grip,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
   }
-  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
+  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,marineAt,marineLayer,seaBiomes,marineResources,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
 })();

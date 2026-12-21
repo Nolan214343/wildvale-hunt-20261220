@@ -4,7 +4,7 @@
   const V=window.Valley,{T,PI,p,geo,group,shape,rock,clamp,distance,height,baseHeight,biomeAt,wetGround}=V;
   const v3=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
   const legacyOrdinary=['forest','grass','wetland','rock','water'];
-  const ordinary=[...legacyOrdinary,'river','riparian','alpine','scrub'];
+  const ordinary=[...legacyOrdinary,'river','riparian','alpine','scrub','coast','island'];
   const species=(id,name,region,form,motion,size,color,accent,hp,diet='grazer',speed=1.5,food=2)=>({id,name,region,form,motion,size,color,accent,hp,diet,speed,food});
   const catalog=[
     species('pineDeer','松冠鹿','forest','deer','land',1.1,0x91694d,0xd8c297,42,'grazer',2.1,3),
@@ -49,13 +49,37 @@
     species('alpineRaven','山地渡鸦','alpine','eagle','fly',.82,0x353a3f,0x767f82,29,'grazer',3.3,2),
     species('scrubFox','灌丛赤狐','scrub','wolf','land',.76,0xb96d40,0xf0d0a4,33,'predator',2.8,2),
     species('scrubAntelope','短角羚','scrub','goat','land',.95,0xc4a47a,0xe7d3ad,37,'grazer',2.8,3),
-    species('scrubLizard','沙背蜥','scrub','lizard','land',.76,0xb6a06b,0xcdbf8e,23,'predator',2.1,1)
+    species('scrubLizard','沙背蜥','scrub','lizard','land',.76,0xb6a06b,0xcdbf8e,23,'predator',2.1,1),
+    species('shoreCrab','沙滩蟹','coast','crab','amphibious',.63,0xc2854c,0xe7ba82,22,'grazer',1.6,1),
+    species('sandPlover','沙鸻','coast','gull','fly',.60,0xaba18b,0xebe6d5,15,'grazer',3.2,1),
+    species('saltLizard','咸风蜥','coast','lizard','land',.75,0x9a8a66,0xcdbb94,22,'predator',2.0,1),
+    species('isleDeer','岛麂','island','deer','land',.83,0x99634d,0xd5a87d,32,'grazer',2.3,2),
+    species('isleParrot','翠岛鹦','island','kite','fly',.78,0x69a65d,0xd68c4a,19,'grazer',3.1,1),
+    species('isleMonitor','岛岩巨蜥','island','lizard','land',1.05,0x6f855d,0xc8b15d,39,'predator',2.1,2)
   ];
+  const sea=(depth,...args)=>({...species(...args),depth});
+  catalog.push(
+    sea([1,3],'seaTurtle','绿海龟','shallowSea','turtle','swim',1.15,0x508677,0xb0c586,40,'grazer',1.9,2),
+    sea([1,5],'seaSardine','银海鱼','shallowSea','fish','swim',.65,0x8eb8c5,0xdbe3da,17,'grazer',3.2,1),
+    sea([3,10],'seaSnail','潮纹小蟹','shallowSea','crab','swim',.55,0xb488a1,0xe7b5ce,19,'grazer',.9,1),
+    sea([3,8],'clownFish','焰纹礁鱼','reef','fish','swim',.63,0xf78c4d,0xe8e5d6,18,'grazer',2.5,1),
+    sea([8,16],'reefOctopus','环纹章鱼','reef','octopus','swim',.87,0x9c5b84,0xe3afc3,35,'predator',2.0,2),
+    sea([7,18],'reefShark','礁鲨','reef','shark','swim',1.30,0x718d98,0xc5d2cf,55,'predator',3.8,3),
+    sea([4,18],'seaTuna','蓝鳍鲔','openSea','shark','swim',.95,0x416d96,0xc2cdd3,31,'grazer',3.6,2),
+    sea([14,29],'oceanRay','海翼鳐','openSea','ray','swim',1.25,0x5e7894,0xb0d4df,43,'grazer',3.0,3),
+    sea([8,24],'oceanDolphin','灰海豚','openSea','dolphin','swim',1.35,0x668a9c,0xd0dfe0,49,'predator',4,3),
+    sea([38,65],'deepAngler','灯笼鱼','deepSea','angler','swim',.8,0x44466a,0x94e3b4,32,'predator',2,2),
+    sea([46,75],'deepJelly','蓝光水母','deepSea','jelly','swim',1.05,0x72aace,0xb2faf0,23,'grazer',1.2,1),
+    sea([55,85],'deepSquid','暗腕乌贼','deepSea','octopus','swim',1.3,0x735878,0xd3a7d4,47,'predator',2.5,3),
+    sea([88,128],'trenchEel','荧纹深鳗','trench','eel','swim',1.1,0x343d5f,0x7edeb1,37,'predator',2.4,2),
+    sea([92,145],'trenchGhost','幽影鳐','trench','ray','swim',1.12,0x5c6384,0xa5c9df,38,'grazer',2.1,2),
+    sea([100,160],'trenchCrab','热泉甲虾','trench','crab','swim',.92,0x96564f,0x8ef1d4,44,'territorial',1.2,2)
+  );
   const byId=new Map(catalog.map(def=>[def.id,def]));
   const states=['roaming','resting','feeding','fleeing','hunting','telegraph','recovery','sedated','dead'];
   function seeded(seed){let state=seed>>>0;return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};}
-  function allowed(def,x,z){if(Math.abs(x)>V.EXTENT-12||Math.abs(z)>V.EXTENT-12)return false;const biome=biomeAt(x,z);if(def.region==='common'?!ordinary.includes(biome):biome!==def.region)return false;const water=wetGround(x,z);if(def.motion==='swim')return water;if(def.motion==='land')return !water&&height(x,z)>.6;return true;}
-  function surfaceY(def,x,z){const water=wetGround(x,z);if(def.motion==='fly')return Math.max(height(x,z),water?.25:-Infinity)+(def.form==='dragonfly'?1.1:3.1)*def.size;if(def.motion==='swim')return Math.max(height(x,z)+.32,-.32);if(water&&def.motion==='amphibious')return .10;return height(x,z)+.04;}
+  function allowed(def,x,z){if(Math.abs(x)>V.EXTENT-12||Math.abs(z)>V.EXTENT-12)return false;const biome=biomeAt(x,z);if(def.region==='common'?!ordinary.includes(biome):biome!==def.region)return false;const water=wetGround(x,z);if(def.depth)return water&&V.waterDepth(x,z)>def.depth[0]+.5;if(def.motion==='swim')return water;if(def.motion==='land')return !water&&height(x,z)>.6;return true;}
+  function surfaceY(def,x,z){const water=wetGround(x,z);if(def.depth){const bed=height(x,z),target=-(def.depth[0]+def.depth[1])*.5+Math.sin(x*.08+z*.06)*Math.min(3,(def.depth[1]-def.depth[0])*.2);return clamp(target,bed+.42,-.45);}if(def.motion==='fly')return Math.max(height(x,z),water?.25:-Infinity)+(def.form==='dragonfly'?1.1:3.1)*def.size;if(def.motion==='swim')return Math.max(height(x,z)+.32,-.32);if(water&&def.motion==='amphibious')return .10;return height(x,z)+.04;}
   function mesh(parent,kind,material,pos,scale,rotation=[0,0,0]){return shape(parent,geo[kind],material,pos,scale,rotation);}
   function rod(parent,material,a,b,r,taper=false){const start=v3(...a),end=v3(...b),delta=end.clone().sub(start),o=mesh(parent,taper?'cone':'cyl',material,start.clone().lerp(end,.5).toArray(),[r,delta.length(),r]);o.quaternion.setFromUnitVectors(v3(0,1,0),delta.normalize());return o;}
   const mammalForms={deer:[.58,.70,1.25,.78,.28],reindeer:[.72,.90,1.58,.68,.36],horse:[.65,.86,1.70,.95,.40],bison:[1.06,1.08,1.75,.62,.54],goat:[.52,.74,1.1,.55,.34],cat:[.68,.60,1.32,.53,.32],wolf:[.63,.64,1.36,.67,.39],boar:[.85,.73,1.33,.42,.43],squirrel:[.46,.46,.73,.30,.30],otter:[.52,.44,1.42,.23,.28],weasel:[.38,.37,1.26,.24,.24],rhino:[1.08,.98,1.75,.55,.58]};
@@ -85,6 +109,10 @@
       else if(form==='turtle'){B([0,.35,0],[.86,.60,1.06],dark);R([0,.56,-.08],[.81,.39,.92],skin);for(let i=0;i<3;i++)R([(i-1)*.20,.74,-.06],[.27,.11,.38],accent);B([0,.31,.61],[.42,.33,.47]);for(const side of [-1,1]){eye(side*.15,.4,.82);for(const z of [-.35,.35])limb(side*.36,.31,z,.30,.13);}tail([0,.23,-.53],[[0,0,0],[0,-.09,-.24]],.10);}
       else if(form==='frog'||form==='smallFrog'){const w=form==='frog'?1:.76;B([0,.43,0],[w,.68,.91]);B([0,.46,.40],[w*.86,.52,.55],accent);for(const side of [-1,1]){R([side*w*.33,.72,.38],[.28,.26,.28],skin);eye(side*w*.33,.74,.51);const joint=group(model,[side*w*.40,.33,-.24]);rod(joint,skin,[0,0,0],[side*.32,0,-.24],.22);rod(joint,accent,[side*.32,0,-.24],[side*.25,-.28,.13],.15);legs.push(joint);limb(side*w*.31,.27,.34,.24,.10);} }
       else{const gator=form==='gator',fire=form==='fireLizard',w=gator?.77:.43,l=gator?1.68:form==='waterLizard'?1.25:.93,y=gator?.43:.31;B([0,y,0],[w,y*.97,l]);B([0,y,l*.52],[w*.74,y*.65,gator?1.08:.48]);for(const side of [-1,1]){eye(side*w*.31,y+.13,l*.58);for(const z of [-l*.30,l*.32]){const joint=limb(side*w*.36,y*.81,z,y*.76,w*.20);joint.rotation.z=side*.65;}}tail([0,y,-l*.48],[[0,0,0],[0,-.08,-l*.4],[0,-.15,-l*.85]],w*.48);for(let i=0;i<(gator?5:4);i++)R([0,y+.30,-l*.37+i*l*.23],[w*.6,fire?.38:.20,.31],accent);}
+    }else if(['shark','dolphin','angler','eel','ray','octopus','jelly'].includes(form)){
+      if(form==='ray'){B([0,.05,0],[.83,.29,1.18]);for(const side of [-1,1]){const wing=group(model,[side*.35,0,0]);mesh(wing,'wedge',skin,[side*.53,.02,-.09],[1.05,.14,1.05],[0,0,side*PI/2]);wings.push(wing);eye(side*.23,.19,.4);}tail([0,.03,-.55],[[0,0,0],[0,0,-.6],[.12,0,-1.15]],.12,dark);}
+      else if(form==='octopus'||form==='jelly'){B([0,.28,0],[.72,.72,.76],accent);B([0,.05,0],[.66,.46,.68]);for(let i=0;i<8;i++){const a=i*PI/4,j=group(model,[Math.sin(a)*.25,0,Math.cos(a)*.25]);rod(j,skin,[0,0,0],[Math.sin(a)*.32,-.33,Math.cos(a)*.32],.12);rod(j,accent,[Math.sin(a)*.32,-.33,Math.cos(a)*.32],[Math.sin(a)*.51,-.75,Math.cos(a)*.51],.08,true);legs.push(j);}eye(-.19,.18,.29);eye(.19,.18,.29);}
+      else{const eel=form==='eel',angler=form==='angler',len=eel?1.85:form==='dolphin'?1.65:1.34;B([0,.04,0],[angler?.72:.40,angler?.66:.42,len]);B([0,0,len*.42],[angler?.65:.39,.38,.53],accent);for(const side of [-1,1]){eye(side*.21,.15,len*.43);mesh(model,'wedge',skin,[side*.33,-.04,.10],[.47,.12,.49],[0,0,side*PI/2]);}const t=tail([0,.03,-len*.43],[[0,0,0],[0,0,-.37],[0,.04,-.68]],.25);mesh(t,'wedge',accent,[0,0,-.55],[.58,.12,.55],form==='dolphin'?[0,0,0]:[0,PI/2,PI/2]);if(!eel)mesh(model,'wedge',dark,[0,.35,-.08],[.15,.42,.54]);if(angler){rod(model,accent,[0,.24,.35],[0,.65,.63],.07);mesh(model,'ball',p.gold,[0,.66,.72],[.16,.16,.16]);}}
     }else if(form==='crab'||form==='scorpion'||form==='dragonfly'){const scorpion=form==='scorpion',fly=form==='dragonfly',y=fly?0:.35;R([0,y,0],[fly?.33:.78,fly?.22:.54,fly?.82:.75],skin);B([0,y,.42],[.40,.28,.38],accent);for(const side of [-1,1]){eye(side*.13,y+.11,.55);if(fly){for(const z of [-.31,.02]){const wing=group(model,[side*.14,y,z]);mesh(wing,'wedge',accent,[side*.41,.01,-.04],[.95,.035,.35],[0,0,side*PI/2]);wings.push(wing);}}else{for(let i=0;i<4;i++){const joint=group(model,[side*.31,y,-.32+i*.2]);rod(joint,skin,[0,0,0],[side*.35,-.06,0],.09);rod(joint,dark,[side*.35,-.06,0],[side*.52,-.32,.05],.07);legs.push(joint);}rod(model,skin,[side*.25,y,.30],[side*.56,y,.65],.15);R([side*.59,y,.71],[.34,.24,.40],accent);for(const offset of [-.10,.10])rod(model,accent,[side*.59+offset,y,.82],[side*.61+offset,y,1.04],.1,true);}}
       if(scorpion){const t=tail([0,y,-.4],[[0,0,0],[0,.23,-.35],[0,.60,-.48],[0,.85,-.27]],.26);mesh(t,'cone',accent,[0,.84,-.11],[.24,.48,.24],[PI/2,0,0]);}else if(fly)tail([0,y,-.30],[[0,0,0],[0,0,-.22],[0,0,-.70]],.14,accent);
     }
@@ -94,7 +122,7 @@
   function animateAnimal(animal){const rig=animal.rig;if(!rig)return;const {model,legs,wings,tails}=rig,walking=['roaming','fleeing','hunting'].includes(animal.state),phase=animal.phase;model.rotation.z=animal.alive?0:1.25;model.rotation.x=animal.state==='telegraph'?-.14:0;model.position.y=animal.alive&&walking&&animal.def.motion==='land'?Math.abs(Math.sin(phase))*.035:0;
     legs.forEach((leg,i)=>leg.rotation.x=animal.alive&&walking?Math.sin(phase+(i%2?PI:0))*.46:0);wings.forEach((wing,i)=>wing.rotation.z=animal.alive?Math.sin(phase+i%2*PI)*.58:0);tails.forEach(t=>t.rotation.y=animal.alive&&walking?Math.sin(phase*.8)*.29:0);}
   class FaunaWorld {
-    constructor(world){this.world=world;this.animals=[];this.observed=new Set();this.palettes=new Map();this.elapsed=0;this.randomState=((V.currentSeed()??19341)^0x73fce529)>>>0;const regionsForCommon=V.currentTerrainVersion()>=2?ordinary:legacyOrdinary;const available=new Set(V.availableBiomes().map(([id])=>id));this.catalog=catalog.filter(def=>def.region==='common'||available.has(def.region));const rng=seeded((V.currentSeed()??19341)^0x6348da37),points=Object.fromEntries(V.availableBiomes().map(([id])=>[id,[]]));
+    constructor(world){this.world=world;this.animals=[];this.observed=new Set();this.palettes=new Map();this.elapsed=0;this.randomState=((V.currentSeed()??19341)^0x73fce529)>>>0;const available=new Set(V.availableBiomes().map(([id])=>id)),regionsForCommon=(V.currentTerrainVersion()>=2?ordinary:legacyOrdinary).filter(id=>available.has(id));this.catalog=catalog.filter(def=>def.region==='common'||available.has(def.region));const rng=seeded((V.currentSeed()??19341)^0x6348da37),points=Object.fromEntries(V.availableBiomes().map(([id])=>[id,[]]));
       for(let z=-166;z<=166;z+=4)for(let x=-166;x<=166;x+=4){const px=x+(rng()-.5)*2.8,pz=z+(rng()-.5)*2.8,region=biomeAt(px,pz);if(!points[region]||distance({x:px,z:pz},V.camp)<19||world.obstacles.some(o=>Math.hypot(px-o.x,pz-o.z)<o.r+.75))continue;points[region].push([px,pz]);}
       for(const def of this.catalog){const regions=def.region==='common'?regionsForCommon:[def.region];for(const region of regions){const candidates=points[region].filter(([x,z])=>allowed(def,x,z));const count=def.region==='common'?1:2;for(let i=0;i<count;i++){const start=Math.floor(rng()*candidates.length);let point=null;for(let j=0;j<candidates.length;j++){const candidate=candidates[(start+j)%candidates.length];if(!this.animals.some(a=>Math.hypot(a.home.x-candidate[0],a.home.z-candidate[1])<3.3)){point=candidate;break;}}point||=candidates[start];if(!point)continue;const [x,z]=point,home=v3(x,surfaceY(def,x,z),z),root=group(world.world,home.toArray());root.rotation.y=rng()*PI*2;this.animals.push({id:this.animals.length,def,region,home,target:home.clone(),root,rig:null,hp:def.hp,alive:true,looted:false,state:'roaming',timer:1+rng()*5,hunger:20+rng()*32,phase:rng()*PI*2,attackDelay:0,victim:null});}}}
       world.onRemoteChunk=id=>this.addRemoteAnimals(id);
@@ -113,7 +141,7 @@
     palette(def){if(!this.palettes.has(def.id))this.palettes.set(def.id,{skin:material(def.color),accent:material(def.accent),dark:material(new T.Color(def.color).multiplyScalar(.60).getHex())});return this.palettes.get(def.id);}
     sync(){for(const animal of this.animals){const visible=!animal.looted&&V.isChunkActive(this.world,animal.root.position.x,animal.root.position.z);animal.root.visible=!animal.looted;if(animal.remote!==undefined){if(visible&&!animal.root.parent)this.world.world.add(animal.root);else if(!visible&&animal.root.parent)this.world.world.remove(animal.root);}if(visible&&!animal.rig)animal.rig=modelFor(animal.def,animal.root,this.palette(animal.def));else if(!visible&&animal.rig){animal.root.remove(animal.rig.model);animal.rig=null;}animateAnimal(animal);}}
     release(){for(const animal of this.animals)if(animal.rig){animal.root.remove(animal.rig.model);animal.rig=null;}for(const item of this.palettes.values())for(const m of Object.values(item))m.dispose();this.palettes.clear();}
-    observe(player,underground){if(underground)return;for(const a of this.animals)if(a.alive&&distance(a.root.position,player)<18)this.observed.add(a.def.id);}
+    observe(player,underground){if(underground)return;for(const a of this.animals)if(a.alive&&distance(a.root.position,player)<18&&(!a.def.depth||Math.abs(a.root.position.y-player.y)<8))this.observed.add(a.def.id);}
     damage(animal,amount){if(!animal?.alive)return false;animal.hp=Math.max(0,animal.hp-amount);animal.victim=null;if(!animal.hp){animal.alive=false;animal.state='dead';animal.timer=0;const pos=animal.root.position;pos.y=animal.def.motion==='fly'?Math.max(height(pos.x,pos.z),wetGround(pos.x,pos.z)?.10:-Infinity):surfaceY(animal.def,pos.x,pos.z);}else{animal.state=animal.def.diet==='predator'?'recovery':'fleeing';animal.timer=.8;animal.target.copy(animal.home);}return true;}
     carcass(player,range=3){return this.animals.filter(a=>!a.alive&&!a.looted&&distance(player,a.root.position)<range&&Math.abs(player.y-a.root.position.y)<2.8).sort((a,b)=>distance(player,a.root.position)-distance(player,b.root.position))[0];}
     nearby(player,range=3){return this.animals.filter(a=>a.alive&&distance(player,a.root.position)<range&&Math.abs(player.y-a.root.position.y)<2.2).sort((a,b)=>distance(player,a.root.position)-distance(player,b.root.position))[0];}
