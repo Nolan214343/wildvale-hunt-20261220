@@ -24,7 +24,9 @@
     giant('ridgeIbex','断峰','alpine','断峰高崖巢','horn','ibex',0x8a8170,0xe9d7b3,'断峰盘角','断峰绒皮',{hp:335,diet:'grazer',bodyY:4.95,tailY:4,range:19,walk:2.2,chase:4.7}, {kind:'ridgeLeap',name:'越崖跃撞',type:'circle',offset:11,radius:5.2,damage:41,windup:1.28,advance:11,push:2}),
     giant('sandScorpion','沙镰','scrub','沙镰旱地穴','croc','scorpion',0xa8794b,0x5f3d2c,'沙镰钳甲','沙镰砂甲',{hp:375,diet:'predator',bodyY:2.7,tailY:2.6,climbMin:-8.5,climbMax:6.4,tailBreak:true,collapseScale:.65,range:13,chase:3.9,hunger:73}, {kind:'sandSting',name:'毒钩刺击',type:'sector',offset:1,radius:12,angle:.36,damage:25,windup:.72,stamina:30}),
     giant('emberDrake','烬冠','volcano','烬冠玄岩窟','rock','drake',0x473a38,0xf77634,'烬冠焰腺','烬冠玄鳞',{hp:465,diet:'predator',bodyY:3.7,tailY:3.1,climbMin:-8.5,climbMax:9,tailBreak:true,range:19,chase:3.1,hunger:63}, {kind:'flameJet',name:'熔焰喷吐',type:'sector',offset:2.5,radius:17,angle:.55,damage:38,windup:1.55,stamina:10,color:0xff6c32}),
-    giant('frostBear','霜牙','frost','霜牙冰穴','croc','bear',0xd0dfe0,0x7e9dae,'霜牙冰齿','霜牙毛皮',{hp:440,diet:'predator',bodyY:4.5,tailY:3.6,range:13,walk:1.8,chase:3.8,hunger:64}, {kind:'frostBurst',name:'霜息震荡',type:'circle',offset:0,radius:11,damage:31,windup:1.48,stamina:36,color:0x92e2ff})
+    giant('frostBear','霜牙','frost','霜牙冰穴','croc','bear',0xd0dfe0,0x7e9dae,'霜牙冰齿','霜牙毛皮',{hp:440,diet:'predator',bodyY:4.5,tailY:3.6,range:13,walk:1.8,chase:3.8,hunger:64}, {kind:'frostBurst',name:'霜息震荡',type:'circle',offset:0,radius:11,damage:31,windup:1.48,stamina:36,color:0x92e2ff}),
+    giant('skywing','天翎','alpine','天翎绝壁巢','croc','wyvern',0x657680,0xd0c7a6,'天翎翼膜','天翎羽皮',{hp:380,diet:'predator',bodyY:3.8,tailY:3,range:20,chase:5.5,walk:2.8,hunger:64,mobility:'flight',tailBreak:true,climbMin:-8.3,climbMax:8.5}, {kind:'skyDive',name:'高空俯冲',type:'circle',offset:9,radius:7,damage:42,windup:1.25,advance:9,push:3,color:0xa7d7f2}),
+    giant('abyssFin','渊鳍','water','渊鳍深湖穴','croc','leviathan',0x244b65,0x58adbf,'渊鳍胸鳍','渊鳍深鳞',{hp:560,diet:'predator',bodyY:2.7,tailY:2.5,range:18,chase:5.1,walk:2.5,hunger:68,mobility:'dive',amphibious:true,tailBreak:true,climbMin:-10,climbMax:9,collapseScale:.6}, {kind:'abyssSurge',name:'深水激流',type:'lane',offset:2,width:3.1,length:15,damage:39,windup:1.1,advance:6,stamina:15,color:0x55c8dd})
   ];
   const giantSpecies=[...speciesList,...regionalGiants];
   const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
@@ -158,13 +160,24 @@
     if(terrainVersion===3)h=mix(h,regionalTerrain(x,z).h,smooth((Math.max(Math.abs(x),Math.abs(z))-180)/120));
     return h;
   }
+  // 原地表生成规则仍用于种子、栖息地、矿脉和旧存档。仅加深天然湖泊的水下盆底。
+  function naturalHeight(x,z,raw=baseHeight(x,z)){
+    if(terrainVersion!==3||raw>=.18)return raw;
+    const blend=smooth((Math.max(Math.abs(x),Math.abs(z))-180)/120);
+    const shore=shoreDistance(x,z),starter=smooth((lakeRadius-shore)/(lakeRadius*.72));
+    const relief=noise(x*.0017+12,z*.0017+93),basin=noise(x*.0032+62,z*.0032+84);
+    const lakeWeight=(1-smooth((basin-.12)/.15))*(1-smooth((relief-.32)/.20));
+    const regional=smooth((lakeWeight-.54)/.35);
+    return raw-32*mix(starter,regional,blend)*smooth((.18-raw)/1.75);
+  }
+  const waterDepth=(x,z)=>baseHeight(x,z)<.18?Math.max(0,.18-naturalHeight(x,z)):0;
   const gridIndex=(x,z)=>z*TERRAIN_SIZE+x;
   const gridWorld=index=>[(index%TERRAIN_SIZE)*TERRAIN_STEP-EXTENT,Math.floor(index/TERRAIN_SIZE)*TERRAIN_STEP-EXTENT];
   function snapTerrain(x,z){const gx=clamp(Math.round((x+EXTENT)/TERRAIN_STEP),0,TERRAIN_SIZE-1),gz=clamp(Math.round((z+EXTENT)/TERRAIN_STEP),0,TERRAIN_SIZE-1);return gridWorld(gridIndex(gx,gz));}
-  function terrainHeight(x,z){if(!terrainCuts.size||Math.abs(x)>EXTENT||Math.abs(z)>EXTENT)return baseHeight(x,z);
+  function terrainHeight(x,z){if(!terrainCuts.size||Math.abs(x)>EXTENT||Math.abs(z)>EXTENT)return naturalHeight(x,z);
     const gx=clamp((x+EXTENT)/TERRAIN_STEP,0,TERRAIN_SIZE-1),gz=clamp((z+EXTENT)/TERRAIN_STEP,0,TERRAIN_SIZE-1),ix=Math.min(TERRAIN_SIZE-2,Math.floor(gx)),iz=Math.min(TERRAIN_SIZE-2,Math.floor(gz)),u=gx-ix,v=gz-iz;
-    const ids=[gridIndex(ix,iz),gridIndex(ix+1,iz),gridIndex(ix,iz+1),gridIndex(ix+1,iz+1)];if(!ids.some(id=>terrainCuts.has(id)))return baseHeight(x,z);
-    const hs=ids.map(id=>{const [wx,wz]=gridWorld(id);return baseHeight(wx,wz)-(terrainCuts.get(id)||0);});
+    const ids=[gridIndex(ix,iz),gridIndex(ix+1,iz),gridIndex(ix,iz+1),gridIndex(ix+1,iz+1)];if(!ids.some(id=>terrainCuts.has(id)))return naturalHeight(x,z);
+    const hs=ids.map(id=>{const [wx,wz]=gridWorld(id);return naturalHeight(wx,wz)-(terrainCuts.get(id)||0);});
     return u+v<=1?hs[0]+(hs[1]-hs[0])*u+(hs[2]-hs[0])*v:hs[3]+(hs[2]-hs[3])*(1-u)+(hs[1]-hs[3])*(1-v);
   }
   function cellCoordinates(x,z){const ix=Math.floor((x+EXTENT)/TERRAIN_STEP),iz=Math.floor((z+EXTENT)/TERRAIN_STEP);return ix>=0&&iz>=0&&ix<CELL_SIZE&&iz<CELL_SIZE?{ix,iz,id:iz*CELL_SIZE+ix}:null;}
@@ -183,7 +196,7 @@
   function walkFloor(x,z,y){const cell=tunnelAt(x,z,y);return cell?cell.floor:height(x,z);}
   function tunnelCeiling(x,z,y){const cell=tunnelAt(x,z,y);if(!cell||cell.openTop)return Infinity;const shaft=rangesAt(cell.id).find(range=>range.low<=cellTop(cell)+.1&&range.high>cellTop(cell));return shaft?shaft.high:cellTop(cell);}
   const tunneling=()=>tunnelCells.size>0||shafts.size>0;
-  const excavatedDepth=(x,z)=>terrainCuts.size||surfaceCell(cellCoordinates(x,z)?.id)?Math.max(0,baseHeight(x,z)-height(x,z)):0;
+  const excavatedDepth=(x,z)=>terrainCuts.size||surfaceCell(cellCoordinates(x,z)?.id)?Math.max(0,naturalHeight(x,z)-height(x,z)):0;
   function wetGround(x,z,level=.18){if(terrainVersion>=2)return height(x,z)<level&&baseHeight(x,z)<.18;const half=worldSeed===null?32:lakeRadius+14;return height(x,z)<level&&(baseHeight(x,z)<level||Math.abs(x-lake.x)<half&&Math.abs(z-lake.z)<half);}
   function ground(x,z,offset=0){return new T.Vector3(x,height(x,z)+offset,z);}
   function legacyBiomeAt(x,z,h=baseHeight(x,z)){const pos={x,z};if(h<.18)return 'water';const [rock,horn,croc]=speciesList;
@@ -229,7 +242,7 @@
     stream.root.name='区块场景';
     // 远景山峰不再创建网格，但保留过去版本的随机数序列，确保矿脉、资源和种群位置不变。
     for(let i=0;i<28;i++){R(224,264);R(65,115);R(35,58);R(-16,16);for(let j=0;j<10;j++)R(.82,1.3);R(-17,17);R(0,PI);}
-    const waterMat=new T.MeshStandardMaterial({color:0x498d94,roughness:.22,metalness:.18,transparent:true,opacity:.88});
+    const waterMat=new T.MeshStandardMaterial({color:0x498d94,roughness:.22,metalness:.18,transparent:true,opacity:terrainVersion===3?.75:.88,side:terrainVersion===3?T.DoubleSide:T.FrontSide,depthWrite:terrainVersion!==3});
     const waterSize=generated?(lakeRadius+14)*2:64;stream.water={size:waterSize,material:waterMat};
     const waves=group(world,[lake.x,.25,lake.z]);waves.userData.chunkChildren=true;const waveMat=new T.MeshBasicMaterial({color:0xa3d5cf,transparent:true,opacity:.26});
     for(let i=0;i<28;i++){let x=R(generated?-lakeRadius:-18,generated?lakeRadius:18),z=R(generated?-lakeRadius:-18,generated?lakeRadius:18);if(height(lake.x+x,lake.z+z)<.1)shape(waves,geo.box,waveMat,[x,0,z],[R(1.2,4.8),.025,R(.06,.15)],[0,R(-.25,.25),0],false);}
@@ -345,11 +358,19 @@
       else if(biome==='scrub'){put(geo.body,p.darkGrass,[x,y+s*.15,z],[s*.82,s*.45,s*.8],[0,angle,0],false);}
       else if(!['volcano','frost'].includes(biome)){put(geo.cone,p.grass,[x,y+s*.2,z],[s*.36,s*.6,s*.38],[0,angle,.12],false);}
     }
+    const seabed=regionRandom(id,0x18b92d);
+    for(let i=0;i<18;i++){
+      const x=b.x+1+seabed()*(b.w-2),z=b.z+1+seabed()*(b.h-2),depth=waterDepth(x,z);
+      if(depth<4)continue;
+      const y=naturalHeight(x,z),s=.7+seabed()*2.1,a=seabed()*PI*2;
+      put(geo.rock,p.rock,[x,y+s*.25,z],[s*1.4,s*.75,s*1.2],[.2,a,.14],false);
+      if(i%3===0)for(let j=0;j<3;j++)put(geo.cone,p.darkGrass,[x+(j-1)*.32,y+.6,z],[.25,1.3+j*.35,.3],[.2,a,.25],false);
+    }
   }
   function cellChunk(id){return Math.floor(Math.floor(id/CELL_SIZE)/CHUNK_CELLS)*CHUNK_COUNT+Math.floor((id%CELL_SIZE)/CHUNK_CELLS);}
   function* cellsInChunk({gx,gz,w,h}){for(let z=gz;z<gz+h;z++)for(let x=gx;x<gx+w;x++){const id=z*CELL_SIZE+x;for(const cell of layersAt(id))yield [id,cell];}}
   function updateChunkTerrain(world,chunk){const {gx,gz,w,h}=chunk.bounds,stride=w+1,geometry=chunk.terrain.geometry,positions=geometry.attributes.position,colors=geometry.attributes.color,indices=geometry.index;let vertex=0,offset=0;
-    for(let z=0;z<=h;z++)for(let x=0;x<=w;x++){const wx=(gx+x)*TERRAIN_STEP-EXTENT,wz=(gz+z)*TERRAIN_STEP-EXTENT,y=baseHeight(wx,wz)-(terrainCuts.get(gridIndex(gx+x,gz+z))||0),color=terrainColor(wx,wz,y);positions.setXYZ(vertex,wx,y,wz);colors.setXYZ(vertex,color.r,color.g,color.b);vertex++;}
+    for(let z=0;z<=h;z++)for(let x=0;x<=w;x++){const wx=(gx+x)*TERRAIN_STEP-EXTENT,wz=(gz+z)*TERRAIN_STEP-EXTENT,y=naturalHeight(wx,wz)-(terrainCuts.get(gridIndex(gx+x,gz+z))||0),color=terrainColor(wx,wz,y);positions.setXYZ(vertex,wx,y,wz);colors.setXYZ(vertex,color.r,color.g,color.b);vertex++;}
     for(let z=0;z<h;z++)for(let x=0;x<w;x++){const i=z*stride+x,id=(gz+z)*CELL_SIZE+gx+x,values=world.mining.openCells.has(id)?[i,i,i,i,i,i]:[i,i+stride,i+1,i+1,i+stride,i+stride+1];for(const value of values)indices.array[offset++]=value;}
     positions.needsUpdate=colors.needsUpdate=indices.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere();
   }
@@ -377,10 +398,24 @@
   function updateChunks(world,pos){const stream=world.stream,center=chunkId(pos.x,pos.z);if(center===null||center===stream.center)return false;stream.center=center;const cx=center%CHUNK_COUNT,cz=Math.floor(center/CHUNK_COUNT),wanted=new Set();for(let z=Math.max(0,cz-CHUNK_RADIUS);z<=Math.min(CHUNK_COUNT-1,cz+CHUNK_RADIUS);z++)for(let x=Math.max(0,cx-CHUNK_RADIUS);x<=Math.min(CHUNK_COUNT-1,cx+CHUNK_RADIUS);x++)wanted.add(z*CHUNK_COUNT+x);
     for(const id of [...stream.active.keys()])if(!wanted.has(id))unloadChunk(world,id);for(const id of wanted)if(!stream.active.has(id))loadChunk(world,id);return true;
   }
-  function releaseChunks(world){for(const id of [...world.stream.active.keys()])unloadChunk(world,id);for(const objects of world.stream.remoteObjects.values())for(const object of objects)world.world.add(object);world.stream.terrainMaterial.dispose();world.stream.water.material.dispose();world.mining.caveMaterial.dispose();}
+  // 高空只额外绘制一圈低精度地貌，不加载远处矿物、动物、植被或洞穴。
+  function updateFlightVista(world,enabled){
+    const stream=world.stream,center=stream.center;
+    if(stream.flightVista&&(!enabled||stream.flightVista.center!==center)){stream.root.remove(stream.flightVista.mesh);stream.flightVista.mesh.geometry.dispose();stream.flightVista=null;}
+    if(!enabled||center===null||stream.flightVista)return;
+    const positions=[],colors=[],indices=[],cx=center%CHUNK_COUNT,cz=Math.floor(center/CHUNK_COUNT);
+    for(let iz=Math.max(0,cz-2);iz<=Math.min(CHUNK_COUNT-1,cz+2);iz++)for(let ix=Math.max(0,cx-2);ix<=Math.min(CHUNK_COUNT-1,cx+2);ix++){
+      const id=iz*CHUNK_COUNT+ix;if(stream.active.has(id))continue;
+      const b=chunkArea(id),offset=positions.length/3,n=6;
+      for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){const wx=b.x+b.w*x/n,wz=b.z+b.h*z/n,h=naturalHeight(wx,wz),water=h<.18&&baseHeight(wx,wz)<.18,color=water?new T.Color(0x52868c):terrainColor(wx,wz,h);positions.push(wx,water?.18:h,wz);colors.push(color.r,color.g,color.b);}
+      for(let j=0;j<n;j++)for(let i=0;i<n;i++){const k=offset+j*(n+1)+i;indices.push(k,k+n+1,k+1,k+1,k+n+1,k+n+2);}
+    }
+    const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);geometry.computeVertexNormals();const mesh=new T.Mesh(geometry,stream.terrainMaterial);mesh.name='飞行低精度地貌';stream.root.add(mesh);stream.flightVista={mesh,center};
+  }
+  function releaseChunks(world){updateFlightVista(world,false);for(const id of [...world.stream.active.keys()])unloadChunk(world,id);for(const objects of world.stream.remoteObjects.values())for(const object of objects)world.world.add(object);world.stream.terrainMaterial.dispose();world.stream.water.material.dispose();world.mining.caveMaterial.dispose();}
   function loadedTerrainY(world,x,z){const id=chunkId(x,z),chunk=world.stream.active.get(id);if(!chunk)return null;const {gx,gz,w}=chunk.bounds,ix=Math.round((x+EXTENT)/TERRAIN_STEP)-gx,iz=Math.round((z+EXTENT)/TERRAIN_STEP)-gz;return chunk.terrain.geometry.attributes.position.getY(iz*(w+1)+ix);}
   function caveGeometryStats(world){const relief={protrusions:0,recesses:0,maxProtrusion:0,maxRecess:0};let vertices=0;for(const chunk of world.stream.active.values()){vertices+=chunk.cave.geometry.getAttribute('position')?.count||0;if(!chunk.relief)continue;relief.protrusions+=chunk.relief.protrusions;relief.recesses+=chunk.relief.recesses;relief.maxProtrusion=Math.max(relief.maxProtrusion,chunk.relief.maxProtrusion);relief.maxRecess=Math.max(relief.maxRecess,chunk.relief.maxRecess);}return {vertices,relief};}
-  function chunkSnapshot(world){const {center,active,created,released,culledObjects}=world.stream;return {size:CHUNK_SIZE,radius:CHUNK_RADIUS,total:CHUNK_COUNT*CHUNK_COUNT,exploredRemote:world.stream.remote.size,center,loaded:[...active.keys()].sort((a,b)=>a-b),created,released,culledObjects:culledObjects||0,terrainVertices:[...active.values()].reduce((n,c)=>n+c.terrain.geometry.attributes.position.count,0),instanceCount:[...active.values()].reduce((n,c)=>n+c.instances.reduce((m,b)=>m+b.mesh.count,0),0),sceneChunks:world.stream.root.children.length};}
+  function chunkSnapshot(world){const {center,active,created,released,culledObjects}=world.stream;return {size:CHUNK_SIZE,radius:CHUNK_RADIUS,total:CHUNK_COUNT*CHUNK_COUNT,exploredRemote:world.stream.remote.size,center,loaded:[...active.keys()].sort((a,b)=>a-b),created,released,culledObjects:culledObjects||0,terrainVertices:[...active.values()].reduce((n,c)=>n+c.terrain.geometry.attributes.position.count,0),instanceCount:[...active.values()].reduce((n,c)=>n+c.instances.reduce((m,b)=>m+b.mesh.count,0),0),sceneChunks:world.stream.root.children.length-(world.stream.flightVista?1:0),flightVistaVertices:world.stream.flightVista?.mesh.geometry.attributes.position.count||0};}
   // 远处生态对象保留逻辑状态，只在实际绘制这一帧时裁去隐藏区块的场景对象。
   function drawLoadedWorld(world,draw){const active=world.stream.active,hidden=[];function hide(node){hidden.push(node);node.visible=false;}function visit(node,x=0,z=0){if(!node.visible)return;const position=node.chunkAnchor?.position||node.position,wx=x+position.x,wz=z+position.z;if(node.isGroup&&node.userData.chunkChildren){for(const child of node.children)visitPart(child,wx,wz);return;}if(!active.has(chunkId(wx,wz)))hide(node);}
     function visitPart(node,x,z){if(!node.visible)return;const wx=x+node.position.x,wz=z+node.position.z;if(node.isGroup){for(const child of node.children)visitPart(child,wx,wz);}else if(!active.has(chunkId(wx,wz)))hide(node);}
@@ -604,10 +639,12 @@
       ape:[5.5,5.0,7.0,4.75,2.4,3.25,1.5],boar:[4.1,3.5,8.2,3.35,2.2,3.75,2.4],
       sail:[4.0,2.2,11.0,2.05,2.65,4.5,4.1],turtle:[7.1,3.35,8.7,2.35,2.1,3.65,2.15],
       ibex:[3.3,3.15,8.0,4.4,1.45,3.8,1.9],scorpion:[5.5,2.25,8.0,2.35,1.9,3.4,1.45],
-      drake:[5.0,3.5,10.3,3.1,2.65,4.65,3.5],bear:[5.0,4.0,8.4,3.9,2.75,3.65,2.3]
+      drake:[5.0,3.5,10.3,3.1,2.65,4.65,3.5],bear:[5.0,4.0,8.4,3.9,2.75,3.65,2.3],
+      wyvern:[4.1,3.45,8.8,3.05,1.85,3.9,2.3],leviathan:[5.8,3.4,12.4,1.9,3.3,5.1,3.2]
     };
     const [width,thickness,length,legY,headWidth,headZ,snout]=profiles[type],y=species.bodyY;
     species.bodyWidth=width*.5;species.bodyLength=length*.5;
+    if(species.mobility)species.saddleY=y+thickness*.57;
     body(torso,skin,[0,y,0],[width,thickness,length]);body(torso,pale,[0,y-thickness*.25,.15],[width*.85,thickness*.53,length*.85]);
     const parts=[];
     function breakPart(parent,key,side,position,build){const node=group(parent,position);build(node);parts.push({key,name:(side<0?'右':'左')+species.partName,node,threshold:4,material:species.partMaterial,dropName:species.partName});return node;}
@@ -647,12 +684,30 @@
       body(torso,skin,[0,y+.55,1.8],[5.6,4.85,4.8]);for(const side of [-1,1])for(let i=0;i<4;i++)rock(torso,pale,[side*1.9,y+.75,-1.8+i*1.1],[1.55,1.7,1.7],[0,.25,side*.30]);
       for(const side of [-1,1])breakPart(head,side<0?'partRight':'partLeft',side,[side*.83,-.4,snout*.65],n=>{beam(n,pale,[0,0,0],[side*.13,-1.4,.44],.63,true);rock(n,accent,[0,.26,.04],[.54,.82,.9]);});
       rock(head,dark,[0,-.08,snout*.94],[1.25,.75,.49]);
+    }else if(type==='wyvern'){
+      const membrane=mat(species.accent,{side:T.DoubleSide});
+      body(torso,dark,[0,y+.5,1.55],[4.4,3.8,4.5]);beam(head,pale,[0,-.1,1.1],[0,-.18,2.85],1.12,true);
+      for(let i=0;i<5;i++)beam(torso,accent,[0,y+1.5,-2.3+i*.85],[0,y+2.25,-2.5+i*.85],.58,true);
+      for(const side of [-1,1])breakPart(torso,side<0?'partRight':'partLeft',side,[side*1.55,y+.7,1.05],n=>{
+        const joint=[0,0,0],elbow=[side*2.2,.7,-.3],tip=[side*8.9,.2,-2.2],back=[side*6.2,-.35,-4.1],inner=[side*2.65,-.45,-3.2];
+        const vertices=[joint,elbow,inner,elbow,tip,back,elbow,back,inner].flat(),g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.computeVertexNormals();shape(n,g,membrane,[0,0,0],[1,1,1]);
+        for(const [a,b] of [[joint,elbow],[elbow,tip],[elbow,back],[elbow,inner]])beam(n,dark,a,b,.36,true);
+        for(let i=0;i<3;i++)beam(n,accent,[side*(2.5+i*1.45),.15,-1.1],[side*(3.4+i*1.6),-.3,-3.1-i*.28],.56,true);
+      });
+    }else if(type==='leviathan'){
+      body(torso,dark,[0,y+.36,-.7],[5.5,3.5,11.4]);body(head,skin,[0,-.12,2.0],[3.75,2.05,4.4]);body(jaw,pale,[0,-.16,1.7],[3.2,.92,3.2]);
+      for(const side of [-1,1]){for(let i=0;i<5;i++)beam(head,pale,[side*1.15,-.75,1.2+i*.45],[side*1.17,-1.25,1.25+i*.45],.26,true);
+        breakPart(torso,side<0?'partRight':'partLeft',side,[side*2.3,y-.15,2.1],n=>{body(n,dark,[side*.9,-.28,-.28],[2.5,.68,2.1]);beam(n,accent,[0,0,0],[side*3.85,-.6,-1.7],1.65,true);});
+      }
+      for(let i=0;i<4;i++)shape(torso,geo.wedge,accent,[0,y+1.55,-2.45+i*1.45],[.6,2.15,1.75],[.26,0,0]);
     }
     const tail=group(torso,[0,species.tailY,-length*.48]),stump=group(torso,tail.position.toArray());stump.visible=false;
     if(type==='scorpion'){
       const points=[[0,0,0],[0,.9,-1.25],[0,2.4,-1.9],[0,4.1,-1.4],[0,4.8,.1],[0,4.6,1.4]];for(let i=1;i<points.length;i++){beam(tail,dark,points[i-1],points[i],1.3-i*.12);rock(tail,accent,points[i],[1.3-i*.1,1.2-i*.09,1.25-i*.09]);}beam(tail,pale,points.at(-1),[0,3.3,2.25],.82,true);
-    }else if(type==='sail'||type==='drake'){
+    }else if(type==='sail'||type==='drake'||type==='wyvern'||type==='leviathan'){
       for(let i=0;i<5;i++){const s=1-i*.15;body(tail,i%2?skin:dark,[0,-i*.15,-i*1.15],[width*.57*s,1.4*s,2.6*s]);if(type==='sail')shape(tail,geo.wedge,accent,[0,.5*s-i*.1,-i*1.15],[.5,1.55*s,1.4*s],[.35,0,0]);}
+      if(type==='leviathan')for(const side of [-1,1])beam(tail,accent,[0,-.62,-5.3],[side*3.25,-.58,-7],1.65,true);
+      if(type==='wyvern')shape(tail,geo.wedge,accent,[0,-.55,-5.2],[1.75,.32,1.8],[PI/2,0,0]);
     }else if(type==='ibex'||type==='boar')beam(tail,dark,[0,0,0],[0,-.45,-1.45],.69,true);
     else body(tail,dark,[0,-.15,-.48],[1.15,.85,1.4]);
     if(species.tailBreak){rock(stump,skin,[0,0,-.12],[1.7,1.25,.8]);shape(stump,geo.cyl,p.bone,[0,0,-.4],[.82,.09,.82],[PI/2,0,0]);}
@@ -662,7 +717,7 @@
       const girth=type==='ape'&&front?1.85:type==='ibex'?.87:type==='turtle'?1.7:type==='scorpion'?.82:1.36;
       body(upper,skin,[side*.12,-hip*.24,0],[girth,hip*.75,girth*1.2]);beam(lower,dark,[0,0,0],[0,-hip*.45,.08],girth*.78);body(foot,type==='ibex'?dark:pale,[0,0,.18],[girth*1.05,.64,girth*1.25]);
       if(type==='scorpion'){beam(upper,dark,[0,0,0],[side*1.5,-hip*.47,-.57],.52);beam(upper,accent,[side*1.5,-hip*.47,-.57],[side*2.2,-hip*.94,-.67],.42,true);}
-      else if(type==='turtle')body(foot,skin,[side*.35,.08,.22],[2.5,.56,1.65]);
+      else if(type==='turtle'||type==='leviathan')body(foot,skin,[side*.35,.08,.22],[2.5,.56,1.65]);
       else for(let j=-1;j<=1;j++)beam(foot,dark,[j*girth*.26,.08,girth*.48],[j*girth*.30,-.06,girth*.82],girth*.18,true);
       legs.push({upper,lower,foot,hip:upper.position.clone()});
     }
@@ -740,5 +795,5 @@
     const spineBracers=[la,ra].map(arm=>{const g=group(arm);rock(g,p.pineLight,[0,-.40,0],[.28,.34,.29]);beam(g,p.bone,[.10,-.41,0],[.32,-.30,.02],.14,true);g.visible=false;return g;});
     return {root,model,la,ra,ll,rl,cape,grip,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
   }
-  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
+  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
 })();
