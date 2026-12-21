@@ -82,7 +82,7 @@
     }
     const model={wood:wood.geometry(),green:green.geometry()};treeModels.set(key,model);return model;
   }
-  const barkMaterial=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.92});
+  const barkMaterial=G.windMaterial(new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.92}),true),windDepths=new WeakMap();
   const leafMaterials=new Map(),leafTextures=new Map();
   async function preload(){
     const loadLibrary=async()=>{if(!window.WildvaleLibrary)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='hd-models.js'+version;script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});await window.WildvaleLibrary.preload();};
@@ -92,7 +92,7 @@
     const type=kind==='forest'?'pine':kind==='island'?'palm':kind==='riparian'?'aspen':'oak';if(leafMaterials.has(type))return leafMaterials.get(type);
     const options={color:0xffffff,vertexColors:true,roughness:.86,side:T.DoubleSide};
     if(type!=='palm'){options.map=leafTextures.get(type);options.alphaTest=.42;}
-    const material=new T.MeshStandardMaterial(options);leafMaterials.set(type,material);return material;
+    const material=G.windMaterial(new T.MeshStandardMaterial(options),true);leafMaterials.set(type,material);return material;
   }
   function prepareChunk(chunk){
     if(chunk.hd)return;
@@ -105,7 +105,10 @@
     const newMeshes=[];for(const group of groups.values()){
       const model=treeModel(group.kind,group.variant);
       for(const [geometry,material] of [[model.wood,barkMaterial],[model.green,leafMaterial(group.kind)]]){
-        const mesh=new T.InstancedMesh(geometry,material,group.records.length);mesh.name='高清枝干与叶片';mesh.castShadow=true;mesh.receiveShadow=true;chunk.root.add(mesh);newMeshes.push({mesh,records:group.records});
+        const mesh=new T.InstancedMesh(geometry,material,group.records.length);mesh.name='高清枝干与叶片';mesh.castShadow=true;mesh.receiveShadow=true;
+        // 使用相同风动函数绘制阴影，枝叶摆动时投在地面的轮廓也随之移动。
+        if(!windDepths.has(material))windDepths.set(material,G.windMaterial(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:material.map,alphaTest:material.alphaTest,side:material.side}),true));
+        mesh.customDepthMaterial=windDepths.get(material);chunk.root.add(mesh);newMeshes.push({mesh,records:group.records});
       }
     }
     chunk.hd={old,newMeshes,treeCount:[...groups.values()].reduce((n,g)=>n+g.records.length,0)};updateChunk(chunk);
