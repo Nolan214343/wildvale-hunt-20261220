@@ -84,7 +84,10 @@
   }
   const barkMaterial=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.92});
   const leafMaterials=new Map(),leafTextures=new Map();
-  async function preload(){await Promise.all(['pine','oak','aspen'].map(async type=>{if(leafTextures.has(type))return;const texture=await new T.TextureLoader().loadAsync('hd-textures/'+type+'_color.png'+version);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;leafTextures.set(type,texture);}));}
+  async function preload(){
+    const loadLibrary=async()=>{if(!window.WildvaleLibrary)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='hd-models.js'+version;script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});await window.WildvaleLibrary.preload();};
+    await Promise.all([loadLibrary(),...['pine','oak','aspen'].map(async type=>{if(leafTextures.has(type))return;const texture=await new T.TextureLoader().loadAsync('hd-textures/'+type+'_color.png'+version);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;leafTextures.set(type,texture);})]);
+  }
   function leafMaterial(kind){
     const type=kind==='forest'?'pine':kind==='island'?'palm':kind==='riparian'?'aspen':'oak';if(leafMaterials.has(type))return leafMaterials.get(type);
     const options={color:0xffffff,vertexColors:true,roughness:.86,side:T.DoubleSide};
@@ -231,9 +234,9 @@
     }
     const data={replacements,joints,shells,active:false};originalModels.set(model,data);return data;
   }
-  function setAnimal(animal,active){const data=active?prepareAnimal(animal):originalModels.get(animal.rig?.model||animal.root);if(!data)return;if(data.active!==active){data.active=active;for(const item of data.replacements){item.node.geometry=active?item.hdGeometry:item.geometry;item.node.material=active?item.hdMaterial:item.material;if(item.position)item.node.position.copy(active?item.hdPosition:item.position);}for(const shell of data.shells){shell.mesh.visible=active;if(shell.follow)shell.mesh.rotation.copy(shell.follow.rotation);for(const core of shell.cores)core.visible=!active;}}for(const joint of data.joints){joint.mesh.visible=active;for(const core of joint.cores)core.visible=!active;if(active)joint.update();}}
+  function setAnimal(animal,active){if(window.WildvaleLibrary?.set(animal,active))return;const data=active?prepareAnimal(animal):originalModels.get(animal.rig?.model||animal.root);if(!data)return;if(data.active!==active){data.active=active;for(const item of data.replacements){item.node.geometry=active?item.hdGeometry:item.geometry;item.node.material=active?item.hdMaterial:item.material;if(item.position)item.node.position.copy(active?item.hdPosition:item.position);}for(const shell of data.shells){shell.mesh.visible=active;if(shell.follow)shell.mesh.rotation.copy(shell.follow.rotation);for(const core of shell.cores)core.visible=!active;}}for(const joint of data.joints){joint.mesh.visible=active;for(const core of joint.cores)core.visible=!active;if(active)joint.update();}}
   let displayedAnimals=[];
-  function finishFrame(){for(const animal of displayedAnimals)setAnimal(animal,false);displayedAnimals=[];}
+  function finishFrame(){for(const animal of displayedAnimals)setAnimal(animal,false);displayedAnimals=[];window.WildvaleLibrary?.prune();}
 
   function skyEnvironment(){
     if(environment)return environment;
@@ -336,7 +339,7 @@
   }
   function draw(renderer,scene,camera,world,sky,animals,condition,covered,time,raymarch){
     if(!enabled)return;if(world!==activeWorld){restoreMaterials();activeWorld=world;reflectionFrame=0;}treeCount=0;for(const chunk of world.stream.active.values()){setChunk(chunk,true);stoneChunk(chunk,true);treeCount+=chunk.hd.treeCount;}
-    for(const animal of animals)if(animal.root.visible&&animal.root.position.distanceTo(camera.position)<65){setAnimal(animal,true);displayedAnimals.push(animal);}
+    for(const animal of animals){const nearBody=animal.root.visible&&animal.root.position.distanceTo(camera.position)<65,nearDrop=animal.tailSevered&&animal.tail.visible&&animal.tail.position.distanceTo(camera.position)<65||animal.parts?.some(part=>part.broken&&part.node.visible&&part.node.position.distanceTo(camera.position)<65);if(nearBody||nearDrop){setAnimal(animal,true);displayedAnimals.push(animal);}}
     const target=condition.id==='rain'||condition.id==='storm'?1:0;wet=T.MathUtils.lerp(wet,target,.045);const amount=covered?0:wet;
     for(const material of [V.p.rock,V.p.lightRock,V.p.basalt,V.p.bark,V.p.ice,world.stream.terrainMaterial,barkMaterial])wetMaterial(material,amount);
     for(const ore of world.mining.ores)if(ore.visual.visible&&ore.visual.position.distanceTo(camera.position)<25){setOre(ore,true);ore.visual.traverse(o=>{if(o.isMesh)wetMaterial(o.material,amount*.75);});}
