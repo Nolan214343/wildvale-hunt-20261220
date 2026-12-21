@@ -1,9 +1,9 @@
 /* 缓存经过版本校验的完整游戏资源，离线时也可加载相同版本。 */
-const CACHE_VERSION='b9e86062469a9ac4';
+const CACHE_VERSION='c0f0c39b80b24c72';
 const CACHE_PREFIX='wildvale-web-';
 const CACHE_NAME=CACHE_PREFIX+CACHE_VERSION;
 const root=new URL('./',self.location.href);
-const files=['index.html','style.css','world.js','factory.js','game.js','vendor/three.min.js','vendor/LICENSE.txt'];
+const files=['index.html','style.css','world.js','fauna.js','factory.js','game.js','vendor/three.min.js','vendor/LICENSE.txt'];
 const urls=files.map(file=>{const url=new URL(file,root);url.searchParams.set('v',CACHE_VERSION);return url;});
 const assets=new Map(urls.map(url=>[url.pathname,url.href]));
 const indexUrl=urls[0];
