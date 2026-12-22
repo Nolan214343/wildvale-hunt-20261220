@@ -1,5 +1,5 @@
 /* 缓存经过版本校验的完整游戏资源，离线时也可加载相同版本。 */
-const CACHE_VERSION='16029365f5d90e13';
+const CACHE_VERSION='c7eca5a909cf4a75';
 const CACHE_PREFIX='wildvale-web-';
 const CACHE_NAME=CACHE_PREFIX+CACHE_VERSION;
 const root=new URL('./',self.location.href);
@@ -10,15 +10,20 @@ hdFiles.push('hd-models.js',...['hunter','rock','horn','croc','groveApe','tuskBo
 const hdUrls=hdFiles.map(file=>{const url=new URL(file,root);url.searchParams.set('v',CACHE_VERSION);return url;});
 const assets=new Map([...urls,...hdUrls].map(url=>[url.pathname,url.href]));
 const indexUrl=urls[0];
+let hdCacheJob=null;const hdCacheClients=new Map();
 
 self.addEventListener('message',event=>{
-  if(event.data?.type==='cache-hd')event.waitUntil((async()=>{
+  if(event.data?.type!=='cache-hd')return;
+  if(event.source?.id)hdCacheClients.set(event.source.id,event.source);
+  // 同一版本只运行一份高清缓存任务，避免切换画质或打开多个页面时重复下载大模型。
+  if(!hdCacheJob)hdCacheJob=(async()=>{
     const cache=await caches.open(CACHE_NAME),targets=new Set(hdUrls.map(url=>url.href));
-    async function progress(done){const completed=(await cache.keys()).filter(request=>targets.has(request.url)).length;event.source?.postMessage({type:'cache-hd-progress',completed,total:hdUrls.length,done});}
+    async function progress(done){const completed=(await cache.keys()).filter(request=>targets.has(request.url)).length;for(const client of hdCacheClients.values())client.postMessage({type:'cache-hd-progress',completed,total:hdUrls.length,done});}
     await progress(false);
-    for(let i=0;i<hdUrls.length;i+=4){await Promise.allSettled(hdUrls.slice(i,i+4).map(async url=>{if(!await cache.match(url.href))await cache.add(new Request(url.href,{cache:'default'}));}));await progress(false);}
+    for(let i=0;i<hdUrls.length;i+=2){await Promise.allSettled(hdUrls.slice(i,i+2).map(async url=>{if(!await cache.match(url.href))await cache.add(new Request(url.href,{cache:'default'}));}));await progress(false);}
     await progress(true);
-  })().catch(()=>{}));
+  })().catch(()=>{}).finally(()=>{hdCacheJob=null;hdCacheClients.clear();});
+  event.waitUntil(hdCacheJob);
 });
 
 self.addEventListener('install',event=>{

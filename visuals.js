@@ -247,11 +247,24 @@
     const target=new T.WebGLRenderTarget(1,1,{type:colorType,depthBuffer:true,stencilBuffer:false});
     target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);target.texture.generateMipmaps=false;
     // 高清使用独立半分辨率遮蔽和低分辨率辉光缓冲，避免每个全屏像素重复计算邻域光照。
-    const aoTarget=new T.WebGLRenderTarget(1,1,{depthBuffer:false,stencilBuffer:false}),bloomTarget=new T.WebGLRenderTarget(1,1,{type:colorType,depthBuffer:false,stencilBuffer:false}),bloomTemp=bloomTarget.clone();
+    const aoTarget=new T.WebGLRenderTarget(1,1,{depthBuffer:false,stencilBuffer:false}),bloomTarget=new T.WebGLRenderTarget(1,1,{type:colorType,depthBuffer:false,stencilBuffer:false}),bloomTemp=bloomTarget.clone(),scatterTarget=new T.WebGLRenderTarget(1,1,{type:colorType,depthBuffer:false,stencilBuffer:false});
     const uniforms={colorTexture:{value:target.texture},depthTexture:{value:target.depthTexture},aoTexture:{value:aoTarget.texture},bloomTexture:{value:bloomTarget.texture},resolution:{value:new T.Vector2(1,1)},aoResolution:{value:new T.Vector2(1,1)},cameraNear:{value:.1},cameraFar:{value:700},projectionScale:{value:new T.Vector2(1,1)},strength:{value:1},caveScatter:{value:0},scatterTime:{value:0},sunScatter:{value:0},sunDepth:{value:null},sunMatrix:{value:new T.Matrix4()},worldFromView:{value:new T.Matrix4()},sunDirection:{value:new T.Vector3()},sunDirectionView:{value:new T.Vector3()},sunTint:{value:new T.Color()},sunTexel:{value:new T.Vector2(1/2048,1/2048)},cinematic:{value:0},mobile:{value:0},daylight:{value:1},cloud:{value:0},mist:{value:0},fogTint:{value:new T.Color()},focusDistance:{value:16},fogStart:{value:17},fogEnd:{value:50},rimStrength:{value:0}};
+    uniforms.scatterTexture={value:scatterTarget.texture};uniforms.scatterActive={value:0};uniforms.effectDetail={value:1};uniforms.scatterResolution={value:new T.Vector2(1,1)};
     const screenVertex='varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+    // 体积光在独立的低分辨率缓冲中计算，主画面只采样结果。
+    const scatterMaterial=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,vertexShader:screenVertex,fragmentShader:`
+      varying vec2 vUv;uniform sampler2D depthTexture,sunDepth;uniform vec2 projectionScale,scatterResolution,sunTexel;uniform float cameraNear,cameraFar,sunScatter,caveScatter,scatterTime,effectDetail,cloud,fogEnd;uniform mat4 sunMatrix,worldFromView;uniform vec3 sunDirection,sunTint;
+      #include <packing>
+      float zAt(vec2 uv){float depth=texture2D(depthTexture,uv).r;return cameraNear*cameraFar/((cameraFar-cameraNear)*depth-cameraFar);}
+      vec3 posAt(vec2 uv){float z=zAt(uv);return vec3((uv*2.-1.)*(-z)/projectionScale,z);}
+      float solarVisibility(vec3 world){vec4 p=sunMatrix*vec4(world,1.);vec3 q=p.xyz/p.w;if(q.x<=0.||q.x>=1.||q.y<=0.||q.y>=1.||q.z<=0.||q.z>=1.)return 0.;return step(q.z-.00055,unpackRGBAToDepth(texture2D(sunDepth,q.xy)));}
+      void main(){vec3 ray=normalize(vec3((vUv*2.-1.)/projectionScale,-1.)),color=vec3(0.);float limit=length(posAt(vUv)),transmission=1.;float jitter=fract(sin(dot(floor(vUv*scatterResolution),vec2(12.9898,78.233)))*43758.5453);
+        if(caveScatter>0.){float distance=min(8.,limit),amount=0.,steps=mix(7.,14.,effectDetail);for(int i=0;i<14;i++){if(float(i)>=steps)break;float travel=(float(i)+jitter)*distance/steps;vec3 s=ray*travel-vec3(.28,-.29,-.08);float depth=-s.z,radius=.08+max(0.,depth)*.35;float cone=(1.-smoothstep(radius*.58,radius,length(s.xy)))*smoothstep(.04,.35,depth);amount+=cone*(.80+.20*sin(dot(s,vec3(13.1,9.7,2.4))+scatterTime*.7))*exp(-max(0.,depth)*.20)*distance/steps;}color+=vec3(1.,.77,.49)*amount*.057*caveScatter;}
+        if(sunScatter>0.){vec3 direction=normalize(mat3(worldFromView)*ray),origin=worldFromView[3].xyz;float distance=min(mix(39.,min(39.,fogEnd*.82),cloud),limit),steps=mix(8.,16.,effectDetail),stepLength=distance/steps,scattered=0.,unlit=0.;for(int i=0;i<16;i++){if(float(i)>=steps)break;vec3 samplePoint=origin+direction*(float(i)+.25+jitter*.65)*stepLength;float visibility=solarVisibility(samplePoint),density=(.82+.18*sin(samplePoint.x*.31+samplePoint.z*.27+samplePoint.y*.62+scatterTime*.09))*exp(-(float(i)+.25)*stepLength*.024);scattered+=visibility*density*stepLength;unlit+=(1.-visibility)*density*stepLength;}float mu=max(0.,dot(direction,sunDirection)),phase=.32+1.65*pow(mu,5.);color+=sunTint*scattered/(1.+scattered*.035)*phase*(.70+.30*smoothstep(.0,5.,unlit))*.019*sunScatter;transmission=exp(-distance*.004*sunScatter);}
+        gl_FragColor=vec4(color,transmission);
+      }`});
     const aoMaterial=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,vertexShader:screenVertex,fragmentShader:`
-      varying vec2 vUv; uniform sampler2D depthTexture; uniform vec2 projectionScale,resolution; uniform float cameraNear,cameraFar,mobile;
+      varying vec2 vUv; uniform sampler2D depthTexture; uniform vec2 projectionScale,resolution; uniform float cameraNear,cameraFar,mobile,effectDetail;
       float zAt(vec2 uv){float depth=texture2D(depthTexture,uv).r;return cameraNear*cameraFar/((cameraFar-cameraNear)*depth-cameraFar);}
       vec3 posAt(vec2 uv){float z=zAt(uv);return vec3((uv*2.-1.)*(-z)/projectionScale,z);}
       void main(){float depth=texture2D(depthTexture,vUv).r;if(depth>.99996){gl_FragColor=vec4(1.);return;}
@@ -262,7 +275,7 @@
         float distanceToCamera=-p.z,radius=mix(.48,1.24,smoothstep(3.,18.,distanceToCamera));
         vec2 radiusUV=clamp(radius*projectionScale/max(1.,distanceToCamera)*.5,vec2(.002),vec2(.10));
         float blocked=0.,samples=0.;float angle=fract(sin(dot(floor(vUv*resolution*.5),vec2(12.9898,78.233)))*43758.5453)*6.2831853;
-        for(int i=0;i<12;i++){if(mobile>.5&&i>=8)break;float index=float(i),a=angle+index*2.3999632;float ring=.28+.72*sqrt((index+.5)/mix(12.,8.,mobile));
+        float count=mix(5.,mix(12.,8.,mobile),effectDetail);for(int i=0;i<12;i++){if(float(i)>=count)break;float index=float(i),a=angle+index*2.3999632;float ring=.28+.72*sqrt((index+.5)/count);
           vec2 q=vUv+vec2(cos(a),sin(a))*radiusUV*ring;if(q.x<=0.||q.x>=1.||q.y<=0.||q.y>=1.)continue;
           vec3 ray=posAt(q)-p;float d=length(ray);if(d>.025&&d<radius*1.65){float horizon=max(dot(n,ray/d)-.045,0.);blocked+=horizon*(1.-smoothstep(radius*.45,radius*1.65,d));}samples+=1.;}
         float occlusion=1.-clamp(blocked/max(1.,samples)*2.0,0.,.53);occlusion=mix(occlusion,1.,smoothstep(32.,56.,distanceToCamera));gl_FragColor=vec4(vec3(occlusion),1.);
@@ -274,17 +287,11 @@
         else{vec2 stepUV=texel*direction;c=texture2D(source,vUv).rgb*.227027;c+=(texture2D(source,vUv+stepUV*1.384615).rgb+texture2D(source,vUv-stepUV*1.384615).rgb)*.316216;c+=(texture2D(source,vUv+stepUV*3.230769).rgb+texture2D(source,vUv-stepUV*3.230769).rgb)*.070270;}gl_FragColor=vec4(c,1.);}
       `});
     const postMaterial=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
-      varying vec2 vUv; uniform sampler2D colorTexture,depthTexture,aoTexture,bloomTexture; uniform vec2 resolution,projectionScale,aoResolution; uniform float cameraNear,cameraFar,strength,caveScatter,scatterTime;
+      varying vec2 vUv; uniform sampler2D colorTexture,depthTexture,aoTexture,bloomTexture,scatterTexture; uniform vec2 resolution,projectionScale,aoResolution; uniform float cameraNear,cameraFar,strength,caveScatter,scatterTime,scatterActive,effectDetail;
       uniform sampler2D sunDepth; uniform mat4 sunMatrix,worldFromView; uniform vec3 sunDirection,sunDirectionView,sunTint,fogTint; uniform float sunScatter,cinematic,mobile,daylight,cloud,mist,focusDistance,fogStart,fogEnd,rimStrength; uniform vec2 sunTexel;
       #include <packing>
       float zAt(vec2 uv){float depth=texture2D(depthTexture,uv).r;return cameraNear*cameraFar/((cameraFar-cameraNear)*depth-cameraFar);}
       vec3 posAt(vec2 uv){float z=zAt(uv);return vec3((uv*2.-1.)*(-z)/projectionScale,z);}
-      float solarVisibility(vec3 world){vec4 p=sunMatrix*vec4(world,1.);vec3 q=p.xyz/p.w;
-        if(q.x<=0.||q.x>=1.||q.y<=0.||q.y>=1.||q.z<=0.||q.z>=1.)return 0.;
-        float a=step(q.z-.00055,unpackRGBAToDepth(texture2D(sunDepth,q.xy+sunTexel*vec2(-.6,-.6))));
-        float b=step(q.z-.00055,unpackRGBAToDepth(texture2D(sunDepth,q.xy+sunTexel*vec2(.6,.6))));
-        return (a+b)*.5;
-      }
       float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
       // 对原场景的高对比边缘沿切线滤波，保留近景纹理，减少树叶和远景轮廓的锯齿。
       vec3 edgeAA(vec3 center,vec2 pixel){
@@ -298,8 +305,8 @@
         float filtered=luma(outer);return mix(center,filtered<low||filtered>high?inner:outer,.78);
       }
       float filteredAO(float z){vec2 px=1./aoResolution;float total=0.,weight=0.;for(int i=0;i<4;i++){vec2 offset=vec2(mod(float(i),2.)-.5,floor(float(i)/2.)-.5)*px;vec2 q=clamp(vUv+offset,0.,1.);float w=exp(-abs(zAt(q)-z)*1.9);total+=texture2D(aoTexture,q).r*w;weight+=w;}return weight>.0001?total/weight:1.;}
-      vec3 farFocus(vec3 center,float z){float travel=-z,blur=smoothstep(focusDistance,max(focusDistance+10.,fogEnd),travel);if(blur<.015)return center;float radius=blur*mix(5.5,4.0,mobile)*(resolution.y/800.);vec2 stepUV=radius/resolution;vec3 sum=center*2.;float weights=2.;for(int i=0;i<8;i++){if(mobile>.5&&i>=6)break;float a=float(i)*2.3999632;vec2 q=clamp(vUv+vec2(cos(a),sin(a))*stepUV*mix(.55,1.,mod(float(i),2.)),0.,1.);float sampleZ=zAt(q);float w=smoothstep(-3.,1.,z-sampleZ);sum+=texture2D(colorTexture,q).rgb*w;weights+=w;}return mix(center,sum/weights,blur*.91);}
-      void main(){vec3 base=texture2D(colorTexture,vUv).rgb;float depth=texture2D(depthTexture,vUv).r;vec2 pixel=1./resolution;if(cinematic>.5)base=edgeAA(base,pixel);
+      vec3 farFocus(vec3 center,float z){float travel=-z,blur=smoothstep(focusDistance,max(focusDistance+10.,fogEnd),travel);if(blur<.015)return center;float radius=blur*mix(5.5,4.0,mobile)*(resolution.y/800.);vec2 stepUV=radius/resolution;vec3 sum=center*2.;float weights=2.;for(int i=0;i<8;i++){if(float(i)>=mix(3.,mix(8.,6.,mobile),effectDetail))break;float a=float(i)*2.3999632;vec2 q=clamp(vUv+vec2(cos(a),sin(a))*stepUV*mix(.55,1.,mod(float(i),2.)),0.,1.);float sampleZ=zAt(q);float w=smoothstep(-3.,1.,z-sampleZ);sum+=texture2D(colorTexture,q).rgb*w;weights+=w;}return mix(center,sum/weights,blur*.91);}
+      void main(){vec3 base=texture2D(colorTexture,vUv).rgb;float depth=texture2D(depthTexture,vUv).r;vec2 pixel=1./resolution;if(cinematic>.5&&effectDetail>.35)base=edgeAA(base,pixel);
         if(depth<.99996){vec3 p=posAt(vUv);vec3 n=normalize(cross(dFdx(p),dFdy(p))+vec3(0.,0.,.0000001));if(n.z<0.)n=-n;
           if(cinematic>.5){
             // 遮蔽和轮廓在浓雾中逐渐消失，避免远处已被雾遮住的几何深度重新显出条纹。
@@ -322,27 +329,7 @@
             if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){vec3 ray=posAt(q)-p;float distanceToSample=length(ray);if(distanceToSample>.035&&distanceToSample<1.65)occlusion+=max(dot(n,ray/distanceToSample)-.10,0.)*(1.-distanceToSample/1.65);}}
           base*=1.-clamp(occlusion*.13*strength,0.,.31);}
         }
-        if(caveScatter>0.){
-          vec3 ray=normalize(vec3((vUv*2.-1.)/projectionScale,-1.));float limit=min(8.,length(posAt(vUv))),amount=0.;
-          float jitter=fract(sin(dot(vUv*resolution,vec2(127.1,311.7)))*43758.5453);
-          for(int i=0;i<14;i++){float travel=(float(i)+jitter)*limit/14.;vec3 s=ray*travel-vec3(.28,-.29,-.08);float lengthInBeam=-s.z;float radius=.08+max(0.,lengthInBeam)*.35;
-            float cone=(1.-smoothstep(radius*.58,radius,length(s.xy)))*smoothstep(.04,.35,lengthInBeam);
-            float dust=.80+.20*sin(dot(s,vec3(13.1,9.7,2.4))+scatterTime*.7);
-            amount+=cone*dust*exp(-max(0.,lengthInBeam)*.20)*limit/14.;}
-          base+=vec3(1.,.77,.49)*amount*.057*caveScatter;
-        }
-        // 沿视线积分大气中的直射阳光，利用同一张太阳阴影图遮挡树干、枝叶和岩石后的光线。
-        if(sunScatter>0.){
-          vec3 ray=normalize(vec3((vUv*2.-1.)/projectionScale,-1.));vec3 direction=normalize(mat3(worldFromView)*ray);vec3 origin=worldFromView[3].xyz;
-          float limit=min(mix(39.,min(39.,fogEnd*.82),cinematic*cloud),length(posAt(vUv))),steps=mix(20.,12.,mobile),stepLength=limit/steps,scattered=0.,unlit=0.;
-          float jitter=fract(sin(dot(floor(vUv*resolution*.5),vec2(12.9898,78.233)))*43758.5453);
-          for(int i=0;i<20;i++){if(float(i)>=steps)break;float travel=(float(i)+.25+jitter*.65)*stepLength;vec3 samplePoint=origin+direction*travel;
-            float visibility=solarVisibility(samplePoint);float density=(.82+.18*sin(samplePoint.x*.31+samplePoint.z*.27+samplePoint.y*.62+scatterTime*.09))*exp(-travel*.024);
-            scattered+=visibility*density*stepLength;unlit+=(1.-visibility)*density*stepLength;}
-          float mu=max(0.,dot(direction,sunDirection));float phase=.32+1.65*pow(mu,5.);
-          float shafts=scattered/(1.+scattered*.035);float contrast=.70+.30*smoothstep(.0,5.,unlit);
-          base*=exp(-limit*.004*sunScatter);base+=sunTint*shafts*phase*contrast*mix(.023,.019,cinematic)*sunScatter;
-        }
+        if(scatterActive>.5){vec4 scatter=texture2D(scatterTexture,vUv);base=base*scatter.a+scatter.rgb;}
         if(cinematic>.5){
           base+=texture2D(bloomTexture,vUv).rgb*mix(.23,.35,1.-daylight);
           // HDR 调色在 ACES 色调映射之前完成，暗部保留蓝色天光，受光区保留暖色。
@@ -372,28 +359,31 @@
         if(!active&&uniforms.cinematic.value){aoTarget.setSize(1,1);bloomTarget.setSize(1,1);bloomTemp.setSize(1,1);}
         uniforms.cinematic.value=active?1:0;uniforms.mobile.value=mobile?1:0;
       },
+      setEffectDetail(detail){uniforms.effectDetail.value=detail;},
       setAtmosphere({daylight,cloud,mist,fogColor,focusDistance,fogStart,fogEnd,rim}){
         uniforms.daylight.value=daylight;uniforms.cloud.value=cloud;uniforms.mist.value=mist;
         uniforms.fogTint.value.copy(fogColor);uniforms.focusDistance.value=focusDistance;uniforms.fogStart.value=fogStart;uniforms.fogEnd.value=fogEnd;uniforms.rimStrength.value=rim;
       },
-      snapshot(){return {active:this.enabled&&!!uniforms.cinematic.value,hdr:hdrSupported,ao:[aoTarget.width,aoTarget.height],bloom:[bloomTarget.width,bloomTarget.height],depthFocus:uniforms.focusDistance.value,fog:uniforms.mist.value,rim:uniforms.rimStrength.value,daylight:uniforms.daylight.value,cloud:uniforms.cloud.value,passes:this.enabled?(uniforms.cinematic.value?5:1):0};},
+      snapshot(){return {active:this.enabled&&!!uniforms.cinematic.value,hdr:hdrSupported,ao:[aoTarget.width,aoTarget.height],bloom:[bloomTarget.width,bloomTarget.height],scatter:[scatterTarget.width,scatterTarget.height],scatterActive:!!uniforms.scatterActive.value,depthFocus:uniforms.focusDistance.value,fog:uniforms.mist.value,rim:uniforms.rimStrength.value,daylight:uniforms.daylight.value,cloud:uniforms.cloud.value,passes:this.enabled?((uniforms.cinematic.value?5:1)+(uniforms.scatterActive.value?1:0)):0};},
       resize(){
         if(!this.enabled)return;
         const size=renderer.getDrawingBufferSize(new T.Vector2());target.setSize(Math.max(1,size.x),Math.max(1,size.y));uniforms.resolution.value.copy(size);
         if(uniforms.cinematic.value){
-          const aoScale=uniforms.mobile.value ? .40 : .50,bloomScale=uniforms.mobile.value ? .25 : .33;
+          const detail=uniforms.effectDetail.value,aoScale=(uniforms.mobile.value?.40:.50)*(.65+.35*detail),bloomScale=(uniforms.mobile.value?.25:.33)*(.65+.35*detail);
           aoTarget.setSize(Math.max(1,Math.round(size.x*aoScale)),Math.max(1,Math.round(size.y*aoScale)));
           bloomTarget.setSize(Math.max(1,Math.round(size.x*bloomScale)),Math.max(1,Math.round(size.y*bloomScale)));
           bloomTemp.setSize(bloomTarget.width,bloomTarget.height);uniforms.aoResolution.value.set(aoTarget.width,aoTarget.height);
         }
+        const scatterScale=.20+.13*uniforms.effectDetail.value;scatterTarget.setSize(Math.max(1,Math.round(size.x*scatterScale)),Math.max(1,Math.round(size.y*scatterScale)));uniforms.scatterResolution.value.set(scatterTarget.width,scatterTarget.height);
       },
       render(world,view){
-      if(!this.enabled){this.sunScatterActive=false;renderer.render(world,view);return;}
+      if(!this.enabled){this.sunScatterActive=false;uniforms.scatterActive.value=0;renderer.render(world,view);return;}
       uniforms.cameraNear.value=view.near;uniforms.cameraFar.value=view.far;uniforms.projectionScale.value.set(view.projectionMatrix.elements[0],view.projectionMatrix.elements[5]);
       renderer.setRenderTarget(target);renderer.render(world,view);
       const shadow=solarLight?.shadow;this.sunScatterActive=Boolean(solarStrength>0&&shadow?.map&&renderer.shadowMap.enabled);uniforms.sunScatter.value=this.sunScatterActive?solarStrength:0;
       uniforms.worldFromView.value.copy(view.matrixWorld);if(solarLight){uniforms.sunDirection.value.copy(solarLight.position).sub(solarLight.target.position).normalize();uniforms.sunDirectionView.value.copy(uniforms.sunDirection.value).transformDirection(view.matrixWorldInverse);uniforms.sunTint.value.copy(solarLight.color);}
       if(this.sunScatterActive){uniforms.sunDepth.value=shadow.map.texture;uniforms.sunMatrix.value.copy(shadow.matrix);uniforms.sunTexel.value.set(1/shadow.mapSize.x,1/shadow.mapSize.y);}
+      uniforms.scatterActive.value=this.sunScatterActive||uniforms.caveScatter.value>0?1:0;if(uniforms.scatterActive.value)pass(scatterMaterial,scatterTarget);
       if(uniforms.cinematic.value){pass(aoMaterial,aoTarget);glowUniforms.source.value=target.texture;glowUniforms.texel.value.set(1/target.width,1/target.height);glowUniforms.extract.value=1;pass(glowMaterial,bloomTarget);glowUniforms.extract.value=0;glowUniforms.source.value=bloomTarget.texture;glowUniforms.texel.value.set(1/bloomTarget.width,1/bloomTarget.height);glowUniforms.direction.value.set(1.45,0);pass(glowMaterial,bloomTemp);glowUniforms.source.value=bloomTemp.texture;glowUniforms.direction.value.set(0,1.45);pass(glowMaterial,bloomTarget);}
       pass(postMaterial,null);
     }};return pipeline;

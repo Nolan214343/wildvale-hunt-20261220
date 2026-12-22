@@ -368,7 +368,9 @@
     const source=sources.get(id);if(!source)return null;
     const template=modelTemplate(id,source,animal.species),rig=id==='hunter'?makeHunterRig(root):null,bones=rig?rig.bones:rigNodes(animal);
     const skeleton=new T.Skeleton(bones,template.inverses.map(matrix=>matrix.clone()));
-    const mesh=new T.SkinnedMesh(template.geometry,template.material);mesh.name='资源库高清蒙皮 '+id;mesh.userData.libraryModel=true;mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.visible=false;root.add(mesh);mesh.bind(skeleton,new T.Matrix4());
+    const mesh=new T.SkinnedMesh(template.geometry,template.material);mesh.name='资源库高清蒙皮 '+id;mesh.userData.libraryModel=true;mesh.castShadow=true;mesh.receiveShadow=true;
+    // 扩大静止姿态包围球，留足攻击和关节摆动空间，允许相机与阴影分别裁剪画面外网格。
+    mesh.boundingSphere=template.geometry.boundingSphere.clone();mesh.boundingSphere.radius*=1.65;mesh.visible=false;root.add(mesh);mesh.bind(skeleton,new T.Matrix4());
     const parts=[];
     for(const [bone,geometry] of template.detached){
       const part=new T.Mesh(geometry,template.partMaterials.get(bone)||template.material);
