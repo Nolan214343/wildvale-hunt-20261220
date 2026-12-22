@@ -246,3 +246,173 @@ body[data-control-mode="mobile"][data-orientation="landscape"] .pets-dialog{max-
 .owned-tools{display:flex;gap:6px;flex-wrap:wrap}.owned-tools button{width:auto;min-width:62px;padding:7px 10px;margin:0;background:#283d31;border:1px solid var(--line);box-shadow:none;font-size:13px;color:var(--ink)}
 .owned-tools button[aria-pressed="true"]{background:#edc989;color:#26362a;border-color:#f8e2ac}.starter-section .recipe{border-color:#657355;background:#293e31}
 @media(max-width:760px){.starter-heading{align-items:flex-start;flex-direction:column;gap:6px}.owned-tools button{min-width:52px;padding:6px 8px;font-size:12px}}
+
+/* 荒野狩猎界面：背包始终与制造区并排，材料、设备状态与战斗信息使用同一组色彩。 */
+#workshop,#hud,.touch-controls{--ui-ink:#e8e1d5;--ui-muted:#a4aca5;--ui-panel:#191e1f;--ui-raised:#292f30;--ui-line:#70777a52;--ui-brass:#c5a16a;--ui-green:#91aa78;--ui-red:#e29a8b}
+#workshop{align-items:center;padding:12px;background:radial-gradient(ellipse at 50% 20%,#303a35b0 0%,#111617e8 72%)}
+#workshop .workshop-dialog.panel{width:min(1280px,calc(100vw - 24px));height:min(900px,calc(100vh - 24px));height:min(900px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);padding:17px 20px 12px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:12px;overflow:hidden;background:linear-gradient(145deg,#252a28,#171c1d 72%);border:1px solid #79756a80;box-shadow:0 14px 52px #0008;backdrop-filter:none;color:var(--ui-ink)}
+.workshop-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 4px 9px;border-bottom:1px solid var(--ui-line)}
+#workshop .workshop-header h2{margin:0 0 3px;font-size:26px;font-weight:750;letter-spacing:.05em;color:var(--ui-ink)}
+#workshop .workshop-location{padding:0;margin:0;border:0;color:var(--ui-brass);font-size:12px;letter-spacing:.04em}
+.workshop-avatar{display:block;width:35px;height:35px;background:linear-gradient(145deg,#e0c28b,#745f40);clip-path:polygon(50% 0,91% 22%,91% 67%,50% 100%,9% 67%,9% 22%);position:relative;flex:none}
+.workshop-avatar::after{content:"";position:absolute;inset:7px;background:#272d29;clip-path:polygon(0 100%,41% 18%,58% 50%,74% 29%,100% 100%,57% 72%,44% 82%)}
+#workshop .workshop-tabs{display:flex;gap:4px;margin:0;padding:0 0 5px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#666c65 transparent}
+#workshop .workshop-tabs button{flex:1 0 auto;width:auto;min-width:82px;padding:10px 9px;line-height:1.2;white-space:nowrap;border:1px solid #72797343;border-bottom:2px solid transparent;color:var(--ui-muted);background:#2b3130;font-weight:600;font-size:13px;border-radius:2px;box-shadow:none}
+#workshop .workshop-tabs button:hover{background:#3a413d;color:var(--ui-ink)}
+#workshop .workshop-tabs button[aria-pressed="true"]{background:#443d2e;border-color:#9a8055;border-bottom-color:#e0be85;color:#f6e5cc}
+.workshop-layout{display:grid;grid-template-columns:minmax(290px,35%) minmax(0,1fr);gap:14px;min-height:0;overflow:hidden}
+.workshop-sidebar,.workshop-content{min-width:0;min-height:0;scrollbar-width:thin;scrollbar-color:#626a62 #1f2424}
+.workshop-sidebar{display:flex;flex-direction:column;gap:12px;padding:12px;background:#1b2122;border:1px solid var(--ui-line);overflow:hidden}
+.equipment-section{flex:none;padding:0 0 12px;border-bottom:1px solid var(--ui-line)}
+.inventory-section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0 0 9px}
+#workshop .inventory-section-heading h3{margin:0;font-size:15px;line-height:1.4;color:var(--ui-ink);font-weight:650;white-space:nowrap}
+.inventory-section-heading>span{font-weight:600;font-size:11px;color:var(--ui-muted);text-align:right;min-width:0;line-height:1.4}
+#workshop .owned-tools{gap:5px;flex-wrap:wrap;max-height:104px;overflow:auto;scrollbar-width:thin}
+#workshop .owned-tools button{min-width:0;min-height:30px;padding:6px 10px;background:#303735;color:#d6d9d2;border:1px solid #626a635c;box-shadow:none;font-size:12px;font-weight:600;border-radius:2px}
+#workshop .owned-tools button[aria-pressed="true"]{background:#3b372b;color:#f1d4a0;border-color:#c5a16a;box-shadow:inset 0 -2px #c5a16a}
+.equipment-loadout{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:9px}
+.equipment-slot{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;border:1px dashed #6a716b65;background:#222827;color:#bac0b6;padding:6px 3px;font-size:12px;white-space:nowrap}
+.equipment-slot small{font-size:10px;color:#8f9990;line-height:1.1}.equipment-slot[data-owned="true"]{border:1px solid #899c637c;background:#354134;color:#dbe7d4}.equipment-slot[data-owned="true"] small{color:#b2c79a}
+.material-section{display:flex;flex-direction:column;min-height:0;flex:1;gap:0}
+.inventory-filters{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+.inventory-filters input,.inventory-filters select{min-width:0;height:34px;background:#121919;color:var(--ui-ink);border:1px solid #68716d7a;border-radius:2px;padding:6px 8px;font:inherit;font-size:12px;outline:none}
+.inventory-filters input{flex:1;width:0}.inventory-filters select{flex:0 1 114px}.inventory-filters input:focus,.inventory-filters select:focus{border-color:var(--ui-brass)}.inventory-filters input::placeholder{color:#8d9992}
+.material-list{min-height:0;overflow:auto;padding:1px 3px 4px 0;scrollbar-width:thin;scrollbar-color:#6a716a transparent;overscroll-behavior:contain}
+#workshop .material-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0 0 5px}
+#workshop .material-grid>div{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;column-gap:5px;row-gap:3px;min-height:62px;padding:7px 6px;background:linear-gradient(135deg,#343b38,#292f30);border:1px solid #6e78705a;border-radius:2px;font-size:12px;color:var(--ui-ink)}
+#workshop .material-grid>div[data-owned="false"]{background:#232929;color:#a5afa7;border-color:#525d5652}
+#workshop .material-grid>div[data-owned="true"]{border-color:#8d9a6c70;order:-1}
+#workshop .material-grid>div>.material-symbol{width:24px;height:24px;box-shadow:inset 0 -6px 0 #171d195c;filter:drop-shadow(0 1px 1px #101313)}
+#workshop .material-grid>div>span:not(.material-symbol){line-height:1.25;overflow-wrap:anywhere}
+#workshop .material-grid b{font-size:15px;color:#e4c995;text-align:right;font-variant-numeric:tabular-nums;max-width:100%}
+#workshop .material-grid>div[data-owned="false"] b{color:#89948d}
+#workshop .material-grid small{grid-column:1/-1;line-height:1.2;color:#a4aaa3;font-size:10px;margin:0;overflow-wrap:anywhere}
+.material-filtered{display:none!important}.material-empty{font-size:13px!important;color:var(--ui-muted)!important;text-align:center;padding:18px 4px;margin:0!important}
+.herb-symbol{background:linear-gradient(140deg,#b9cd72,#526d3c);clip-path:polygon(50% 100%,46% 59%,12% 45%,4% 3%,37% 19%,52% 47%,65% 16%,96% 0,90% 59%,59% 70%,56% 100%)}
+.workshop-content{overflow:auto;padding:0 4px 8px 0;overscroll-behavior:contain}
+#workshop .progress-stock{display:flex;align-items:center;min-height:31px;margin:0 0 12px;padding:6px 12px;background:#2d3330;border:1px solid #69726a54;border-left:2px solid var(--ui-brass);color:#d6c3a3;font-size:12px;line-height:1.3}
+#workshop .craft-section{margin:0 0 18px;min-width:0}
+#workshop .craft-section h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 9px;color:var(--ui-ink);font-weight:650;font-size:17px;line-height:1.4}
+.section-caption{color:var(--ui-green);font-size:11px;font-weight:500}
+#workshop .recipe-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+#workshop .recipe{display:flex;flex-direction:column;padding:12px;min-width:0;border:1px solid #6a736b63;border-radius:3px;background:linear-gradient(135deg,#303736,#252b2c);box-shadow:0 2px 5px #0002}
+#workshop .recipe[data-recipe-state="ready"]{border-color:#b7985d9e;background:linear-gradient(145deg,#393a30,#292e2b)}
+#workshop .recipe[data-recipe-state="owned"]{border-color:#83986d80}
+#workshop .recipe[data-recipe-state="locked"]{border-color:#545f584f;background:#232a29;color:#b0b8ae}
+#workshop .recipe .eyebrow{font-size:10px;letter-spacing:.025em;color:#b6a185;margin:0 0 3px;line-height:1.3;font-weight:600}
+#workshop .recipe h4{font-size:15px;line-height:1.35;letter-spacing:0;color:#f0e5d1;margin:0 0 7px;overflow-wrap:anywhere}
+#workshop .recipe p{font-size:12px;line-height:1.45;min-height:0;color:#b7c0b7;margin:0 0 10px;flex:1}
+#workshop .recipe-cost{display:flex;flex-wrap:wrap;gap:4px;min-height:0;margin:0 0 9px;color:#bfc9be;line-height:1.4}
+.cost-item{display:flex;align-items:center;justify-content:space-between;gap:6px;max-width:100%;min-width:0;flex:1 0 45%;padding:5px 6px;background:#1e2523;border:1px solid #68736766;font-size:11px;overflow-wrap:anywhere}
+.cost-item b{flex:none;font-variant-numeric:tabular-nums;font-size:11px;font-weight:650;color:#c3d5a8;white-space:nowrap}
+.cost-item[data-enough="false"]{border-color:#955b504e}.cost-item[data-enough="false"] b{color:var(--ui-red)}
+#workshop .recipe[data-recipe-state="owned"] .cost-item{border-color:#68736755}#workshop .recipe[data-recipe-state="owned"] .cost-item b{color:#aeb9ac}
+#workshop .recipe button{padding:8px 6px;min-height:34px;margin:0;background:#c5a16a;border:1px solid #e3c58e;color:#202620;box-shadow:none;border-radius:2px;font-size:12px;line-height:1.2;overflow-wrap:anywhere}
+#workshop .recipe button:hover:not(:disabled){background:#e7c58a}
+#workshop .recipe button:disabled{background:#252c2b;border-color:#626a6258;color:#a2ada4;opacity:1}
+#workshop .recipe[data-recipe-state="missing"] button:disabled{border-color:#9d62575c;color:#dc9d91;background:#332727}
+#workshop .recipe button.equipped:disabled{background:#354337;border-color:#8b9e747d;color:#cfdfbe}
+#workshop .recipe[data-recipe-state="owned"] button:not(:disabled){background:#91a77a;border-color:#abc18e;color:#202820}
+#workshop .pet-gear-workshop-heading{gap:8px}#workshop .pet-gear-stock{color:#c3cea9;font-size:11px;margin-bottom:7px}
+#workshop .tech-tree{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#workshop .tech-stage{position:relative;min-width:0;gap:0;padding:10px 9px;border:1px solid #79807853;border-top:3px solid #68746e;background:#252c2b;border-radius:2px}
+#workshop .tech-stage.tech-reached{border-color:#798e6b9e;border-top-color:#839c6d;background:#303832}
+#workshop .tech-stage.tech-current{border-color:#c5a16a;border-top-color:#e4c38a;background:linear-gradient(#423e30,#29312e)}
+#workshop .tech-stage:not(:last-child)::after{content:"";position:absolute;right:-9px;top:31px;width:8px;height:1px;background:#909b8d70}
+#workshop .tech-stage-heading{display:flex;gap:5px;align-items:flex-start;flex-wrap:wrap}
+#workshop .tech-stage h4{font-size:15px;color:#eee0c7;margin:0;line-height:1.4}
+#workshop .tech-era-state{color:#a6afa5;font-size:10px;padding:3px 5px;background:#1e2424;border:1px solid #5b685b66;line-height:1.2;white-space:nowrap}
+#workshop .tech-current .tech-era-state{color:#e9c995;border-color:#ae976a8c}
+#workshop .tech-stage p{color:#adb8ad;font-size:11px;min-height:40px;margin:8px 0 10px;line-height:1.4}
+.tech-progress{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:11px;color:#c7cabb;font-variant-numeric:tabular-nums}
+.tech-progress-track{height:4px;flex:1;background:#11191a;overflow:hidden}.tech-progress-track i{display:block;height:100%;background:#91aa78;width:0}.tech-stage.tech-current .tech-progress-track i{background:#c5a16a}
+#workshop .tech-stage ul{display:grid;align-content:start;gap:5px;margin:0 0 12px;padding:0;list-style:none;flex:1}
+#workshop .tech-stage li{border:0;position:relative;min-width:0}
+#workshop .tech-stage .tech-node{display:flex;align-items:center;gap:4px;justify-content:space-between;padding:7px 6px;margin:0;background:#1e2524;border:1px solid #606d6350;border-left:2px solid #6a736f;color:#b8c2b6;min-height:35px;font-size:11px;line-height:1.3;white-space:normal;box-shadow:none}
+#workshop .tech-stage .tech-node span{min-width:0;overflow-wrap:anywhere}
+#workshop .tech-stage .tech-node .tech-dependency{display:block;color:#b0b6a9;font-size:9px;line-height:1.3;margin-top:3px}
+#workshop .tech-stage .tech-node b{color:#98a29c;font-size:9px;line-height:1.2;flex:none;white-space:nowrap}
+#workshop .tech-stage li[data-state="ready"] .tech-node{border-color:#b49b66a4;border-left-color:#d6b67d;color:#ebdfc6;background:#3e392b}
+#workshop .tech-stage li[data-state="ready"] .tech-node b{color:#ebc991}
+#workshop .tech-stage li[data-state="owned"] .tech-node{border-color:#7e986882;border-left-color:#a3ba86;color:#d6dfc8;background:#303b31}
+#workshop .tech-stage li[data-state="owned"] .tech-node b{color:#b7cba2}
+#workshop .tech-stage .tech-node:hover{border-color:#b7a072;color:#f1e4c7;background:#494439}
+#workshop .tech-stage>button{background:#343b34;border:1px solid #7b817059;color:#d4dcd0;padding:8px 4px;margin:0;min-width:0;font-size:12px;box-shadow:none}
+#workshop .workshop-footer{border-top:1px solid var(--ui-line);padding:9px 0 0;margin:0;display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0;line-height:1.35;color:#d8c29e;font-size:12px;flex-wrap:nowrap}
+#workshop #workshopStatus{min-width:0;overflow-wrap:anywhere}
+#workshop #closeWorkshop{margin:0;flex:0 0 auto;min-width:135px;width:auto;padding:9px 12px;background:#384139;border:1px solid #74846c;color:#e3e6d9;font-size:12px;box-shadow:none}
+#workshop button:focus-visible,#workshop input:focus-visible,#workshop select:focus-visible{outline:2px solid #e2c38d;outline-offset:1px}
+
+/* 战斗信息置于屏幕边缘，巨兽状态与预警在同一受控区域中自适应排布。 */
+#hud .status,#hud .boss{background:linear-gradient(140deg,#222a29eb,#151c1de8);color:var(--ui-ink);border:1px solid #a2ac9760;border-left:2px solid var(--ui-brass);border-radius:3px;box-shadow:0 4px 13px #0004;backdrop-filter:none}
+.hunter-status-title{display:flex;align-items:center;gap:7px;min-width:0}.hunter-mark{width:11px;height:11px;flex:none;background:var(--ui-brass);clip-path:polygon(50% 0,100% 48%,50% 100%,0 48%)}
+#hud .status .eyebrow{font-size:11px;font-weight:700;color:#d7c09a;letter-spacing:.06em}
+#hud .status .vital{gap:7px;font-weight:600;color:#daddd3;margin-top:9px;font-variant-numeric:tabular-nums}
+#hud .status .meter{height:8px;background:#111519;border-color:#92998d38;border-radius:1px}
+#hud #health{background:linear-gradient(90deg,#9d4540,#d07462)}#hud #stamina{background:linear-gradient(90deg,#66865b,#afc683)}
+#hud .status[data-critical="true"]{border-color:#e09a86;background:linear-gradient(145deg,#472927e8,#1d2423e8)}
+#hud .status .inventory{color:#bcc9bd;margin-top:8px;line-height:1.3}#hud .status .equipment-summary{margin-top:6px;padding-top:6px}
+#hud #toolMode{font-weight:600;line-height:1.35;color:#edce97;border-top:1px solid #7b89784d;margin-top:7px;padding-top:5px;overflow-wrap:anywhere}
+#hud .pet-hud{color:#a4d0c7;border-top:1px solid #79968944;padding-top:5px;margin-top:5px}
+#hud .compass{text-shadow:0 1px 3px #080c09,0 0 8px #0a0e0b;color:#eee4c9}
+#hud .combat-stack{position:absolute;top:101px;left:50%;transform:translateX(-50%);width:min(410px,36vw);display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none}
+#hud .combat-stack .boss{position:relative;top:auto;left:auto;right:auto;transform:none;width:100%;padding:10px 12px;border-left:1px solid #a2ac9760;border-top:2px solid #c5a16a;max-height:44vh;overflow:auto;scrollbar-width:thin}
+#hud .boss-heading{align-items:center;gap:12px;font-size:12px;line-height:1.2;font-variant-numeric:tabular-nums}
+#hud .boss>.boss-heading span:first-child{color:#f1e1c3;font-size:17px;letter-spacing:.035em;font-weight:650;overflow-wrap:anywhere}
+#hud .boss>.meter{height:7px;margin:7px 0 6px;background:#111519;border-color:#a3947d56}
+#hud #bossBar{background:linear-gradient(90deg,#9f4d3e,#da8561);box-shadow:0 0 8px #c2804d35}
+#hud .boss-state{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;color:#bec9bb;font-size:11px}
+#hud .boss .activity{color:#bbd0a5;border:1px solid #81956f65;padding:2px 6px;background:#24382e;margin:0;font-size:11px;line-height:1.25;white-space:normal}
+#hud .boss[data-activity="telegraph"] .activity,#hud .boss[data-activity="charging"] .activity{color:#fac0a7;border-color:#af6958;background:#452923}
+#hud .boss[data-activity="collapsed"] .activity{color:#d7e8b7;border-color:#9eb883;background:#3a4730}
+#hud #wounds{color:#c6b99f;font-size:11px;line-height:1.3}
+#hud .boss .injuries{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;line-height:1.35;white-space:normal;font-size:11px;color:#e6c698}
+.injury-indicator{display:block;border:1px solid #a08a5c73;border-radius:2px;background:#3a3126;color:#e7d0a2;padding:3px 5px;max-width:100%;overflow-wrap:anywhere}
+.injury-indicator[data-severity="severe"]{border-color:#c07e6b9c;color:#ffc6b5;background:#4c302b}
+#hud .rival-panel{border-top-color:#778e7b6d;color:#b2d0bf}
+#hud .combat-stack #warning{position:relative;inset:auto!important;top:auto!important;bottom:auto!important;transform:none;max-width:100%;width:auto;margin:0;padding:7px 15px;border:1px solid #cd8a73;background:#542c25e8;color:#ffe0c6;line-height:1.3;font-size:13px;text-align:center;white-space:normal;border-radius:2px;box-shadow:0 4px 12px #0005}
+#hud #warning.opportunity{background:#38462fe8;border-color:#b2c989;color:#e6f1d5}
+#hud .reticle{color:#fff2d4d9;text-shadow:0 1px 4px #001c18;font-size:27px;line-height:1}
+#hud #prompt,#hud #toast{background:#1e2827e8;border-radius:3px;border-color:#c5a16a7a;color:#eee1ce;box-shadow:0 2px 12px #0004}
+.touch-controls button{background:#282f30bc;border-color:#a6b29a83;color:#f3ead6;box-shadow:0 3px 12px #11171455}
+.touch-controls .touch-primary{background:#c5a16ae8;border-color:#f0d2a3;color:#232b27}
+.touch-controls button.touch-held,.touch-controls button:active{background:#4e6450d9;color:#fff8e8;border-color:#d9ce9d}
+
+@media(max-width:1100px){#workshop .recipe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workshop-layout{grid-template-columns:minmax(260px,36%) minmax(0,1fr)}#workshop .tech-tree{grid-template-columns:repeat(2,minmax(0,1fr))}#workshop .tech-stage::after{display:none}}
+@media(max-width:680px){
+  #workshop{padding:6px}#workshop .workshop-dialog.panel{width:100%;height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);padding:9px 10px;gap:6px}
+  .workshop-header{padding-bottom:5px}#workshop .workshop-header h2{font-size:21px}.workshop-avatar{width:25px;height:25px}#workshop .workshop-location{font-size:11px}
+  #workshop .workshop-tabs button{min-height:38px;min-width:78px;padding:8px 7px;font-size:12px}
+  .workshop-layout{grid-template-columns:1fr;gap:9px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+  .workshop-sidebar{overflow:visible;min-height:360px;padding:9px;gap:9px}.equipment-section{padding-bottom:7px}.material-list{max-height:26vh;min-height:105px;flex:0 0 auto}
+  .workshop-content{overflow:visible;padding:0 0 6px}#workshop .recipe-grid{gap:6px}
+  #workshop .recipe{padding:9px}#workshop .recipe h4{font-size:14px}#workshop .recipe p{font-size:11px}#workshop .recipe button{min-height:36px}
+  #workshop .material-grid>div{min-height:58px}#workshop .workshop-footer{padding-top:5px;font-size:11px}#workshop #closeWorkshop{min-width:91px;padding:8px 7px;font-size:11px}
+  #workshop .tech-stage{padding:8px}#workshop .tech-stage p{min-height:0}
+  #hud .combat-stack{width:min(305px,76vw);top:145px}#hud .combat-stack .boss{max-height:29vh;padding:7px 9px}
+}
+@media(max-width:350px){#workshop .tech-tree,#workshop .recipe-grid{grid-template-columns:1fr}}
+body[data-control-mode="mobile"] #hud .status .eyebrow{font-size:10px;letter-spacing:0}body[data-control-mode="mobile"] #hud .hunter-mark{width:8px;height:8px}
+body[data-control-mode="mobile"] #hud .status .vital{margin-top:5px;gap:5px}body[data-control-mode="mobile"] #hud .status .meter{height:6px}
+body[data-control-mode="mobile"] #hud .status .inventory{margin-top:5px;gap:4px}body[data-control-mode="mobile"] #hud .status .equipment-summary{margin-top:4px;padding-top:4px}
+body[data-control-mode="mobile"] #hud #toolMode{margin-top:4px;padding-top:4px;font-size:10px}body[data-control-mode="mobile"] #hud .pet-hud{padding-top:3px;margin-top:3px}
+body[data-control-mode="mobile"] #hud .boss>.boss-heading span:first-child{font-size:13px}
+body[data-control-mode="mobile"] #hud .boss-state,body[data-control-mode="mobile"] #hud #wounds,body[data-control-mode="mobile"] #hud .boss .activity,body[data-control-mode="mobile"] #hud .boss .injuries{font-size:10px}
+body[data-control-mode="mobile"] #hud .boss>.meter{height:5px;margin:5px 0}
+body[data-control-mode="mobile"] #hud .combat-stack #warning{font-size:12px;padding:5px 9px}
+body[data-control-mode="mobile"][data-orientation="portrait"] #hud #prompt{bottom:calc(max(15px,env(safe-area-inset-bottom)) + 224px)}
+body[data-control-mode="mobile"][data-orientation="portrait"] #hud #toast{bottom:calc(max(15px,env(safe-area-inset-bottom)) + 190px)}
+body[data-control-mode="mobile"][data-orientation="landscape"] #hud .combat-stack{top:calc(max(6px,env(safe-area-inset-top)) + 34px);width:min(260px,var(--hud-center));gap:5px}
+body[data-control-mode="mobile"][data-orientation="landscape"] #hud .combat-stack .boss{max-height:calc(var(--game-height)*.37);padding:5px 7px;pointer-events:auto}
+body[data-control-mode="mobile"][data-orientation="landscape"] #workshop .workshop-dialog.panel{height:calc(var(--game-height) - 16px);max-height:calc(var(--game-height) - 16px);padding:7px 10px;gap:5px}
+@media(max-height:520px) and (orientation:landscape){
+  #workshop .workshop-dialog.panel{height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);padding:7px 10px;gap:5px}
+  .workshop-header{padding-bottom:4px}#workshop .workshop-header h2{font-size:18px;margin-bottom:1px}#workshop .workshop-location{font-size:10px}.workshop-avatar{width:23px;height:23px}
+  #workshop .workshop-tabs{padding-bottom:2px}#workshop .workshop-tabs button{font-size:11px;min-width:74px;padding:6px 7px;min-height:32px}
+  .workshop-layout{grid-template-columns:minmax(193px,37%) minmax(0,1fr);overflow:hidden;gap:8px}
+  .workshop-sidebar{min-height:0;padding:7px;gap:7px;overflow:auto}.material-section{display:block;flex:none}.material-list{max-height:none;min-height:0;overflow:visible}.equipment-slot{padding:4px 2px}.equipment-slot small{font-size:9px}
+  .equipment-section{padding-bottom:5px}.inventory-section-heading{margin-bottom:5px}.equipment-loadout{margin-top:5px;gap:2px}.equipment-slot{gap:2px;padding:3px 1px;font-size:10px}#workshop .owned-tools button{min-height:25px;padding:4px 7px}.inventory-filters{margin-bottom:6px}
+  .workshop-content{overflow:auto;padding:0 2px 5px}#workshop .recipe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #workshop .progress-stock{min-height:24px;margin-bottom:8px;padding:4px 7px;font-size:11px}
+  #workshop .workshop-footer{padding-top:4px}#workshop #closeWorkshop{min-width:94px;padding:5px 8px}
+}
