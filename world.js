@@ -443,7 +443,7 @@
   function registerTree(stream,obstacles,x,y,z,h,angle,remote){
     const id=`${Math.round(x*10000)}:${Math.round(z*10000)}`,chunk=chunkId(x,z),state=stream.forestChanges.get(id)||null;
     const obstacle={x,z,r:h*.055,...(remote===undefined?{}:{remote})};
-    const tree={id,chunk,x,y,z,h,angle,r:h*.055,state,obstacle,fall:null,stump:null,logs:null};
+    const tree={id,chunk,x,y,z,h,angle,r:h*.055,state,obstacle,fall:null,stump:null,logs:null,scarRoot:null,scarState:null,scarCount:0,scarHigh:false};
     if(!stream.treeLayouts.has(chunk))stream.treeLayouts.set(chunk,[]);
     stream.treeLayouts.get(chunk).push(tree);if(!treeFelled(tree))obstacles.push(obstacle);return tree;
   }
@@ -455,6 +455,25 @@
     const axis=new T.Vector3(Math.cos(tree.state.angle),0,-Math.sin(tree.state.angle)),rotation=new T.Quaternion().setFromAxisAngle(axis,tree.fall.progress**2*PI*.5),base=treePosition(tree);
     dummy.position.sub(base).applyQuaternion(rotation).add(base);dummy.quaternion.premultiply(rotation);
   }
+  // 斧痕保存在树干局部坐标中，随倒伏、区块重载及画质切换更新。
+  const scarGrain=(()=>{const width=64,height=32,pixels=new Uint8Array(width*height*4);for(let y=0;y<height;y++)for(let x=0;x<width;x++){const wave=Math.sin(y*4.8+Math.sin(x*.11)*1.7),fiber=Math.sin(y*1.4+x*.09+Math.sin(x*.30)*.6),n=clamp(Math.round(223+wave*16+fiber*12+Math.sin(x*3.7+y*5.2)*5),160,255),i=(y*width+x)*4;pixels[i]=pixels[i+1]=pixels[i+2]=n;pixels[i+3]=255;}const texture=new T.DataTexture(pixels,width,height);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.colorSpace=T.SRGBColorSpace;texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;return texture;})();
+  const scarMaterial=new T.MeshStandardMaterial({map:scarGrain,vertexColors:true,roughness:.95,side:T.DoubleSide});
+  function normalScarPoint(tree,angle,y){const sector=PI/4,local=angle-tree.angle,face=((local%sector)+sector)%sector-sector/2,r=tree.h*.0425*Math.cos(PI/8)/Math.cos(face)+.006;return new T.Vector3(Math.sin(angle)*r,y,Math.cos(angle)*r);}
+  function disposeScars(tree){if(!tree.scarRoot)return;for(const mesh of tree.scarRoot.children)mesh.geometry?.dispose();tree.scarRoot.removeFromParent();tree.scarRoot=null;tree.scarCount=0;tree.scarState=null;}
+  function buildScars(tree,chunk,high){disposeScars(tree);const scars=tree.state?.scars;if(!scars?.length)return;const root=group(chunk.root);root.name='树干砍伐痕迹';tree.scarRoot=root;tree.scarCount=scars.length;tree.scarState=tree.state;tree.scarHigh=high;
+    const vertices=[],colors=[],uvs=[],indices=[],surface=(angle,y,offset)=>{const point=high&&window.WildvaleHD?.treeScarPoint(tree,angle,y)||normalScarPoint(tree,angle,y);point.x+=Math.sin(angle)*offset;point.z+=Math.cos(angle)*offset;return point;};
+    const caches=tree.scarCache??(tree.scarCache={}),key=high?'high':'normal';if(caches[key]?.state!==tree.state)caches[key]={state:tree.state,segments:[]};const cache=caches[key].segments;
+    for(const [index,scar] of scars.entries()){const firstVertex=vertices.length/3,firstIndex=indices.length,stored=cache[index];if(stored){vertices.push(...stored.vertices);colors.push(...stored.colors);uvs.push(...stored.uvs);indices.push(...stored.indices.map(i=>i+firstVertex));continue;}const [angle,y,power]=scar,halfAngle=Math.min(.68,(.11+.035*power)/Math.max(.10,tree.h*.041)),thickness=.035+power*.013;
+      for(const inner of [false,true]){const width=halfAngle*(inner?.88:1),height=thickness*(inner?.74:1),start=vertices.length/3,baseColor=new T.Color(inner?0xdfb17a:0x76543b);
+        // 水平弧带贴合真实树皮，边缘不规则，内部暴露木质纤维。
+        for(let step=0;step<=10;step++){const f=step/10,u=f*2-1,arch=Math.pow(Math.max(.035,1-u*u),.42),jitter=.83+.20*Math.sin(index*5.63+step*2.13),a=angle+u*width,cy=y+u*(.02*Math.sin(index*2.1)+.013)+Math.sin(step*1.6+index)*.012;
+          for(const side of [-1,1]){const pos=surface(a,cy+side*height*arch*jitter,inner?.009:.002),shade=.88+.15*Math.sin(step*2.8+side*1.7+index);vertices.push(pos.x,pos.y,pos.z);colors.push(baseColor.r*shade,baseColor.g*shade,baseColor.b*shade);uvs.push(f*1.5,(side+1)*.5+index*.17);}if(step>0){const a0=start+(step-1)*2,b0=start+step*2;indices.push(a0,b0,a0+1,a0+1,b0,b0+1);}}
+      }
+      cache[index]={vertices:vertices.slice(firstVertex*3),colors:colors.slice(firstVertex*3),uvs:uvs.slice(firstVertex*2),indices:indices.slice(firstIndex).map(i=>i-firstVertex)};
+    }
+    const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();const mesh=new T.Mesh(geometry,scarMaterial);mesh.receiveShadow=true;root.add(mesh);
+  }
+  function refreshForestMarks(chunk,high=Boolean(chunk.hd?.active)){for(const tree of chunk.trees){const count=tree.state?.scars?.length||0;if(!count||treeFelled(tree)&&!tree.fall){if(tree.scarRoot)disposeScars(tree);tree.scarCache=null;continue;}if(!tree.scarRoot||tree.scarState!==tree.state||tree.scarCount!==count||tree.scarHigh!==high)buildScars(tree,chunk,high);const root=tree.scarRoot;if(root){root.visible=true;root.position.copy(treePosition(tree));root.quaternion.identity();root.scale.setScalar(1);treePose(tree,root);}}}
   function makeLooseForestResource(chunk,id,type,x,z,quantity,picked){
     const visual=group(chunk.root,ground(x,z,.06).toArray());
     if(type==='wood')for(let i=0;i<3;i++)beam(visual,p.wood,[-.43,.06,-.32+i*.27],[.44,.10,.24-i*.22],.13);
@@ -472,6 +491,7 @@
     }
   }
   function refreshForestVisuals(chunk){
+    refreshForestMarks(chunk);
     for(const item of chunk.forestPickups)item.visual.position.copy(ground(item.x,item.z,.06));
     for(const tree of chunk.trees){
       if(!treeFelled(tree)){if(tree.stump)tree.stump.visible=false;if(tree.logs)tree.logs.visible=false;continue;}
@@ -485,15 +505,17 @@
       tree.logs.position.copy(ground(x,z,.05));tree.logs.rotation.y=tree.state.angle;tree.logs.visible=!tree.fall&&tree.state.wood>0;
     }
   }
-  function chopTree(world,tree,strength,player){
+  function chopTree(world,tree,strength,player,strikeHeight=null){
     if(!tree||treeFelled(tree))return null;
-    if(!tree.state){tree.state={damage:0,wood:0,angle:tree.angle};world.stream.forestChanges.set(tree.id,tree.state);}
-    const state=tree.state;state.damage=Math.min(TREE_HEALTH,state.damage+strength);
+    if(!tree.state){tree.state={damage:0,wood:0,angle:tree.angle,scars:[]};world.stream.forestChanges.set(tree.id,tree.state);}
+    const state=tree.state,scars=state.scars??(state.scars=[]),angle=Math.atan2(player.x-tree.x,player.z-tree.z),y=clamp(strikeHeight??player.y+1.05-height(tree.x,tree.z),.42,Math.min(2.7,tree.h*.42));
+    // 多次击打同一位置时伤痕相互覆盖，并逐渐扩大裸露的木质区域。
+    const spread=Math.sin(scars.length*2.4)*.034;scars.push([angle,y+spread,strength]);state.damage=Math.min(TREE_HEALTH,state.damage+strength);
     if(treeFelled(tree)){
       state.wood=Math.max(4,Math.floor(tree.h*.75)+2);state.angle=Math.atan2(tree.x-player.x,tree.z-player.z);tree.fall={progress:0};
       const i=world.obstacles.indexOf(tree.obstacle);if(i>=0)world.obstacles.splice(i,1);
-      const chunk=world.stream.active.get(tree.chunk);if(chunk)refreshForestVisuals(chunk);
     }
+    const chunk=world.stream.active.get(tree.chunk);if(chunk)refreshForestVisuals(chunk);
     return {felled:treeFelled(tree),damage:state.damage,max:TREE_HEALTH};
   }
   function advanceForest(world,dt){
@@ -521,16 +543,16 @@
     if(item.tree)item.tree.state.wood=0;else world.stream.forestPicked.add(item.id);
     item.visual.visible=false;return quantity;
   }
-  function captureForest(world){return {trees:[...world.stream.forestChanges].sort(([a],[b])=>a.localeCompare(b)).map(([id,state])=>[id,state.damage,state.wood,state.angle]),picked:[...world.stream.forestPicked].sort()};}
+  function captureForest(world){return {trees:[...world.stream.forestChanges].sort(([a],[b])=>a.localeCompare(b)).map(([id,state])=>[id,state.damage,state.wood,state.angle,...(state.scars?.length?[state.scars.map(scar=>[...scar])]:[])]),picked:[...world.stream.forestPicked].sort()};}
   function validForest(data){
     if(data===undefined)return true;
     if(!data||!Array.isArray(data.trees)||!Array.isArray(data.picked))return false;
-    const ids=new Set();for(const row of data.trees){if(!Array.isArray(row)||row.length!==4)return false;const [id,damage,wood,angle]=row;if(typeof id!=='string'||!/^[-]?\d{1,10}:[-]?\d{1,10}$/.test(id)||ids.has(id)||id.split(':').some(value=>Math.abs(Number(value))>EXTENT*10000)||!Number.isInteger(damage)||damage<1||damage>TREE_HEALTH||!Number.isInteger(wood)||wood<0||wood>14||damage<TREE_HEALTH&&wood!==0||!Number.isFinite(angle))return false;ids.add(id);}
+    const ids=new Set();for(const row of data.trees){if(!Array.isArray(row)||![4,5].includes(row.length))return false;const [id,damage,wood,angle,scars]=row;if(typeof id!=='string'||!/^[-]?\d{1,10}:[-]?\d{1,10}$/.test(id)||ids.has(id)||id.split(':').some(value=>Math.abs(Number(value))>EXTENT*10000)||!Number.isInteger(damage)||damage<1||damage>TREE_HEALTH||!Number.isInteger(wood)||wood<0||wood>14||damage<TREE_HEALTH&&wood!==0||!Number.isFinite(angle))return false;if(scars!==undefined&&(!Array.isArray(scars)||scars.length>TREE_HEALTH||scars.some(s=>!Array.isArray(s)||s.length!==3||!s.every(Number.isFinite)||Math.abs(s[0])>PI+.01||s[1]<.3||s[1]>3||!Number.isInteger(s[2])||s[2]<1||s[2]>TREE_HEALTH)))return false;ids.add(id);}
     const pickups=new Set();return data.picked.every(id=>{if(typeof id!=='string'||pickups.has(id))return false;pickups.add(id);return id==='camp-wood'||id==='camp-stone'||/^\d+:(wood|stone)$/.test(id)&&Number(id.split(':')[0])<CHUNK_COUNT*CHUNK_COUNT;});
   }
   function restoreForest(world,data){
     const stream=world.stream;stream.forestChanges.clear();stream.forestPicked.clear();
-    for(const [id,damage,wood,angle] of data?.trees||[])stream.forestChanges.set(id,{damage,wood,angle});for(const id of data?.picked||[])stream.forestPicked.add(id);
+    for(const [id,damage,wood,angle,scars] of data?.trees||[])stream.forestChanges.set(id,{damage,wood,angle,scars:scars?.map(s=>[...s])||[]});for(const id of data?.picked||[])stream.forestPicked.add(id);
     for(const trees of stream.treeLayouts.values())for(const tree of trees){tree.state=stream.forestChanges.get(tree.id)||null;tree.fall=null;const index=world.obstacles.indexOf(tree.obstacle);if(treeFelled(tree)){if(index>=0)world.obstacles.splice(index,1);}else if(index<0)world.obstacles.push(tree.obstacle);}
     for(const chunk of stream.active.values()){for(const item of chunk.forestPickups)item.visual.visible=!stream.forestPicked.has(item.id);updateChunkInstances(chunk);}
   }
@@ -555,7 +577,7 @@
     const cover=G?G.buildCover(bounds,{extent:EXTENT,seed:worldSeed},{height,depth:excavatedDepth,biomeAt,wetGround,pathDistance,camp}):null;if(cover)root.add(cover);
     const chunk={id,root,bounds,terrain,instances,water,cave,cover,relief:null,trees:stream.treeLayouts.get(id)||[],forestPickups:[]};stream.active.set(id,chunk);loadForestPickups(world,chunk);stream.created++;updateChunkTerrain(world,chunk);updateChunkInstances(chunk);refreshCaveChunk(world,chunk);return chunk;
   }
-  function unloadChunk(world,id){const stream=world.stream,chunk=stream.active.get(id);if(!chunk)return;window.WildvaleHD?.releaseChunk(chunk);G?.releaseVisibility(chunk);for(const tree of chunk.trees){tree.fall=null;tree.stump=null;tree.logs=null;}chunk.terrain.geometry.dispose();chunk.cave.geometry.dispose();chunk.water?.geometry.dispose();chunk.cover?.dispose();for(const bucket of chunk.instances)bucket.mesh.dispose();stream.root.remove(chunk.root);stream.active.delete(id);stream.released++;if(remoteChunk(id)){stream.layouts.delete(id);stream.treeLayouts.delete(id);world.obstacles=world.obstacles.filter(o=>o.remote!==id);for(const object of stream.remoteObjects.get(id)||[])world.world.remove(object);}}
+  function unloadChunk(world,id){const stream=world.stream,chunk=stream.active.get(id);if(!chunk)return;window.WildvaleHD?.releaseChunk(chunk);G?.releaseVisibility(chunk);for(const tree of chunk.trees){tree.fall=null;tree.stump=null;tree.logs=null;disposeScars(tree);tree.scarCache=null;}chunk.terrain.geometry.dispose();chunk.cave.geometry.dispose();chunk.water?.geometry.dispose();chunk.cover?.dispose();for(const bucket of chunk.instances)bucket.mesh.dispose();stream.root.remove(chunk.root);stream.active.delete(id);stream.released++;if(remoteChunk(id)){stream.layouts.delete(id);stream.treeLayouts.delete(id);world.obstacles=world.obstacles.filter(o=>o.remote!==id);for(const object of stream.remoteObjects.get(id)||[])world.world.remove(object);}}
   function updateChunks(world,pos){const stream=world.stream,center=chunkId(pos.x,pos.z);if(center===null||center===stream.center)return false;stream.center=center;const cx=center%CHUNK_COUNT,cz=Math.floor(center/CHUNK_COUNT),wanted=new Set();for(let z=Math.max(0,cz-CHUNK_RADIUS);z<=Math.min(CHUNK_COUNT-1,cz+CHUNK_RADIUS);z++)for(let x=Math.max(0,cx-CHUNK_RADIUS);x<=Math.min(CHUNK_COUNT-1,cx+CHUNK_RADIUS);x++)wanted.add(z*CHUNK_COUNT+x);
     for(const id of [...stream.active.keys()])if(!wanted.has(id))unloadChunk(world,id);for(const id of wanted)if(!stream.active.has(id))loadChunk(world,id);return true;
   }
@@ -739,11 +761,11 @@
       if(highest>floor+.45){const beyond=cellCoordinates(cx+dx*TERRAIN_STEP,cz+dz*TERRAIN_STEP),natural=layersAt(beyond?.id).filter(c=>c.natural!==undefined).sort((a,b)=>Math.abs(a.floor-floor)-Math.abs(b.floor-floor))[0],delta=natural?natural.floor-floor:0;const adjusted=Math.abs(delta)>0.9&&Math.abs(delta)<1.85?floor+clamp(delta,-.8,.8):floor;return {id,floor:adjusted,dx,dz,x:cx,z:cz,cells:connections};}
     }return null;
   }
-  function digTunnel(world,plan,reinforced){if(!plan||passageAt(plan.id,plan.floor)||verticalConflict(plan.id,plan.floor))return null;const key=progressKey(plan.id,plan.floor),hits=(tunnelProgress.get(key)?.hits||0)+1;if(hits<(reinforced?1:2)){tunnelProgress.set(key,{id:plan.id,floor:plan.floor,hits});return 'partial';}
+  function digTunnel(world,plan,reinforced,requiredHits=reinforced?1:2){if(!plan||passageAt(plan.id,plan.floor)||verticalConflict(plan.id,plan.floor))return null;const key=progressKey(plan.id,plan.floor),hits=(tunnelProgress.get(key)?.hits||0)+1;if(hits<requiredHits){tunnelProgress.set(key,{id:plan.id,floor:plan.floor,hits});return 'partial';}
     const changed=new Set();for(const id of plan.cells){if(passageAt(id,plan.floor)||verticalConflict(id,plan.floor))continue;addCell(id,{floor:plan.floor,openTop:false});tunnelProgress.delete(progressKey(id,plan.floor));for(const [x,z] of cellCorners(id))changed.add(gridIndex(Math.round((x+EXTENT)/TERRAIN_STEP),Math.round((z+EXTENT)/TERRAIN_STEP)));}refreshExcavation(world,[...changed]);return 'carved';
   }
   function shaftPlan(position,direction){const cell=tunnelAt(position.x,position.z,position.y);if(!cell||cell.openTop)return null;const id=cell.id,b=cellBounds(id),range=rangesAt(id).find(r=>r.low<=cellTop(cell)+.1&&r.high>=cell.floor-.1)||{low:cell.floor,high:cellTop(cell)},bottom=baseHeight(b.cx,b.cz)-MAX_DIG_DEPTH,top=Math.min(...cellCorners(id).map(([x,z])=>terrainHeight(x,z)))-.65;if(direction<0&&range.low<=bottom+.02||direction>0&&range.high>=top-.02)return null;return {id,x:b.cx,z:b.cz,range,bottom,top,direction};}
-  function digVertical(world,position,direction,reinforced){const plan=shaftPlan(position,direction);if(!plan)return false;const {id,range,bottom,top}=plan,step=reinforced?4.5:3,low=direction<0?Math.max(bottom,range.low-step):range.low,high=direction>0?Math.min(top,range.high+step):range.high;let next={low,high};
+  function digVertical(world,position,direction,reinforced,step=reinforced?4.5:3){const plan=shaftPlan(position,direction);if(!plan)return false;const {id,range,bottom,top}=plan,low=direction<0?Math.max(bottom,range.low-step):range.low,high=direction>0?Math.min(top,range.high+step):range.high;let next={low,high};
     for(const cell of layersAt(id)){if(cell.eroded)continue;if(next.low<cellTop(cell)&&next.high>cell.floor){next.low=Math.min(next.low,cell.floor);next.high=Math.max(next.high,cellTop(cell));}}
     const remaining=[];for(const old of rangesAt(id)){if(old.low<=next.high+.1&&old.high>=next.low-.1){next.low=Math.min(next.low,old.low);next.high=Math.max(next.high,old.high);}else remaining.push(old);}remaining.push(next);shafts.set(id,remaining.sort((a,b)=>a.low-b.low));refreshTunnels(world);refreshMining(world);return true;
   }
@@ -769,7 +791,7 @@
   const animalFields=['hp','alive','looted','state','timer','hunger','phase','attackDelay','target','attackVictim'];
   function captureMining(world){return {biomeVersion:1,layerVersion:1,shafts:knownShafts(),cuts:[...terrainCuts.entries()].sort((a,b)=>a[0]-b[0]),ores:world.mining.ores.map(ore=>({hits:ore.hits,mined:ore.mined})),tunnels:[...allCells()].filter(([,cell])=>cell.natural===undefined).map(([id,cell])=>[id,cell.floor]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),progress:[...tunnelProgress.values()].map(state=>[state.id,state.floor,state.hits]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),caverns:world.mining.caverns.map(room=>room.discovered),animals:world.mining.caveAnimals.map(animal=>({id:animal.id,...Object.fromEntries(animalFields.map(name=>[name,animal[name]])),position:animal.root.position.toArray(),rotation:animal.root.rotation.y,route:[...animal.route]}))};}
   function validMining(world,data){if(data===undefined)return true;if(!data||!Array.isArray(data.cuts)||!Array.isArray(data.ores)||![world.mining.baseOreCount,world.mining.legacyOreCount,world.mining.legacyNaturalOreCount,world.mining.legacyBiomeOreCount,world.mining.legacyLayerOreCount,world.mining.legacyTechOreCount,world.mining.ores.length].includes(data.ores.length))return false;const ids=new Set();for(const cut of data.cuts){if(!Array.isArray(cut)||cut.length!==2||!Number.isInteger(cut[0])||cut[0]<0||cut[0]>=TERRAIN_SIZE*TERRAIN_SIZE||!Number.isFinite(cut[1])||cut[1]<=0||cut[1]>MAX_DIG_DEPTH||ids.has(cut[0]))return false;ids.add(cut[0]);}
-    if(!data.ores.every(ore=>ore&&Number.isInteger(ore.hits)&&ore.hits>=0&&typeof ore.mined==='boolean'))return false;const caveIds=new Set();for(const key of ['tunnels','progress']){const records=data[key]??[];if(!Array.isArray(records))return false;for(const record of records){if(!Array.isArray(record)||record.length!==(key==='tunnels'?2:3)||!Number.isInteger(record[0])||record[0]<0||record[0]>=CELL_SIZE*CELL_SIZE||!Number.isFinite(record[1])||record[1]<-120||record[1]>(terrainVersion>=3?120:75)||caveIds.has(progressKey(record[0],record[1]))||key==='progress'&&record[2]!==1)return false;caveIds.add(progressKey(record[0],record[1]));}}
+    if(!data.ores.every(ore=>ore&&Number.isInteger(ore.hits)&&ore.hits>=0&&typeof ore.mined==='boolean'))return false;const caveIds=new Set();for(const key of ['tunnels','progress']){const records=data[key]??[];if(!Array.isArray(records))return false;for(const record of records){if(!Array.isArray(record)||record.length!==(key==='tunnels'?2:3)||!Number.isInteger(record[0])||record[0]<0||record[0]>=CELL_SIZE*CELL_SIZE||!Number.isFinite(record[1])||record[1]<-120||record[1]>(terrainVersion>=3?120:75)||caveIds.has(progressKey(record[0],record[1]))||key==='progress'&&(!Number.isInteger(record[2])||record[2]<1||record[2]>9))return false;caveIds.add(progressKey(record[0],record[1]));}}
     const ranges=data.shafts??[];if(!Array.isArray(ranges)||ranges.some(r=>!Array.isArray(r)||r.length!==3||!Number.isInteger(r[0])||r[0]<0||r[0]>=CELL_SIZE*CELL_SIZE||!Number.isFinite(r[1])||!Number.isFinite(r[2])||r[1]<-120||r[2]>(terrainVersion>=3?120:75)||r[2]-r[1]<2.5))return false;
     if(data.caverns!==undefined&&(!Array.isArray(data.caverns)||![world.mining.legacyCavernCount,world.mining.legacyBiomeCavernCount,world.mining.caverns.length].includes(data.caverns.length)||data.caverns.some(flag=>typeof flag!=='boolean')))return false;
     if(data.animals!==undefined&&(!Array.isArray(data.animals)||![world.mining.legacyAnimalCount,world.mining.legacyBiomeAnimalCount,world.mining.legacyExpandedAnimalCount,world.mining.caveAnimals.length].includes(data.animals.length)||data.animals.some((a,i)=>!a||a.id!==i||!Number.isFinite(a.hp)||a.hp<0||a.hp>world.mining.caveAnimals[i].maxHp||typeof a.alive!=='boolean'||typeof a.looted!=='boolean'||!['roaming','fleeing','hunting','guarding','telegraph','recovery','dead'].includes(a.state)||![a.timer,a.hunger,a.phase,a.attackDelay,a.rotation].every(Number.isFinite)||!Array.isArray(a.position)||a.position.length!==3||!a.position.every(Number.isFinite)||!Number.isInteger(a.target)||!Array.isArray(a.route)||!a.route.every(id=>Number.isInteger(id)&&id>=0&&id<CELL_SIZE*CELL_SIZE)||!(a.attackVictim===null||a.attackVictim==='player'||Number.isInteger(a.attackVictim)&&a.attackVictim>=0&&a.attackVictim<data.animals.length))))return false;return true;}
@@ -945,7 +967,7 @@
     function limb(pos,length,s){const l=group(model,pos);rock(l,p.leather,[0,-length*.42,0],[s,length,s]);rock(l,p.bronze,[0,-length*.59,0],[s*1.18,length*.23,s*1.13]);return l;}
     const la=limb([.38,1.45,0],.57,.2),ra=limb([-.38,1.45,0],.57,.2),ll=limb([.18,.78,0],.69,.23),rl=limb([-.18,.78,0],.69,.23);box(ll,p.bronze,[0,-.65,.1],[.25,.19,.38]);box(rl,p.bronze,[0,-.65,.1],[.25,.19,.38]);
     // 手掌与武器共用握持点。角色局部正 Z 为前方，刀尖在待机时朝向体侧前方。
-    const grip=group(ra,[0,-.51,.035]);rock(grip,p.skin,[0,0,0],[.18,.22,.18]);rock(la,p.skin,[0,-.51,.035],[.18,.22,.18]);
+    const grip=group(ra,[0,-.51,.035]),hand=group(grip);hand.visible=false;rock(grip,p.skin,[0,0,0],[.18,.22,.18]);rock(la,p.skin,[0,-.51,.035],[.18,.22,.18]);
     const blade=group(grip);blade.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-.62,.18,.76).normalize());
     box(blade,p.leather,[0,0,0],[.105,.31,.11]);rock(blade,p.bronze,[0,-.18,0],[.15,.13,.15]);box(blade,p.bronze,[0,.19,0],[.36,.07,.13]);
     // 刀身使用菱形截面和渐尖的金属刃，侧面与正面都有清晰轮廓。
@@ -973,7 +995,7 @@
     const armor=group(model);rock(armor,p.lightRock,[-.35,1.43,.035],[.39,.40,.50],[-.12,0,.25]);rock(armor,p.lightRock,[.35,1.43,.035],[.39,.40,.50],[-.12,0,-.25]);rock(armor,p.rock,[0,1.19,.24],[.48,.44,.19]);armor.visible=false;
     const hornBoots=[ll,rl].map(leg=>{const g=group(leg);rock(g,p.bone,[0,-.60,.07],[.30,.31,.38]);beam(g,p.bone,[0,-.48,-.08],[0,-.38,.18],.18,true);g.visible=false;return g;});
     const spineBracers=[la,ra].map(arm=>{const g=group(arm);rock(g,p.pineLight,[0,-.40,0],[.28,.34,.29]);beam(g,p.bone,[.10,-.41,0],[.32,-.30,.02],.14,true);g.visible=false;return g;});
-    return {root,model,la,ra,ll,rl,cape,grip,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,stoneAxe,copperAxe,ironAxe,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
+    return {root,model,la,ra,ll,rl,cape,grip,hand,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,stoneAxe,copperAxe,ironAxe,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
   }
-  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,marineAt,marineLayer,seaBiomes,marineResources,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,treePose,treeFelled,nearbyTree,chopTree,advanceForest,nearbyForestResource,collectForestResource,captureForest,validForest,restoreForest,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
+  window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,marineAt,marineLayer,seaBiomes,marineResources,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,treePose,treeFelled,nearbyTree,chopTree,advanceForest,refreshForestMarks,nearbyForestResource,collectForestResource,captureForest,validForest,restoreForest,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
 })();

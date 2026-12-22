@@ -39,6 +39,7 @@
   function update(hunter,view,tool){if(location.protocol==='file:')return;const key=tool==='pick'?'pickaxe':tool,id=catalog[tool],target=hunter[key],fp=view.getObjectByName(key);if(!id||!target||!fp||fitted.has(target)&&fitted.has(fp))return;const source=sources.get(id);if(source){attach(target,source,tool,false);attach(fp,source,tool,true);return;}if(!pending.has(id)&&(retries.get(id)||0)<=performance.now())load(id);}
   // 每种装备保留独立的重量、待机握姿和关键帧。帧数据为进度、位移和旋转增量。
   const profiles={
+    hand:{rest:[-.08,-.045,.19,-.36,.08,-.12],weight:.95,impact:.44,frames:[[.24,.12,.10,.16,.48,-.22,-.39],[.44,-.08,.18,-.25,-.32,.05,.30],[.62,-.09,.09,-.10,-.18,.18,.35],[.83,.015,-.035,.065,.02,.01,-.06]]},
     blade:{rest:[0,0,0,.15,-.10,-.27],weight:.90,impact:.30,frames:[[.17,.08,.06,.12,.40,-.32,-.62],[.30,-.10,.025,-.12,-.72,.18,.70],[.56,-.16,-.12,-.08,-.40,.30,1.05],[.80,-.04,-.05,.04,.10,.08,.20]]},
     pick:{rest:[.025,-.015,0,.20,-.10,-.27],weight:.66,support:[0,.47,0],impact:.44,frames:[[.23,.11,.23,.19,.85,-.10,-.32],[.44,-.045,-.09,-.13,-1.55,.08,.20],[.57,-.065,-.13,-.07,-1.22,.12,.26],[.79,.025,-.045,.08,-.38,0,-.05]]},
     stoneAxe:{rest:[.035,-.035,.05,.16,-.03,-.37],weight:.80,impact:.43,frames:[[.24,.17,.13,.16,.34,-.52,-.98],[.43,-.14,-.02,-.08,-.48,.40,1.30],[.64,-.19,-.09,.00,-.30,.49,1.48],[.84,-.045,-.05,.03,.03,.15,.45]]},
@@ -79,6 +80,8 @@
     connect(arm.upper,shoulder,elbow);connect(arm.fore,elbow,cuffStart);connect(arm.cuff,cuffStart,wrist);arm.elbow.position.copy(elbow);arm.wrist.copy(wrist);arm.joint.copy(elbow);arm.shoulder.copy(shoulder);
   }
   function poseInView(model,view,tool,motion,action,time){const p=profiles[tool],phase=action&&action.tool===tool?clamp(action.elapsed/action.duration,0,1):0,active=Boolean(action&&action.tool===tool&&phase<1),a=active?sample(p.frames,phase):zero.slice(),gait=motion?.phase||0,move=motion?.move||0,sprint=motion?.sprint?1:0,step=move*(active?.28:1)*p.weight,breath=Math.sin(time*2.15)*.006;
+    // 徒手砸树向前发力，采石则向岩面刮挖、敲击和收手，始终保持空手外观。
+    if(active&&tool==='hand'&&action.kind!=='tree'&&action.kind!=='swing'&&action.kind!=='climb'){const up=action.kind==='verticalUp',side=action.kind==='side',dig=sample([[.24,.08,.12,.13,.45,-.13,-.24],[p.impact,-.04,up?.25:side?.10:-.11,-.23,up?.20:side?-.45:-.78,.10,.18],[.67,-.10,up?.12:-.13,-.11,-.32,.17,.30],[.85,.01,-.025,.06,.04,.02,-.05]],phase);a.splice(0,a.length,...dig);}
     // 实际行走距离驱动步态；手和武器同一握点摆动，快速奔跑时略降低武器。
     const swing=Math.sin(gait),foot=Math.cos(gait*2);const offset=[swing*.040*step,foot*.025*step-breath-sprint*move*.055,Math.cos(gait)*.035*step];
     if(active&&(tool==='pick'||tool==='copperPick'||p.drive)){
