@@ -2,7 +2,6 @@
 (() => {
   'use strict';
   const T=THREE,V=window.Valley;
-  const version=new URL(document.currentScript.src).search;
   const ids=['hunter','rock','horn','croc','groveApe','tuskBoar','riverSail','lakeShell','ridgeIbex','sandScorpion','emberDrake','frostBear','skywing','abyssFin','reefCrab','tideRay','deepWhale','trenchLamp'];
   const sources=new Map(),pending=new Map(),retryAfter=new Map(),templates=new Map(),instances=new Map();
   let nextPrune=0;
@@ -13,13 +12,8 @@
 
   // 资源库提供单个未压缩网格和内嵌 JPEG PBR 贴图，直接解析 GLB 2.0。
   async function readSource(id){
-    const url=new URL('hd-models/'+id+'.glb'+version,location.href);
-    // 已缓存的模型优先直接读取，首次访问时再通过正常网络及 Service Worker 获取。
-    let response;
-    if(window.caches)try{response=await caches.match(url.href);}catch(_){/* 隐私模式可能禁用 Cache Storage。 */}
-    if(!response)response=await fetch(url.href);
-    if(!response.ok)throw new Error('模型下载失败 '+id+' '+response.status);
-    const buffer=await response.arrayBuffer(),header=new DataView(buffer);
+    // 内容指纹缓存可跨游戏版本复用模型，流式读取同时报告真实字节进度。
+    const buffer=await WildvaleDownloads.arrayBuffer('hd-models/'+id+'.glb'),header=new DataView(buffer);
     if(header.getUint32(0,true)!==0x46546c67||header.getUint32(4,true)!==2)throw new Error('无效的 GLB '+id);
     const jsonLength=header.getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,jsonLength))),start=28+jsonLength;
     const view=index=>{const item=doc.bufferViews[index];return {offset:start+(item.byteOffset||0),length:item.byteLength,stride:item.byteStride};};
@@ -419,7 +413,7 @@
     }
   }
 
-  window.WildvaleLibrary={preload:async()=>{const models=await Promise.all(ids.slice(0,4).map(id=>load(id,true)));if(location.protocol!=='file:'&&models.some(model=>!model))throw new Error('基础高清模型未下载完成');return models;},loadAll:()=>Promise.all(ids.map(id=>load(id,true))),set,prune,hunterSnapshot,
+  window.WildvaleLibrary={preload:async()=>{const model=await load('hunter',true);if(location.protocol!=='file:'&&!model)throw new Error('猎人高清模型未下载完成');return [model];},loadAll:()=>Promise.all(ids.map(id=>load(id,true))),set,prune,hunterSnapshot,
     snapshot:()=>({loaded:[...sources.keys()],available:ids.length,triangles:Object.fromEntries([...sources].map(([id,s])=>[id,s.triangles]))})};
 })();
 
