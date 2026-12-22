@@ -8,10 +8,10 @@
   const treeModels=new Map(),originalMaterials=new Map(),originalModels=new WeakMap();
   let enabled=false, environment=null, reflectionTarget=null, mirror=null, reflectionFrame=0, beam=null, dust=null,spotlight=null,rainEffects=null,activeWorld=null;
   let performanceTier=0,lastReflectionAt=-Infinity,lastReflectionPosition=point(),reflectionVisible=false;
-  const treeDistance=[45,35,26,17,9],animalDistance=[65,58,48,38,29],reflectionSizes=[512,384,320,256,192];
+  const treeDistances=[[22,33,44],[18,28,38],[13,21,30],[9,16,24],[6,12,19]],animalDistance=[65,58,48,38,29],reflectionSizes=[512,384,320,256,192];
   const waterFrustum=new T.Frustum(),waterViewProjection=new T.Matrix4();
   function setPerformance(tier){if(performanceTier!==tier){performanceTier=tier;lastReflectionAt=-Infinity;}}
-  let wet=0,waterCount=0,treeCount=0;
+  let wet=0,waterCount=0,treeCount=0,treeLodCounts=[0,0,0,0],treeTriangles=0,treeFullTriangles=0,treeCullMs=0;
   const version=new URL(document.currentScript.src).search,clips=new Map(),audioSources=new Map();
   const audioRng=random(97182);let ambienceToken=0,currentAmbience='',lastPosition=null,stepDistance=0,stepIndex=0;
   const audioUrl=name=>'hd-audio/'+name+'.ogg'+version;
@@ -58,11 +58,12 @@
   }
   function treeModel(kind,variant){
     const key=kind+variant;if(treeModels.has(key))return treeModels.get(key);
-    const rng=random(74329+variant*1973+kind.length*313),lowRng=random(91371+variant),wood=new MeshBuilder(),green=new MeshBuilder(),lowWood=new MeshBuilder(),lowGreen=new MeshBuilder(),bendX=(rng()-.5)*.12,bendZ=(rng()-.5)*.12;
+    const rng=random(74329+variant*1973+kind.length*313),lowRng=random(91371+variant),wood=new MeshBuilder(),green=new MeshBuilder(),lowWood=new MeshBuilder(),lowGreen=new MeshBuilder(),coarseWood=new MeshBuilder(),coarseGreen=new MeshBuilder(),bendX=(rng()-.5)*.12,bendZ=(rng()-.5)*.12;
     const bark=[.52,.37,.24],pine=kind==='forest',palm=kind==='island';
     const trunk=t=>[bendX*t*t,t,bendZ*t*t];
     for(let i=0;i<8;i++){const t=i/8,u=(i+1)/8;wood.tube(trunk(t),trunk(u),.038*Math.pow(1-t,.7)+.002,.038*Math.pow(1-u,.7)+.001,9,bark,rng);}
     for(let i=0;i<4;i++){const t=i/4,u=(i+1)/4;lowWood.tube(trunk(t),trunk(u),.038*Math.pow(1-t,.7)+.002,.038*Math.pow(1-u,.7)+.001,5,bark,lowRng);}
+    for(let i=0;i<2;i++){const t=i/2,u=(i+1)/2;coarseWood.tube(trunk(t),trunk(u),.038*Math.pow(1-t,.7)+.002,.038*Math.pow(1-u,.7)+.001,4,bark,lowRng);}
     for(let i=0;i<6;i++){const a=i*TAU/6+rng()*.7;wood.tube([Math.cos(a)*.08,-.014,Math.sin(a)*.08],trunk(.12),.011,.028,6,bark,rng);}
     const levels=pine?9:palm?1:5;
     for(let l=0;l<levels;l++){
@@ -73,6 +74,9 @@
         const base=trunk(t),radius=(palm?.33:pine?.31*(1-t)*1.43:.21+.05*Math.sin(l))* (.76+rng()*.48);
         const end=[base[0]+Math.cos(angle)*radius,base[1]+(palm?.10:pine?-.045:.16),base[2]+Math.sin(angle)*radius];
         wood.tube(base,end,(pine?.009:.014)*(1-t*.3),.0025,6,bark,rng);lowWood.tube(base,end,(pine?.009:.014)*(1-t*.3),.0025,4,bark,lowRng);
+        if(j%2===0)coarseWood.tube(base,end,(pine?.009:.014)*(1-t*.3),.0025,3,bark,lowRng);
+        if(palm){for(let n=0;n<6;n++){const f=n/6,stem=base.map((value,i)=>value+(end[i]-value)*f);leaf(coarseGreen,stem,angle+(n%2?1:-1)*1.1,.14,.033,[.25,.47,.14]);}}
+        else{const tip=[end[0]+Math.cos(angle)*.065,end[1]+.04,end[2]+Math.sin(angle)*.065],shade=[.82,.82,.82];leafCard(coarseGreen,base,tip,pine?.21:.29,.18,shade);leafCard(coarseGreen,base,tip,pine?.19:.26,1.28,shade);}
         for(let k=1;k<=5;k++){
           const f=k/5,stem=base.map((n,i)=>n+(end[i]-n)*f);
           for(const side of [-1,1]){
@@ -85,20 +89,41 @@
         }
       }
     }
-    const model={wood:wood.geometry(),green:green.geometry(),lowWood:lowWood.geometry(),lowGreen:lowGreen.geometry()};treeModels.set(key,model);return model;
+    const model={wood:wood.geometry(),green:green.geometry(),lowWood:lowWood.geometry(),lowGreen:lowGreen.geometry(),coarseWood:coarseWood.geometry(),coarseGreen:coarseGreen.geometry()};treeModels.set(key,model);return model;
   }
   const barkMaterial=G.windMaterial(new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.92}),true),windDepths=new WeakMap();
-  const leafMaterials=new Map(),leafTextures=new Map();
+  const leafMaterials=new Map(),leafTextures=new Map(),leafNormals=new Map(),billboardGeometries=new Map();let billboardMaterial=null;
+  function makeLeafNormal(texture){const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(texture.image,0,0,256,256);const pixels=ctx.getImageData(0,0,256,256),out=ctx.createImageData(256,256),sample=(x,y)=>{const i=(Math.max(0,Math.min(255,y))*256+Math.max(0,Math.min(255,x)))*4;return (pixels.data[i]*.2+pixels.data[i+1]*.7+pixels.data[i+2]*.1)/255;};for(let y=0;y<256;y++)for(let x=0;x<256;x++){const dx=(sample(x+1,y)-sample(x-1,y))*2,dy=(sample(x,y+1)-sample(x,y-1))*2,length=Math.hypot(dx,dy,1),i=(y*256+x)*4;out.data.set([Math.round(128-127*dx/length),Math.round(128+127*dy/length),Math.round(128+127/length),255],i);}ctx.putImageData(out,0,0);return new T.CanvasTexture(canvas);}
+  async function loadBillboards(){if(billboardMaterial||new URLSearchParams(location.search).has('forestAtlasReview'))return;const loader=new T.TextureLoader(),[color,normal]=await Promise.all(['color','normal'].map(kind=>loader.loadAsync('hd-textures/forest-billboard_'+kind+'.png'+version)));color.colorSpace=T.SRGBColorSpace;color.anisotropy=4;normal.anisotropy=4;billboardMaterial=G.windMaterial(new T.MeshStandardMaterial({map:color,normalMap:normal,normalScale:new T.Vector2(.65,.65),alphaTest:.43,roughness:.93,side:T.FrontSide}),true);}
   async function preload(){
     const loadLibrary=async()=>{if(!window.WildvaleLibrary)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='hd-models.js'+version;script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});await window.WildvaleLibrary.preload();};
-    await Promise.all([loadLibrary(),...['pine','oak','aspen'].map(async type=>{if(leafTextures.has(type))return;const texture=await new T.TextureLoader().loadAsync('hd-textures/'+type+'_color.png'+version);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;leafTextures.set(type,texture);})]);
+    await Promise.all([loadLibrary(),loadBillboards(),...['pine','oak','aspen'].map(async type=>{if(leafTextures.has(type))return;const texture=await new T.TextureLoader().loadAsync('hd-textures/'+type+'_color.png'+version);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;leafTextures.set(type,texture);leafNormals.set(type,makeLeafNormal(texture));})]);
   }
   function leafMaterial(kind){
     const type=kind==='forest'?'pine':kind==='island'?'palm':kind==='riparian'?'aspen':'oak';if(leafMaterials.has(type))return leafMaterials.get(type);
     const options={color:0xffffff,vertexColors:true,roughness:.86,side:T.DoubleSide};
-    if(type!=='palm'){options.map=leafTextures.get(type);options.alphaTest=.42;}
+    if(type!=='palm'){options.map=leafTextures.get(type);options.normalMap=leafNormals.get(type);options.normalScale=new T.Vector2(.60,.60);options.alphaTest=.42;}
     const material=G.windMaterial(new T.MeshStandardMaterial(options),true);leafMaterials.set(type,material);return material;
   }
+  // 使用同一批程序树网格和真实叶片图，在隔离的检查入口烘焙远景树色彩及视空间法线图。
+  function bakeForestAtlas(){
+    if(!new URLSearchParams(location.search).has('forestAtlasReview'))throw new Error('森林图集检查入口无效');
+    const size=192,kinds=['forest','grass','riparian','island'],color=document.createElement('canvas'),normal=document.createElement('canvas');
+    for(const canvas of [color,normal]){canvas.width=size*3;canvas.height=size*kinds.length;}
+    const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});renderer.setSize(size,size,false);renderer.setClearColor(0x000000,0);renderer.toneMapping=T.NoToneMapping;
+    const stage=new T.Scene(),camera=new T.OrthographicCamera(-.675,.675,1.225,-.075,.1,5);camera.position.set(0,0,3);camera.lookAt(0,0,0);
+    function normalMaterial(map,side){return new T.ShaderMaterial({side,uniforms:{leaf:{value:map||null},cutout:{value:map?1:0}},vertexShader:'varying vec3 n;varying vec2 uv0;void main(){n=normalize(normalMatrix*normal);uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 n;varying vec2 uv0;uniform sampler2D leaf;uniform float cutout;void main(){if(cutout>.5&&texture2D(leaf,uv0).a<.42)discard;vec3 v=normalize(n)*(gl_FrontFacing?1.:-1.);gl_FragColor=vec4(v*.5+.5,1.);}',toneMapped:false});}
+    for(let row=0;row<kinds.length;row++)for(let col=0;col<3;col++){
+      const kind=kinds[row],model=treeModel(kind,col*4),leaf=leafMaterial(kind),wood=new T.Mesh(model.wood,new T.MeshBasicMaterial({map:V.p.bark.map,vertexColors:true})),foliage=new T.Mesh(model.green,new T.MeshBasicMaterial({map:leaf.map,vertexColors:true,side:T.DoubleSide,alphaTest:leaf.alphaTest}));stage.add(wood,foliage);
+      renderer.render(stage,camera);color.getContext('2d').drawImage(renderer.domElement,col*size,row*size);
+      wood.material.dispose();foliage.material.dispose();wood.material=normalMaterial(null,T.FrontSide);foliage.material=normalMaterial(leaf.map,T.DoubleSide);renderer.render(stage,camera);normal.getContext('2d').drawImage(renderer.domElement,col*size,row*size);
+      wood.material.dispose();foliage.material.dispose();stage.remove(wood,foliage);
+    }
+    renderer.dispose();return {color:color.toDataURL('image/png'),normal:normal.toDataURL('image/png')};
+  }
+  function billboardGeometry(kind,variant){const row=kind==='forest'?0:kind==='riparian'?2:kind==='island'?3:1,col=Math.floor(variant/4),key=row+'|'+col;if(billboardGeometries.has(key))return billboardGeometries.get(key);const geometry=new T.PlaneGeometry(1.35,1.30).translate(0,.575,0),uv=geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,(col+uv.getX(i))/3,1-(row+1-uv.getY(i))/4);billboardGeometries.set(key,geometry);return geometry;}
+  function treeMesh(chunk,geometry,material,count,shadow=false){const mesh=new T.InstancedMesh(geometry,material,count);mesh.name=shadow?'树木阴影代理':'森林细节层级';mesh.count=0;mesh.castShadow=shadow;mesh.receiveShadow=!shadow;mesh.frustumCulled=shadow;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);chunk.root.add(mesh);
+    if(shadow){if(!windDepths.has(material))windDepths.set(material,G.windMaterial(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:material.map,alphaTest:material.alphaTest,side:material.side}),true));mesh.customDepthMaterial=windDepths.get(material);let count=0;mesh.onBeforeRender=()=>{count=mesh.count;mesh.count=0;};mesh.onAfterRender=()=>{mesh.count=count;};}return mesh;}
   function prepareChunk(chunk){
     if(chunk.hd)return;
     const trunks=chunk.instances.filter(b=>b.mesh.material===V.p.bark),old=[];
@@ -107,33 +132,38 @@
       const [x,y,z]=record.pos,kind=V.biomeAt(x,z),seed=(Math.imul(Math.floor(x*100),73856093)^Math.imul(Math.floor(z*100),19349663))>>>0,variant=seed%12,key=kind+'|'+variant;
       if(!groups.has(key))groups.set(key,{kind,variant,records:[]});groups.get(key).records.push(record);
     }
-    const newMeshes=[];for(const group of groups.values()){
-      const model=treeModel(group.kind,group.variant);
-      for(const [geometry,lowGeometry,material] of [[model.wood,model.lowWood,barkMaterial],[model.green,model.lowGreen,leafMaterial(group.kind)]]){
-        const mesh=new T.InstancedMesh(geometry,material,group.records.length);mesh.name='高清枝干与叶片';mesh.castShadow=true;mesh.receiveShadow=true;
-        // 使用相同风动函数绘制阴影，枝叶摆动时投在地面的轮廓也随之移动。
-        if(!windDepths.has(material))windDepths.set(material,G.windMaterial(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:material.map,alphaTest:material.alphaTest,side:material.side}),true));
-        mesh.customDepthMaterial=windDepths.get(material);chunk.root.add(mesh);newMeshes.push({mesh,records:group.records,geometry,lowGeometry});
-      }
+    for(const group of groups.values()){
+      const model=treeModel(group.kind,group.variant),leaf=leafMaterial(group.kind),n=group.records.length;
+      group.levels=[[model.wood,model.green],[model.lowWood,model.lowGreen],[model.coarseWood,model.coarseGreen]].map(([wood,green])=>[treeMesh(chunk,wood,barkMaterial,n),treeMesh(chunk,green,leaf,n)]);
+      group.levels.push(billboardMaterial?[treeMesh(chunk,billboardGeometry(group.kind,group.variant),billboardMaterial,n)]:[]);
+      group.shadows=[treeMesh(chunk,model.lowWood,barkMaterial,n,true),treeMesh(chunk,model.lowGreen,leaf,n,true)];group.transforms=group.records.map(()=>({matrix:new T.Matrix4(),sphere:new T.Sphere(),level:0,alive:true}));
     }
-    chunk.hd={old,newMeshes,treeCount:[...groups.values()].reduce((n,g)=>n+g.records.length,0)};updateChunk(chunk);
+    chunk.hd={old,groups:[...groups.values()],treeCount:[...groups.values()].reduce((n,g)=>n+g.records.length,0)};updateChunk(chunk);
   }
-  function updateChunk(chunk){if(!chunk.hd)return;const dummy=new T.Object3D();for(const {mesh,records} of chunk.hd.newMeshes){for(let i=0;i<records.length;i++){
-      const {pos,scale,rot,tree}=records[i],h=scale[1]/.7,seed=(Math.imul(Math.floor(pos[0]*100),73856093)^Math.imul(Math.floor(pos[2]*100),19349663))>>>0,rng=random(seed);dummy.position.set(pos[0],pos[1]-h*.30-V.excavatedDepth(pos[0],pos[2]),pos[2]);dummy.rotation.set((rng()-.5)*.095,rot[1],(rng()-.5)*.095);dummy.scale.set(h*(.82+rng()*.33),h,h*(.82+rng()*.33));V.treePose(tree,dummy);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
-    }mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}}
-  function setChunk(chunk,active){if(active)prepareChunk(chunk);if(!chunk.hd||chunk.hd.active===active)return;chunk.hd.active=active;for(const mesh of chunk.hd.old)mesh.visible=!active;for(const {mesh} of chunk.hd.newMeshes)mesh.visible=active;}
-  function treeLod(chunk,camera){for(const entry of chunk.hd.newMeshes){const {mesh,geometry,lowGeometry}=entry,center=mesh.boundingSphere.center;const distance=Math.hypot(center.x-camera.position.x,center.z-camera.position.z),threshold=treeDistance[performanceTier];
-    // 远处保持同一棵树的主干和轮廓，只简化细枝与叶片；迟滞距离避免来回切换。
-    const detailed=mesh.geometry===geometry?distance<threshold+3:distance<threshold-3;mesh.geometry=detailed?geometry:lowGeometry;mesh.castShadow=mesh.material===barkMaterial||distance<threshold+15;
-  }}
-  function releaseChunk(chunk){if(chunk.hd)for(const {mesh} of chunk.hd.newMeshes)mesh.dispose();}
-  let fracturedRock=null;
-  function rockyGeometry(){if(fracturedRock)return fracturedRock;const g=new T.IcosahedronGeometry(.55,4),position=g.attributes.position,n=point(),colors=[];for(let i=0;i<position.count;i++){
+  function updateChunk(chunk){if(!chunk.hd)return;const dummy=new T.Object3D();for(const group of chunk.hd.groups){let count=0;for(let i=0;i<group.records.length;i++){
+      const records=group.records;
+      const {pos,scale,rot,tree}=records[i],h=scale[1]/.7,seed=(Math.imul(Math.floor(pos[0]*100),73856093)^Math.imul(Math.floor(pos[2]*100),19349663))>>>0,rng=random(seed);dummy.position.set(pos[0],pos[1]-h*.30-V.excavatedDepth(pos[0],pos[2]),pos[2]);dummy.rotation.set((rng()-.5)*.095,rot[1],(rng()-.5)*.095);dummy.scale.set(h*(.82+rng()*.33),h,h*(.82+rng()*.33));V.treePose(tree,dummy);dummy.updateMatrix();
+      const transform=group.transforms[i];transform.matrix.copy(dummy.matrix);transform.alive=dummy.scale.lengthSq()>.001;transform.sphere.center.set(0,.55,0).applyMatrix4(dummy.matrix);transform.sphere.radius=.91*dummy.matrix.getMaxScaleOnAxis();if(!transform.alive)continue;for(const mesh of group.shadows)mesh.setMatrixAt(count,dummy.matrix);count++;
+    }for(const mesh of group.shadows){mesh.count=count;mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}}}
+  function setChunk(chunk,active){if(active)prepareChunk(chunk);if(!chunk.hd||chunk.hd.active===active)return;chunk.hd.active=active;for(const mesh of chunk.hd.old)mesh.visible=!active;for(const group of chunk.hd.groups)for(const mesh of [...group.levels.flat(),...group.shadows])mesh.visible=active&&mesh.count>0;}
+  function treeLod(chunk,camera,visibility,shadows,reflection=false){const distances=treeDistances[performanceTier],dummy=new T.Object3D();for(const group of chunk.hd.groups){const counts=[0,0,0,0];
+      for(let i=0;i<group.transforms.length;i++){const transform=group.transforms[i];if(!transform.alive||!visibility.test(transform.sphere))continue;const distance=transform.sphere.center.distanceTo(camera.position);let level=transform.level;
+        // 距离迟滞避免在层级边缘抖动；倒伏的树继续使用真正的三维网格。
+        while(level<3&&distance>distances[level]+1.5)level++;while(level>0&&distance<distances[level-1]-1.5)level--;if(reflection)level=Math.max(2,level);if(group.records[i].tree?.fall||!billboardMaterial)level=Math.min(level,2);if(!reflection)transform.level=level;
+        let matrix=transform.matrix;if(level===3){dummy.position.setFromMatrixPosition(matrix);dummy.scale.setFromMatrixScale(matrix);dummy.rotation.set(0,Math.atan2(camera.position.x-dummy.position.x,camera.position.z-dummy.position.z),0);dummy.updateMatrix();matrix=dummy.matrix;}
+        for(const mesh of group.levels[level])mesh.setMatrixAt(counts[level],matrix);counts[level]++;
+      }
+      for(let level=0;level<4;level++)for(const mesh of group.levels[level]){mesh.count=counts[level];mesh.visible=mesh.count>0;if(mesh.count)mesh.instanceMatrix.needsUpdate=true;if(!reflection)treeTriangles+=mesh.count*(mesh.geometry.index?.count||mesh.geometry.attributes.position.count)/3;}
+      for(const mesh of group.shadows)mesh.visible=shadows&&mesh.count>0;if(!reflection){for(let level=0;level<4;level++)treeLodCounts[level]+=counts[level];treeFullTriangles+=group.transforms.filter(t=>t.alive).length*group.levels[0].reduce((n,mesh)=>n+(mesh.geometry.index?.count||mesh.geometry.attributes.position.count)/3,0);}
+    }}
+  function releaseChunk(chunk){if(chunk.hd)for(const group of chunk.hd.groups)for(const mesh of [...group.levels.flat(),...group.shadows])mesh.dispose();}
+  const fracturedRocks=new Map();
+  function rockyGeometry(detail=4){if(fracturedRocks.has(detail))return fracturedRocks.get(detail);const g=new T.IcosahedronGeometry(.55,detail),position=g.attributes.position,n=point(),colors=[];for(let i=0;i<position.count;i++){
     n.fromBufferAttribute(position,i);const ax=Math.atan2(n.z,n.x),h=n.y,breaks=.82+.11*Math.sin(ax*3+h*9)+.065*Math.cos(ax*7-h*14),chips=.018*Math.sin(n.x*118+n.y*81+n.z*113)+.012*Math.cos(n.z*157-n.x*94);n.multiplyScalar(breaks+chips);n.y=Math.max(-.43,n.y);position.setXYZ(i,n.x,n.y,n.z);const shade=.83+.12*Math.sin(ax*8+h*13)**2+.05*Math.cos(ax*21+h*47);colors.push(shade,shade,shade);}
-    g.computeVertexNormals();G.softenNormals(g,.38);g.computeBoundingSphere();fracturedRock=g;return g;
+    g.computeVertexNormals();G.softenNormals(g,.38);g.computeBoundingSphere();fracturedRocks.set(detail,g);return g;
   }
   const stoneMaterials=[V.p.rock,V.p.lightRock,V.p.basalt,V.p.ice];
-  function stoneChunk(chunk,active){for(const bucket of chunk.instances){const mesh=bucket.mesh;if(!stoneMaterials.includes(mesh.material))continue;if(!bucket.normalGeometry){if(mesh.geometry!==G.rockGeometry()&&mesh.geometry!==V.geo.rock)continue;bucket.normalGeometry=mesh.geometry;bucket.normalShadow=mesh.castShadow;bucket.hdStoneShadow=bucket.normalShadow||bucket.records.some(r=>r.pos[1]>.18&&Math.max(...r.scale)>.7);}mesh.geometry=active?rockyGeometry():bucket.normalGeometry;mesh.castShadow=active?bucket.hdStoneShadow:bucket.normalShadow;}}
+  function stoneChunk(chunk,active,camera=null){const b=V.chunkArea(chunk.id),distance=camera?Math.hypot(b.x+b.w*.5-camera.position.x,b.z+b.h*.5-camera.position.z):0,detail=distance<26?4:distance<46?2:1;for(const bucket of chunk.instances){const mesh=bucket.mesh;if(!stoneMaterials.includes(mesh.material))continue;if(!bucket.normalGeometry){if(mesh.geometry!==G.rockGeometry()&&mesh.geometry!==V.geo.rock)continue;bucket.normalGeometry=mesh.geometry;bucket.normalShadow=mesh.castShadow;bucket.hdStoneShadow=bucket.normalShadow||bucket.records.some(r=>r.pos[1]>.18&&Math.max(...r.scale)>.7);}mesh.geometry=active?rockyGeometry(detail):bucket.normalGeometry;mesh.castShadow=active?bucket.hdStoneShadow:bucket.normalShadow;}}
 
   // 眼睛由贴近眼眶的杏仁形三角片组成，虹膜和竖瞳是眼面网格的一部分。
   function eyeGeometry(side){
@@ -274,7 +304,8 @@
     const bias=new T.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);uniforms.matrix.value.copy(bias).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
     const target=renderer.getRenderTarget(),oldPlanes=renderer.clippingPlanes,oldShadow=renderer.shadowMap.autoUpdate,oldShadowPending=renderer.shadowMap.needsUpdate,oldSky=sky.position.clone();
     for(const m of meshes)m.visible=false;if(beam)beam.visible=false;if(dust)dust.visible=false;sky.position.copy(mirror.position);renderer.clippingPlanes=[new T.Plane(point(0,1,0),-.18)];renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
-    try{renderer.setRenderTarget(reflectionTarget);renderer.clear();renderer.render(scene,mirror);}finally{renderer.setRenderTarget(target);renderer.clippingPlanes=oldPlanes;renderer.shadowMap.autoUpdate=oldShadow;renderer.shadowMap.needsUpdate=oldShadowPending;sky.position.copy(oldSky);for(const m of meshes)m.visible=true;}
+    const visibility=G.createVisibility(mirror,world,false);for(const chunk of world.stream.active.values())treeLod(chunk,mirror,visibility,false,true);const restore=G.cullChunkInstances(world,visibility);
+    try{renderer.setRenderTarget(reflectionTarget);renderer.clear();renderer.render(scene,mirror);}finally{restore();renderer.setRenderTarget(target);renderer.clippingPlanes=oldPlanes;renderer.shadowMap.autoUpdate=oldShadow;renderer.shadowMap.needsUpdate=oldShadowPending;sky.position.copy(oldSky);for(const m of meshes)m.visible=true;}
   }
   function caveLight(scene,camera,active,time,raymarch=false){
     if(!active){if(beam)beam.visible=false;if(dust)dust.visible=false;if(spotlight)spotlight.visible=false;return;}
@@ -350,14 +381,14 @@
   function setEnabled(active,scene,world,animals){enabled=active;activeWorld=world;if(active){scene.environment=skyEnvironment();barkMaterial.map=V.p.bark.map;barkMaterial.normalMap=V.p.bark.normalMap;barkMaterial.needsUpdate=true;}else{stopAmbience();scene.environment=null;restoreMaterials();caveLight(scene,null,false,0);rainSplashes(scene,null,false,0);const reflect=world.stream.water.material.userData.reflection;if(reflect){reflect.amount.value=0;reflect.rain.value=0;}}
     for(const chunk of world.stream.active.values()){setChunk(chunk,active);stoneChunk(chunk,active);}if(!active){finishFrame();for(const animal of animals)if(animal.head){animal.head.rotation.y=0;for(const leg of animal.legs)leg.foot.rotation.x=0;}for(const ore of world.mining.ores)setOre(ore,false);}
   }
-  function draw(renderer,scene,camera,world,sky,animals,condition,covered,time,raymarch){
-    if(!enabled)return;if(world!==activeWorld){restoreMaterials();activeWorld=world;reflectionFrame=0;lastReflectionAt=-Infinity;reflectionVisible=false;}treeCount=0;for(const chunk of world.stream.active.values()){setChunk(chunk,true);stoneChunk(chunk,true);treeLod(chunk,camera);treeCount+=chunk.hd.treeCount;}
+  function draw(renderer,scene,camera,world,sky,animals,condition,covered,time,raymarch,visibility=G.createVisibility(camera,world)){
+    if(!enabled)return;if(world!==activeWorld){restoreMaterials();activeWorld=world;reflectionFrame=0;lastReflectionAt=-Infinity;reflectionVisible=false;}treeCount=0;for(const chunk of world.stream.active.values()){setChunk(chunk,true);stoneChunk(chunk,true,camera);treeCount+=chunk.hd.treeCount;}
     for(const animal of animals){const range=animalDistance[performanceTier]+(animal.species?9:0),nearBody=animal.root.visible&&animal.root.position.distanceTo(camera.position)<range,nearDrop=animal.tailSevered&&animal.tail.visible&&animal.tail.position.distanceTo(camera.position)<range||animal.parts?.some(part=>part.broken&&part.node.visible&&part.node.position.distanceTo(camera.position)<range);if(nearBody||nearDrop){setAnimal(animal,true);displayedAnimals.push(animal);}}
     const target=condition.id==='rain'||condition.id==='storm'?1:0;wet=T.MathUtils.lerp(wet,target,.045);const amount=covered?0:wet;
     for(const material of [V.p.rock,V.p.lightRock,V.p.basalt,V.p.bark,V.p.ice,world.stream.terrainMaterial,barkMaterial])wetMaterial(material,amount);
     for(const ore of world.mining.ores)if(ore.visual.visible&&ore.visual.position.distanceTo(camera.position)<25){setOre(ore,true);ore.visual.traverse(o=>{if(o.isMesh)wetMaterial(o.material,amount*.75);});}
     const reflectionUniforms=world.stream.water.material.userData.reflection;if(reflectionUniforms)reflectionUniforms.rain.value=amount;
-    reflection(renderer,scene,camera,world,sky);caveLight(scene,camera,covered,time,raymarch);rainSplashes(scene,camera,!covered&&target===1,time,world,condition);
+    reflection(renderer,scene,camera,world,sky);const cullStart=performance.now();treeLodCounts=[0,0,0,0];treeTriangles=treeFullTriangles=0;for(const chunk of world.stream.active.values())treeLod(chunk,camera,visibility,renderer.shadowMap.enabled);treeCullMs=performance.now()-cullStart;caveLight(scene,camera,covered,time,raymarch);rainSplashes(scene,camera,!covered&&target===1,time,world,condition);
   }
   // 各类巨兽分别采用不同的颈部节奏、咬合、步态及攻击预备动作。
   const motions={rock:[.55,.42,.67],horn:[.88,.18,1.07],croc:[.32,.83,.71],ape:[.45,.6,1.29],boar:[.72,.35,1.51],sail:[.38,.76,.86],turtle:[.64,.32,.43],ibex:[.92,.22,1.32],scorpion:[.28,.46,1.65],drake:[.34,.96,1.19],bear:[.62,.67,.95],wyvern:[.25,.88,1.53],leviathan:[.17,.74,.77],reefCrab:[.29,.29,1.8],ray:[.17,.33,.72],whale:[.13,.63,.43],angler:[.21,.91,.64]};
@@ -381,5 +412,5 @@
       else if(['tidalPulse','trenchFlash','reefClap'].includes(attack))animal.torso.position.y+=pulse*.13;
     }else {animal.head.rotation.y=Math.sin(phase*.24)*.035;for(let i=0;i<animal.legs.length;i++){const leg=animal.legs[i],limp=injury.legs[i]||0;leg.foot.rotation.x=walking?Math.sin(animal.gait+(i===1||i===2?Math.PI:0))*.12*(1-limp)*speed:0;}}
   }
-  window.WildvaleHD={preload,setEnabled,setPerformance,draw,finishFrame,animate,updateChunk,releaseChunk,setAnimal,audioTick,cue,stopAmbience,snapshot:()=>({enabled,treeCount,waterCount,wet,beam:!!spotlight?.visible,reflection:!!reflectionTarget,reflectionVisible,reflectionFrames:reflectionFrame,models:treeModels.size,audio:currentAmbience,leafTextures:leafTextures.size,splashes:!!rainEffects?.ripples.visible,rainImpacts:rainEffects?.statistics||null})};
+  window.WildvaleHD={preload,setEnabled,setPerformance,draw,finishFrame,animate,updateChunk,releaseChunk,setAnimal,audioTick,cue,stopAmbience,bakeForestAtlas,snapshot:()=>({enabled,treeCount,treeLodCounts:[...treeLodCounts],treeTriangles,treeFullTriangles,treeCullMs,billboardNormals:!!billboardMaterial?.normalMap,leafNormals:leafNormals.size,waterCount,wet,beam:!!spotlight?.visible,reflection:!!reflectionTarget,reflectionVisible,reflectionFrames:reflectionFrame,models:treeModels.size,audio:currentAmbience,leafTextures:leafTextures.size,splashes:!!rainEffects?.ripples.visible,rainImpacts:rainEffects?.statistics||null})};
 })();

@@ -36,7 +36,7 @@
     }
     const primitive=doc.meshes[0].primitives[0],m=doc.materials[primitive.material],pbr=m.pbrMetallicRoughness;
     const [color,surface,normal]=await Promise.all([texture(pbr.baseColorTexture.index,true),texture(pbr.metallicRoughnessTexture.index,false),texture(m.normalTexture.index,false)]);
-    const material=new T.MeshStandardMaterial({map:color,roughnessMap:surface,metalnessMap:surface,normalMap:normal,normalScale:new T.Vector2(.85,.85),roughness:pbr.roughnessFactor??1,metalness:pbr.metallicFactor??1,side:T.DoubleSide});
+    const material=new T.MeshStandardMaterial({map:color,roughnessMap:surface,metalnessMap:surface,normalMap:normal,normalScale:new T.Vector2(.85,.85),roughness:pbr.roughnessFactor??1,metalness:pbr.metallicFactor??1,side:m.doubleSided?T.DoubleSide:T.FrontSide});
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',accessor(primitive.attributes.POSITION));geometry.setAttribute('normal',accessor(primitive.attributes.NORMAL));geometry.setAttribute('uv',accessor(primitive.attributes.TEXCOORD_0));geometry.setIndex(accessor(primitive.indices));geometry.computeBoundingBox();
     return {geometry,material,triangles:geometry.index.count/3};

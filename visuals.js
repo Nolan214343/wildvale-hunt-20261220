@@ -178,6 +178,72 @@
     mesh.userData.records.forEach((r,i)=>{const removed=depth(r.x,r.z)>.10;if(removed===Boolean(r.removed))return;r.removed=removed;dummy.position.set(r.x,r.y-.018,r.z);dummy.rotation.y=r.rotation;dummy.scale.setScalar(removed?0:r.scale);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);modified=true;});
     if(modified)mesh.instanceMatrix.needsUpdate=true;
   }
+  // 对每个实例使用当前相机的视锥，并用真实不透明三角面构建保守的粗粒度遮挡深度图。
+  class SceneVisibility{
+    constructor(camera,occluders=[]){
+      camera.updateWorldMatrix(true,false);this.camera=camera;this.view=camera.matrixWorldInverse.clone();this.projection=camera.projectionMatrix.clone();this.clip=new T.Matrix4().multiplyMatrices(this.projection,this.view);this.frustum=new T.Frustum().setFromProjectionMatrix(this.clip);
+      this.width=48;this.height=28;this.depth=new Float32Array(this.width*this.height).fill(Infinity);this.hasOccluders=false;this.center=new T.Vector3();this.stats={tested:0,visible:0,frustum:0,occluded:0,coveredTiles:0,buildMs:0};
+      const start=performance.now();for(const mesh of occluders){if(mesh.visible&&this.frustum.intersectsObject(mesh))this.rasterMesh(mesh);if(performance.now()-start>7)break;}
+      this.stats.coveredTiles=this.depth.reduce((count,z)=>count+Number(Number.isFinite(z)),0);this.hasOccluders=this.stats.coveredTiles>0;this.stats.buildMs=performance.now()-start;
+    }
+    rasterMesh(mesh){
+      mesh.updateWorldMatrix(true,false);const position=mesh.geometry.attributes.position,indices=mesh.geometry.index,matrix=new T.Matrix4().multiplyMatrices(this.clip,mesh.matrixWorld).elements,w=this.width,h=this.height,points=new Float32Array(position.count*3);
+      for(let i=0;i<position.count;i++){const x=position.getX(i),y=position.getY(i),z=position.getZ(i),d=matrix[3]*x+matrix[7]*y+matrix[11]*z+matrix[15],offset=i*3;points[offset+2]=d;if(d<=this.camera.near)continue;points[offset]=((matrix[0]*x+matrix[4]*y+matrix[8]*z+matrix[12])/d*.5+.5)*w;points[offset+1]=((matrix[1]*x+matrix[5]*y+matrix[9]*z+matrix[13])/d*.5+.5)*h;}
+      const total=indices?indices.count:position.count,edge=(ax,ay,bx,by,x,y)=>(bx-ax)*(y-ay)-(by-ay)*(x-ax);
+      for(let i=0;i<total;i+=3){const a=(indices?indices.getX(i):i)*3,b=(indices?indices.getX(i+1):i+1)*3,c=(indices?indices.getX(i+2):i+2)*3;if(Math.min(points[a+2],points[b+2],points[c+2])<=this.camera.near)continue;
+        const ax=points[a],ay=points[a+1],bx=points[b],by=points[b+1],cx=points[c],cy=points[c+1],area=edge(ax,ay,bx,by,cx,cy);if(area<=.0001)continue;
+        const left=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),right=Math.min(w-1,Math.floor(Math.max(ax,bx,cx))-1),bottom=Math.max(0,Math.ceil(Math.min(ay,by,cy))),top=Math.min(h-1,Math.floor(Math.max(ay,by,cy))-1),depth=Math.max(points[a+2],points[b+2],points[c+2]);
+        for(let y=bottom;y<=top;y++)for(let x=left;x<=right;x++){
+          // 只接受被单个真实三角面完整覆盖的格子，细小缝隙和洞口保持可见。
+          const e1=edge(ax,ay,bx,by,x+(by>ay?1:0),y+(bx<ax?1:0)),e2=edge(bx,by,cx,cy,x+(cy>by?1:0),y+(cx<bx?1:0)),e3=edge(cx,cy,ax,ay,x+(ay>cy?1:0),y+(ax<cx?1:0));if(Math.min(e1,e2,e3)<.00001)continue;
+          const cell=y*w+x;this.depth[cell]=Math.min(this.depth[cell],depth);
+        }
+      }
+    }
+    hiddenByTerrain(sphere){
+      if(!this.hasOccluders)return false;const p=this.center.copy(sphere.center).applyMatrix4(this.view),r=sphere.radius,d=-p.z,near=d-r;if(near<=this.camera.near)return false;
+      const sx=this.projection.elements[0],sy=this.projection.elements[5],far=d+r,xs=[(p.x-r)/near,(p.x-r)/far,(p.x+r)/near,(p.x+r)/far],ys=[(p.y-r)/near,(p.y-r)/far,(p.y+r)/near,(p.y+r)/far],w=this.width,h=this.height;
+      const left=Math.max(0,Math.floor((Math.min(...xs)*sx*.5+.5)*w)),right=Math.min(w-1,Math.floor((Math.max(...xs)*sx*.5+.5)*w)),bottom=Math.max(0,Math.floor((Math.min(...ys)*sy*.5+.5)*h)),top=Math.min(h-1,Math.floor((Math.max(...ys)*sy*.5+.5)*h));if(left>right||bottom>top)return false;
+      for(let y=bottom;y<=top;y++)for(let x=left;x<=right;x++)if(this.depth[y*w+x]>=near-.35)return false;return true;
+    }
+    test(sphere){this.stats.tested++;if(!this.frustum.intersectsSphere(sphere)){this.stats.frustum++;return false;}if(this.hiddenByTerrain(sphere)){this.stats.occluded++;return false;}this.stats.visible++;return true;}
+  }
+  function createVisibility(camera,world,occlusion=true){const occluders=[];if(occlusion){
+      // 营地、遗迹及巨兽岩石巢穴也使用实际封闭面作为遮挡体，避免把墙的空洞当成实体。
+      for(const root of [...world.occluderRoots||[],...world.habitats.filter(h=>h.species.id==='rock').map(h=>h.visual)])if(root.visible&&root.position.distanceTo(camera.position)<48)root.traverseVisible(mesh=>{if(mesh.isMesh&&!mesh.material.transparent&&!mesh.material.alphaTest&&Math.max(mesh.scale.x,mesh.scale.y,mesh.scale.z)>1.3)occluders.push(mesh);});
+      for(const chunk of world.stream.active.values()){if(chunk.cave.visible)occluders.push(chunk.cave);occluders.push(chunk.terrain);}
+    }return new SceneVisibility(camera,occluders);}
+  // 原实例保持原始编号与矩阵，阴影仍使用完整的投影体；颜色通道绘制压紧后的可见实例。
+  function cullChunkInstances(world,visibility){
+    const cleanups=[],matrix=new T.Matrix4(),local=new T.Matrix4(),sphere=new T.Sphere();
+    for(const chunk of world.stream.active.values())for(const source of [...chunk.instances.map(bucket=>bucket.mesh),chunk.cover].filter(Boolean)){
+      if(!source.visible||!source.count)continue;source.updateWorldMatrix(true,false);if(!source.geometry.boundingSphere)source.geometry.computeBoundingSphere();
+      chunk.visibilityProxies ||= new Map();let state=chunk.visibilityProxies.get(source);
+      if(!state){const proxy=new T.InstancedMesh(source.geometry,source.material,source.instanceMatrix.count);proxy.name='可见实例 '+source.name;proxy.visible=false;proxy.frustumCulled=false;proxy.castShadow=false;proxy.receiveShadow=source.receiveShadow;proxy.instanceMatrix.setUsage(T.DynamicDrawUsage);source.parent.add(proxy);state={proxy,active:false,count:0,before:source.onBeforeRender,after:source.onAfterRender};chunk.visibilityProxies.set(source,state);
+        source.onBeforeRender=function(...args){state.before.apply(this,args);if(state.active){state.count=this.count;this.count=0;}};
+        source.onAfterRender=function(...args){if(state.active)this.count=state.count;state.after.apply(this,args);};
+      }
+      const {proxy}=state;proxy.geometry=source.geometry;proxy.material=source.material;if(source.instanceColor&&!proxy.instanceColor)proxy.instanceColor=new T.InstancedBufferAttribute(new Float32Array(source.instanceColor.array.length),3).setUsage(T.DynamicDrawUsage);
+      let count=0;const sourceMatrices=source.instanceMatrix.array,targetMatrices=proxy.instanceMatrix.array,colors=source.instanceColor?.array,targetColors=proxy.instanceColor?.array;
+      for(let i=0;i<source.count;i++){local.fromArray(sourceMatrices,i*16);if(local.getMaxScaleOnAxis()<.0001)continue;matrix.multiplyMatrices(source.matrixWorld,local);sphere.copy(source.geometry.boundingSphere).applyMatrix4(matrix);sphere.radius*=source===chunk.cover?1.3:1.07;if(!visibility.test(sphere))continue;targetMatrices.set(sourceMatrices.subarray(i*16,i*16+16),count*16);if(colors)targetColors.set(colors.subarray(i*3,i*3+3),count*3);count++;}
+      if(count===source.count)continue;proxy.count=count;proxy.visible=count>0;if(count){proxy.instanceMatrix.needsUpdate=true;if(proxy.instanceColor)proxy.instanceColor.needsUpdate=true;}
+      state.active=true;if(!source.castShadow)source.visible=false;cleanups.push(()=>{state.active=false;source.visible=true;proxy.visible=false;});
+    }
+    return ()=>{for(const cleanup of cleanups)cleanup();};
+  }
+  function releaseVisibility(chunk){for(const [source,state] of chunk.visibilityProxies||[]){source.onBeforeRender=state.before;source.onAfterRender=state.after;state.proxy.removeFromParent();state.proxy.dispose();}chunk.visibilityProxies?.clear();}
+  function cullOccludedMeshes(world,scene,visibility){
+    if(!visibility.hasOccluders)return ()=>{};const terrain=new Set(),restore=[],sphere=new T.Sphere();for(const chunk of world.stream.active.values()){terrain.add(chunk.terrain);terrain.add(chunk.cave);}
+    scene.traverseVisible(mesh=>{
+      if(!mesh.isMesh||mesh.isInstancedMesh||!mesh.frustumCulled||terrain.has(mesh)||Array.isArray(mesh.material)||mesh.material.transparent||mesh.material.side!==T.FrontSide)return;
+      const geometry=mesh.geometry;if(!geometry.boundingSphere)geometry.computeBoundingSphere();mesh.updateWorldMatrix(true,false);sphere.copy(mesh.boundingSphere||geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);if(mesh.isSkinnedMesh)sphere.radius*=1.15;
+      if(sphere.radius<.7||!visibility.frustum.intersectsSphere(sphere)||visibility.test(sphere))return;
+      if(!mesh.castShadow){mesh.visible=false;restore.push(()=>{mesh.visible=true;});return;}
+      // 颜色绘制跳过遮挡物，太阳阴影仍以原网格计算；共享几何的绘制范围在本次调用结束时恢复。
+      const before=mesh.onBeforeRender,after=mesh.onAfterRender,range=geometry.drawRange;let count=range.count;
+      mesh.onBeforeRender=function(...args){before.apply(this,args);count=range.count;range.count=0;};mesh.onAfterRender=function(...args){range.count=count;after.apply(this,args);};restore.push(()=>{mesh.onBeforeRender=before;mesh.onAfterRender=after;range.count=count;});
+    });return ()=>{for(const reset of restore)reset();};
+  }
 
   function waterMaterial(options){
     const m=new T.MeshStandardMaterial({...options,roughness:.22,metalness:0});const clock={value:0};m.userData.clock=clock;
@@ -388,5 +454,5 @@
       pass(postMaterial,null);
     }};return pipeline;
   }
-  window.WildvaleVisuals={material,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline,windMaterial,updateWind,windSnapshot:()=>({time:windUniforms.windTime.value,strength:windUniforms.windStrength.value})};
+  window.WildvaleVisuals={material,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,createVisibility,SceneVisibility,cullChunkInstances,cullOccludedMeshes,releaseVisibility,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline,windMaterial,updateWind,windSnapshot:()=>({time:windUniforms.windTime.value,strength:windUniforms.windStrength.value})};
 })();
