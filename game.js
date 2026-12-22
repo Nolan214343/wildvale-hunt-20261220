@@ -249,8 +249,8 @@
     const status=text=>document.querySelectorAll('[data-quality-status]').forEach(node=>node.textContent=text);
     if(mode==='high'&&graphicsQuality!=='high'){
       WildvaleDownloads.begin();status('正在下载进入高清所需资源…');if(menu==='start')$('startBtn').disabled=true;
-      hdLoading ||= (window.WildvaleHD?Promise.resolve():new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='hd-pack.js'+packVersion;script.onload=()=>window.WildvaleHD?resolve():reject(new Error('高清包初始化失败'));script.onerror=()=>{script.remove();reject(new Error('高清包下载失败'));};document.head.appendChild(script);})).then(()=>{WildvaleDownloads.complete('hd-pack.js');return window.WildvaleHD.preload();});
-      try{await hdLoading;}catch(error){hdLoading=null;if(preferredQuality==='high'){WildvaleDownloads.failed();status('高清包加载失败，可重试或选择普通。');}console.warn(error);return;}
+      hdLoading ||= WildvaleDownloads.loadScript('hd-pack.js',()=>!!window.WildvaleHD).then(()=>window.WildvaleHD.preload());
+      try{await hdLoading;}catch(error){hdLoading=null;if(preferredQuality==='high'){WildvaleDownloads.failed(error);status('高清脚本暂未下载完成，可重试或选择普通。');}console.warn(error);return;}
       if(preferredQuality!==mode)return;
     }
     if(graphicsQuality!==mode)resetPerformance();graphicsQuality=mode;try{localStorage.setItem(QUALITY_KEY,mode);}catch(_){}
