@@ -738,6 +738,27 @@
   }
   const rawInventoryMaterials=new Set(['wood','stone','copper','iron','crystal','silver','amethyst','starCrystal','aquamarine','obsidian','firestone','sulfur','coal','plantFeed','sleepHerb']);
   const processedInventoryMaterials=new Set(['powder','ammo','copperIngot','ironIngot','steam','steel','power','beltKit','pipeKit','cableKit','sleepDart','saddle','medicine']);
+  let selectedInventoryMaterial=null;
+  function updateMaterialDetail(row=null){
+    if(selectedInventoryMaterial)selectedInventoryMaterial.setAttribute('aria-pressed','false');
+    selectedInventoryMaterial=row;
+    if(row){row.setAttribute('aria-pressed','true');$('materialDetailName').textContent=row.querySelector('b').previousElementSibling.textContent;$('materialDetailSource').textContent=row.querySelector('small').textContent;}
+    show('materialDetail',Boolean(row));
+  }
+  function bindMaterialCards(){
+    const list=$('materialList');
+    for(const row of list.querySelectorAll('.material-grid>div')){
+      const counter=row.querySelector('b'),name=counter.previousElementSibling.textContent;
+      const key=counter.id.startsWith('regionalMat-')?counter.id.slice(12):counter.id.slice(3,4).toLowerCase()+counter.id.slice(4);
+      const icon=globalThis.WildvaleMaterialIcons?.get(key,name);
+      if(icon){const symbol=row.querySelector('.material-symbol');symbol.classList.add('illustrated-material');symbol.style.backgroundImage=`url("${icon}")`;}
+      row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-pressed','false');row.setAttribute('aria-controls','materialDetail');
+      row.title=row.querySelector('small').textContent;
+    }
+    const select=event=>{const row=event.target.closest('.material-grid>div');if(!row)return;updateMaterialDetail(selectedInventoryMaterial===row?null:row);};
+    list.addEventListener('click',select);
+    list.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();select(event);}});
+  }
   function refreshInventoryFilter(){
     const filter=$('materialFilter').value,query=$('materialSearch').value.trim().toLowerCase();let owned=0,visible=0,total=0;
     for(const row of $('materialList').querySelectorAll('.material-grid>div')){
@@ -746,8 +767,10 @@
       const category=row.dataset.marineMaterial||rawInventoryMaterials.has(key)?'raw':processedInventoryMaterials.has(key)?'crafted':'loot';
       const quantity=Number(count.textContent)||0,available=!row.classList.contains('hidden')&&!row.parentElement.classList.contains('hidden');
       row.dataset.materialCategory=category;row.dataset.owned=String(quantity>0);
+      row.setAttribute('aria-label',`${count.previousElementSibling.textContent}，${quantity}，${row.querySelector('small').textContent}`);
       const matches=(filter==='all'||filter==='owned'&&quantity>0||filter===category)&&(!query||row.textContent.toLowerCase().includes(query));
       row.classList.toggle('material-filtered',!matches);
+      if(row===selectedInventoryMaterial&&!(matches&&available))updateMaterialDetail();
       if(available){total++;if(quantity>0)owned++;if(matches)visible++;}
     }
     $('materialStackCount').textContent=`${owned}/${total} 种`;
@@ -791,7 +814,7 @@
     }
     const visibleRecipes=[...document.querySelectorAll('.workshop-content [data-workshop-panel]:not(.hidden) .recipe:not(.hidden)')];
     $('progressStock').textContent=workshopTab==='tech'?`${techEras.filter(era=>equipment[era.id]).length}/${techEras.length} 个时代已进入 · 选择节点查看配方`:`${visibleRecipes.filter(card=>card.dataset.recipeState==='ready').length} 项可制作 · ${visibleRecipes.length} 项配方`;
-    $('workshopStatus').textContent=message||'材料与工作台进度自动保存。';
+    $('workshopStatus').textContent=message;
   }
   function craftGear(key){const recipe=recipes[key],target=recipeTool(key);if(target&&recipeOwned(key)&&tool!==target&&equipTool(target)){refreshWorkshop(`已装备 ${toolDisplayName(target)}`);saveWorld();return true;}
     if(!canCraft(key)){refreshWorkshop('无法制作，请检查材料、工作台和当前位置。');return false;}
@@ -1519,7 +1542,7 @@
   function toggleCameraMode(){setCameraMode(cameraMode==='first'?'third':'first');}
   function bind(){$('ownedTools').addEventListener('click',event=>{const button=event.target.closest('[data-equip-tool]');if(button&&equipTool(button.dataset.equipTool)){refreshWorkshop();saveWorld();}});for(const button of document.querySelectorAll('[data-camera-mode]'))button.addEventListener('click',()=>setCameraMode(button.dataset.cameraMode));
     $('mobileFullscreen').addEventListener('click',toggleMobileFullscreen);
-    buildTechTree();buildPetGearUI();buildRegionalMaterialUI();factory.bind();bindPets();$('openFactory').addEventListener('click',()=>setMenu('factory'));$('closeFactory').addEventListener('click',()=>setMenu('play'));$('factoryInventory').addEventListener('click',()=>setMenu('workshop'));
+    buildTechTree();buildPetGearUI();buildRegionalMaterialUI();bindMaterialCards();factory.bind();bindPets();$('openFactory').addEventListener('click',()=>setMenu('factory'));$('closeFactory').addEventListener('click',()=>setMenu('play'));$('factoryInventory').addEventListener('click',()=>setMenu('workshop'));
     for(const tab of document.querySelectorAll('[data-workshop-tab]'))tab.addEventListener('click',()=>selectWorkshop(tab.dataset.workshopTab));$('materialSearch').addEventListener('input',refreshInventoryFilter);$('materialFilter').addEventListener('change',refreshInventoryFilter);
     $('startBtn').addEventListener('click',begin);$('resume').addEventListener('click',()=>setMenu('play'));$('restart').addEventListener('click',restart);$('newWorld').addEventListener('click',restart);$('randomSeed').addEventListener('click',()=>{$('seedInput').value=randomSeed();$('seedInput').setCustomValidity('');});$('seedInput').addEventListener('input',()=>$('seedInput').setCustomValidity(''));$('saveNow').addEventListener('click',saveWorld);$('openGuide').addEventListener('click',()=>{guideFrom='pause';setMenu('guide');});$('closeGuide').addEventListener('click',()=>setMenu(guideFrom));$('closeMap').addEventListener('click',()=>setMenu('play'));$('mapDepth').addEventListener('change',drawMap);$('mapScale').addEventListener('change',drawMap);$('closeWorkshop').addEventListener('click',()=>setMenu('play'));
     for(const button of document.querySelectorAll('button[data-control-mode]'))button.addEventListener('click',()=>selectControlMode(button.dataset.controlMode));for(const button of document.querySelectorAll('button[data-graphics-quality]'))button.addEventListener('click',()=>selectGraphicsQuality(button.dataset.graphicsQuality));bindTouch();$('startExport').addEventListener('click',exportWorld);$('pauseExport').addEventListener('click',exportWorld);$('startImport').addEventListener('click',()=>$('saveFile').click());$('saveFile').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';await importWorld(file);});
