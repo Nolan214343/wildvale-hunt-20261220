@@ -240,3 +240,9 @@ body[data-control-mode="mobile"][data-orientation="landscape"] .pets-dialog{max-
 .recipe[data-gear-species]:not(.hidden){display:flex;flex-direction:column}.recipe[data-gear-species] .pet-gear-stock{margin-top:auto}
 #weatherStatus{font-size:11px;line-height:1.1;color:#f2efdf;letter-spacing:.08em;white-space:nowrap}#weatherStatus[data-severe="true"]{color:#ffd1a1}body[data-control-mode="mobile"] #weatherStatus{font-size:9px;letter-spacing:0}
 .fauna-guide{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;text-align:left}.fauna-guide h3{color:var(--gold);font-size:15px;margin:0 0 8px}.fauna-guide #faunaGuide,.fauna-guide #caveFaunaGuide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;font-size:12px}.fauna-guide p{color:#c4d3bd!important;background:#21382c;padding:7px 8px;margin:0!important;line-height:1.45}.fauna-guide #caveFaunaGuide{margin-top:8px}@media(max-width:570px){.fauna-guide #faunaGuide,.fauna-guide #caveFaunaGuide{grid-template-columns:1fr}}
+
+/* 随身工具与基础制作置于背包首页，便于新世界直接开始制作。 */
+.starter-section{margin:0 0 16px}.starter-heading{display:flex;align-items:center;gap:12px;margin-bottom:12px}.starter-heading h3{margin:0;flex:none}
+.owned-tools{display:flex;gap:6px;flex-wrap:wrap}.owned-tools button{width:auto;min-width:62px;padding:7px 10px;margin:0;background:#283d31;border:1px solid var(--line);box-shadow:none;font-size:13px;color:var(--ink)}
+.owned-tools button[aria-pressed="true"]{background:#edc989;color:#26362a;border-color:#f8e2ac}.starter-section .recipe{border-color:#657355;background:#293e31}
+@media(max-width:760px){.starter-heading{align-items:flex-start;flex-direction:column;gap:6px}.owned-tools button{min-width:52px;padding:6px 8px;font-size:12px}}
