@@ -421,3 +421,117 @@ body[data-control-mode="mobile"][data-orientation="landscape"] #workshop .worksh
   #workshop .progress-stock{min-height:24px;margin-bottom:8px;padding:4px 7px;font-size:11px}
   #workshop .workshop-footer{padding-top:4px}#workshop #closeWorkshop{min-width:94px;padding:5px 8px}
 }
+
+/* 写实道具图集共用背包、工坊、科技树及游戏内状态界面。 */
+.ui-item-icon{display:inline-block;flex:none;width:32px;height:32px;background-image:var(--item-art);background-position:center;background-size:contain;background-repeat:no-repeat;filter:drop-shadow(0 2px 2px #090c0bb0);vertical-align:middle}
+#workshop .workshop-tabs button{display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 8px;min-height:40px}
+#workshop .workshop-tabs .ui-item-icon{width:25px;height:25px}
+#workshop .owned-tools{max-height:106px;gap:5px}
+#workshop .owned-tools button{display:flex;align-items:center;gap:5px;padding:4px 7px;min-height:36px;font-size:11px}
+#workshop .owned-tools .ui-item-icon{width:29px;height:29px}
+#workshop .equipment-slot{position:relative;min-width:0;gap:3px;padding:4px 1px;font-size:11px}
+#workshop .equipment-slot .ui-item-icon{width:100%;max-width:40px;height:35px}
+#workshop .equipment-slot[data-owned="false"] .ui-item-icon{opacity:.66;filter:saturate(.65) drop-shadow(0 1px 2px #0009)}
+#workshop .equipment-slot small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#workshop .equipment-slot[data-owned="true"]::after{content:"✓";position:absolute;top:2px;right:4px;color:#c9e3a7;font-size:12px;font-weight:700}
+#workshop .recipe{background:linear-gradient(155deg,#353439,#252b2a);padding:9px;min-height:0;gap:7px}
+#workshop .recipe .eyebrow{display:none}
+.recipe-illustration{display:grid;position:relative;grid-template-columns:65px minmax(0,1fr);align-items:center;gap:8px;min-height:66px;padding-right:17px}
+.recipe-illustration>.ui-item-icon{width:63px;height:63px}
+#workshop .recipe .recipe-illustration h4{margin:0;font-size:15px;line-height:1.3;color:#f4e8d5}
+#workshop .recipe .recipe-info{position:absolute;right:0;top:0;width:20px;height:20px;min-width:0;min-height:0;padding:0;border-radius:50%;border:1px solid #8b908168;background:#202625;color:#c4c8bd;font-size:12px;font-weight:650;line-height:1}
+#workshop .recipe .recipe-info[aria-expanded="true"]{background:#c5a16a;color:#222}
+#workshop .recipe .recipe-info:hover{background:#c5a16a;color:#202620}
+.recipe-output{position:absolute;bottom:0;left:39px;padding:2px 4px;background:#16201fe8;color:#ead2a1;border:1px solid #8a88635e;border-radius:2px;font-size:10px;line-height:1.1}
+#workshop .recipe p[hidden]{display:none!important}
+#workshop .recipe p{padding:7px 8px;background:#1c2423;border-left:2px solid #baa06d7a;margin:0;color:#c7d1bd;font-size:12px;line-height:1.45}
+#workshop .recipe-cost{gap:4px;margin:auto 0 0;align-items:stretch}
+#workshop .cost-item{display:flex;align-items:center;justify-content:space-between;gap:3px;min-width:0;padding:3px 5px;flex:1 1 50px;min-height:28px}
+.cost-item>.ui-item-icon{width:23px;height:23px;flex:none}
+.cost-item>.cost-label{display:none}
+#workshop .recipe[data-details="true"] .cost-label{display:inline;overflow-wrap:anywhere}
+#workshop .recipe[data-details="true"] .cost-item{flex:1 0 100%}
+#workshop .recipe>button{margin:0;min-height:32px;flex:none}
+#workshop .recipe .pet-gear-stock{margin:0;line-height:1.2}
+.pet-gear-heading{display:flex;align-items:center;gap:8px}
+.pet-gear-heading .ui-item-icon{width:43px;height:43px}
+
+/* 时代图章和双列科技节点，边框与角标分别标识进度和研发条件。 */
+#workshop .tech-tree{gap:7px;align-items:stretch}
+#workshop .tech-stage{padding:8px;gap:0;background:linear-gradient(150deg,#303438,#242a2a);border-radius:4px}
+#workshop .tech-stage-heading{display:grid;grid-template-columns:47px minmax(0,1fr);grid-template-rows:auto auto;column-gap:6px;row-gap:2px;align-items:center}
+#workshop .tech-stage-heading .ui-item-icon{grid-row:1/3;width:46px;height:46px;filter:drop-shadow(0 2px 2px #0008)}
+#workshop .tech-stage h4{font-size:14px;align-self:end;white-space:normal}
+#workshop .tech-era-state{justify-self:start;padding:1px 4px;font-size:9px;align-self:start}
+#workshop .tech-stage p{margin:5px 0 6px;min-height:0;text-align:center;font-size:11px;line-height:1.35;padding:0;color:#b8c2b8}
+#workshop .tech-progress{margin-bottom:8px}
+#workshop .tech-stage ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0 0 8px}
+#workshop .tech-stage .tech-node{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-height:79px;height:100%;padding:6px 3px;border:1px solid #66716b4d;background:#202525;text-align:center;border-radius:3px;font-size:10px;line-height:1.25}
+#workshop .tech-stage .tech-node .ui-item-icon{width:47px;height:43px;max-width:100%}
+#workshop .tech-stage .tech-node .tech-node-name{min-width:0;overflow-wrap:anywhere}
+#workshop .tech-stage .tech-node b{position:absolute;top:3px;right:4px;font-size:13px;line-height:1;color:#798580}
+#workshop .tech-stage li[data-state="ready"] .tech-node{border-color:#c5a16a;background:#39382b}
+#workshop .tech-stage li[data-state="owned"] .tech-node{border-color:#98ae76;background:#303b30}
+#workshop .tech-stage li[data-state="locked"] .tech-node>.ui-item-icon{opacity:.75}
+#workshop .tech-stage>button{min-height:29px;padding:4px;font-size:11px}
+#workshop[data-active-tab="tech"] .workshop-layout{grid-template-columns:minmax(0,1fr)}
+#workshop[data-active-tab="tech"] .workshop-sidebar{display:none}
+#workshop[data-active-tab="tech"] .tech-tree{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+#workshop[data-active-tab="tech"] .tech-stage{padding:13px;min-height:330px;border-radius:5px}
+#workshop[data-active-tab="tech"] .tech-stage-heading{grid-template-columns:65px minmax(0,1fr);gap:3px 9px}
+#workshop[data-active-tab="tech"] .tech-stage-heading .ui-item-icon{width:63px;height:61px}
+#workshop[data-active-tab="tech"] .tech-stage h4{font-size:19px}
+#workshop[data-active-tab="tech"] .tech-stage ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#workshop[data-active-tab="tech"] .tech-stage .tech-node{min-height:89px;font-size:11px}
+#workshop[data-active-tab="tech"] .tech-stage .tech-node .ui-item-icon{width:54px;height:53px}
+#workshop[data-active-tab="tech"] .tech-stage:not(:last-child)::after{display:block;content:"›";right:-13px;top:39px;width:12px;height:auto;background:none;color:#a59a7f;font-size:20px;line-height:1;text-align:center}
+@media(max-width:980px){#workshop[data-active-tab="tech"] .tech-stage{padding:9px;min-height:285px}#workshop[data-active-tab="tech"] .tech-stage-heading{grid-template-columns:50px minmax(0,1fr);gap:3px 5px}#workshop[data-active-tab="tech"] .tech-stage-heading .ui-item-icon{width:48px;height:48px}#workshop[data-active-tab="tech"] .tech-stage h4{font-size:15px}#workshop[data-active-tab="tech"] .tech-stage ul{grid-template-columns:repeat(2,minmax(0,1fr))}#workshop[data-active-tab="tech"] .tech-stage .tech-node{min-height:72px}#workshop[data-active-tab="tech"] .tech-stage .tech-node .ui-item-icon{width:45px;height:43px}}
+@media(max-width:680px) and (orientation:portrait){#workshop[data-active-tab="tech"] .tech-tree{grid-template-columns:1fr;gap:8px}#workshop[data-active-tab="tech"] .tech-stage{min-height:0}#workshop[data-active-tab="tech"] .tech-stage ul{grid-template-columns:repeat(3,minmax(0,1fr))}#workshop[data-active-tab="tech"] .tech-stage:not(:last-child)::after{display:none}}
+
+/* 战斗信息用图标与短数值，伤势和动作提示仍来自真实战斗状态。 */
+#hud .status{width:244px;padding:9px 12px;background:linear-gradient(150deg,#202728e9,#151c1cdd);border-radius:5px}
+#hud .status .vital{margin:0 0 3px;gap:7px}
+#hud .status .vital>.ui-item-icon{width:27px;height:27px}
+#hud .status .vital>b{width:27px;flex:none;font-size:12px}
+#hud .status .meter{height:9px}
+#hud .status .hud-inventory{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:6px 0 4px;font-size:11px}
+#hud .hud-inventory>span{display:flex;align-items:center;gap:2px;min-width:0;white-space:nowrap}
+#hud .hud-inventory .ui-item-icon{width:23px;height:23px}
+#hud .hud-tool{display:flex;align-items:center;gap:7px;border-top:1px solid #7c8a774d;padding-top:5px;margin-top:3px}
+#hud .hud-tool>.ui-item-icon{width:43px;height:40px}
+#hud .hud-tool #toolMode{flex:1;min-width:0;border:0;padding:0;margin:0;font-size:11px;line-height:1.4}
+#hud .combat-stack .boss{padding:8px 10px;border-radius:5px;background:linear-gradient(140deg,#24292bec,#161d1de3)}
+#hud .boss>.meter{height:8px;margin:5px 0}
+#hud .boss .injuries{gap:4px;margin-top:5px}
+.injury-indicator{display:inline-flex;align-items:center;gap:4px;padding:2px 5px;background:#302b24;border-color:#9e846c62;font-size:11px;line-height:1.35}
+.injury-indicator>.ui-item-icon{width:23px;height:23px}
+#hud #wounds{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+#hud #wounds.hidden{display:none!important}
+#hud #wounds::before,#hud #warning::before{content:"";display:inline-block;flex:none;width:20px;height:20px;background:var(--item-art) center/contain no-repeat;vertical-align:middle}
+#hud .combat-stack #warning:not(.hidden){display:flex;align-items:center;gap:5px;padding:3px 11px;min-height:32px;font-weight:700}
+#hud #warning::before{width:27px;height:27px}
+.factory-build-preview{display:flex;align-items:center;gap:6px}.factory-build-preview>.ui-item-icon{width:50px;height:50px}.factory-build-preview>label{flex:1;min-width:0}
+.factory-grid .factory-cell[data-icon-ready="true"]{background-image:var(--item-art);background-size:76% 76%;background-position:center;background-repeat:no-repeat;align-items:flex-end;justify-content:flex-end;padding:2px;font-size:10px;text-shadow:0 1px 2px #000}
+#factory .factory-dialog.panel{background:linear-gradient(145deg,#2a2f2f,#1c2524);border-color:#89938759}
+#factory .factory-grid{background:#191f20}#factory .factory-grid .factory-cell{background-color:#303a36}#factory .factory-grid .factory-cell.ore-near{background-color:#605a39}#factory .factory-grid .factory-cell.occupied{background-color:#48564c}#factory .factory-grid .factory-cell.blocked{background-color:#252b29}#factory .factory-grid .factory-cell.selected{background-color:#716f4b}
+#factory .factory-machine{background:#28312d}#factory .factory-buffer{background:#1d2624}#factory .factory-key>span{display:inline-flex;align-items:center;gap:3px}#factory .factory-key .ui-item-icon{width:18px;height:18px}
+
+@media(max-width:1100px){#workshop .workshop-tabs button{min-width:100px}#workshop .tech-stage-heading .ui-item-icon{width:45px;height:45px}}
+@media(max-width:680px){#workshop .workshop-tabs button{min-width:93px;font-size:11px}#workshop .workshop-tabs .ui-item-icon{width:22px;height:22px}.recipe-illustration{grid-template-columns:54px minmax(0,1fr);min-height:55px;gap:4px;padding-right:16px}.recipe-illustration>.ui-item-icon{width:52px;height:52px}#workshop .recipe .recipe-illustration h4{font-size:13px}.recipe-output{left:29px}#workshop .recipe-cost{gap:3px}.cost-item>.ui-item-icon{width:22px;height:22px}#workshop .tech-stage .tech-node{min-height:76px}}
+body[data-control-mode="mobile"] #hud .status{width:clamp(148px,38vw,200px);padding:5px 7px}
+body[data-control-mode="mobile"] #hud .status .vital{margin:0;gap:4px}
+body[data-control-mode="mobile"] #hud .status .vital>.ui-item-icon{width:22px;height:22px}
+body[data-control-mode="mobile"] #hud .status .vital>b{width:21px;font-size:10px}
+body[data-control-mode="mobile"] #hud .hud-inventory{margin:3px 0;gap:2px;font-size:9px}
+body[data-control-mode="mobile"] #hud .hud-inventory .ui-item-icon{width:16px;height:16px}
+body[data-control-mode="mobile"] #hud .hud-tool{gap:4px;padding-top:3px;margin-top:2px}
+body[data-control-mode="mobile"] #hud .hud-tool .ui-item-icon{width:30px;height:28px}
+body[data-control-mode="mobile"] #hud .hud-tool #toolMode{font-size:10px}
+body[data-control-mode="mobile"] #hud .injury-indicator>.ui-item-icon{width:19px;height:19px}
+body[data-control-mode="mobile"] #hud .injury-indicator{font-size:10px}
+body[data-control-mode="mobile"][data-orientation="landscape"] #hud .status{width:var(--hud-side)}
+.touch-controls #touchAttack[data-icon-ready="true"],.touch-controls #touchMedicine[data-icon-ready="true"],.touch-controls #touchTool[data-icon-ready="true"]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;line-height:1.1;padding:2px}
+.touch-controls #touchAttack[data-icon-ready="true"]::before,.touch-controls #touchMedicine[data-icon-ready="true"]::before,.touch-controls #touchTool[data-icon-ready="true"]::before{content:"";width:48%;height:46%;min-height:16px;background:var(--item-art) center/contain no-repeat;filter:drop-shadow(0 1px 1px #0008)}
+.touch-controls #touchBag[data-icon-ready="true"]{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;line-height:1.1;font-size:10px;padding:2px}
+.touch-controls #touchBag[data-icon-ready="true"]::before{content:"";width:21px;height:21px;background:var(--item-art) center/contain no-repeat}
+@media(max-height:520px) and (orientation:landscape){#workshop .workshop-tabs button{min-height:32px;min-width:85px;padding:3px 5px}#workshop .workshop-tabs .ui-item-icon{width:20px;height:20px}#workshop .equipment-slot .ui-item-icon{height:25px}#workshop .owned-tools button{min-height:29px;padding:3px 5px}#workshop .owned-tools .ui-item-icon{width:23px;height:23px}#workshop .recipe{padding:7px;gap:5px}.recipe-illustration{grid-template-columns:48px minmax(0,1fr);min-height:49px;gap:5px}.recipe-illustration>.ui-item-icon{width:48px;height:48px}#workshop .recipe .recipe-illustration h4{font-size:12px}#hud .combat-stack .boss{padding:4px 7px}#hud .boss .injuries{margin-top:3px;gap:3px}}
