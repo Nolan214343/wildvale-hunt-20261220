@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>荒脊 · 北岚山谷</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%2323372d'/%3E%3Cpath d='M6 36 19 12l7 13 5-9 11 20z' fill='%23dfbf7b'/%3E%3Cpath d='m16 19 3-7 7 13-7-4z' fill='%23f7ebc8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=d189cc25413403f2">
+  <link rel="stylesheet" href="style.css?v=20bcff65e1710d84">
 </head>
 <body>
   <main id="game" aria-label="荒脊三维山谷"></main>
@@ -26,7 +26,7 @@
   </div>
   <div id="mobileControls" class="touch-controls hidden" aria-label="触屏操作">
     <nav class="touch-menu" aria-label="游戏菜单">
-      <button id="touchPetSkill" type="button" class="hidden">兽技</button><button id="touchMap" type="button">地图</button><button id="touchBag" type="button">物资</button><button id="touchPause" type="button">设置</button>
+      <button id="touchPetSkill" type="button" class="hidden">兽技</button><button id="touchView" type="button">三人称</button><button id="touchMap" type="button">地图</button><button id="touchBag" type="button">物资</button><button id="touchPause" type="button">设置</button>
     </nav>
     <div id="touchStick" class="touch-stick" aria-label="移动摇杆"><div class="stick-guides"></div><div id="touchKnob" class="stick-knob"></div></div>
     <button id="touchRun" class="touch-run" type="button" aria-pressed="false">奔跑</button>
@@ -45,6 +45,7 @@
     <div class="eyebrow">荒脊 · 狩猎暂停</div><h2>设置</h2>
     <div class="control-picker settings-picker"><div class="control-title">操作方式</div><div class="control-options"><button type="button" data-control-mode="desktop" aria-pressed="false">电脑版<small>键盘与鼠标</small></button><button type="button" data-control-mode="mobile" aria-pressed="false">手机版<small>摇杆与触屏</small></button></div></div>
     <div class="control-picker graphics-picker"><div class="control-title">材质包</div><div class="control-options"><button type="button" data-graphics-quality="normal" aria-pressed="true">普通<small>原版画质</small></button><button type="button" data-graphics-quality="high" aria-pressed="false">高清<small>写实模型、动态光影与景深</small></button></div><div class="note" data-quality-status aria-live="polite">普通材质包</div><div class="hd-download hidden" data-hd-download><progress max="1" value="0" aria-label="高清资源下载进度"></progress><div class="note" data-hd-download-label aria-live="polite"></div></div><div class="note" data-performance-status>自动调节渲染性能</div></div>
+    <div class="control-picker"><div class="control-title">镜头视角</div><div class="control-options"><button type="button" data-camera-mode="first" aria-pressed="true">第一人称</button><button type="button" data-camera-mode="third" aria-pressed="false">第三人称</button></div><div class="note">狭窄矿洞自动使用第一人称。</div></div>
     <section class="bindings desktop-only" aria-label="操作键位">
       <h3>操作键位</h3>
       <div class="binding-columns">
@@ -67,6 +68,7 @@
           <div><dt>割伤身体</dt><dd><kbd>鼠标左键</kbd></dd></div>
           <div><dt>跃下巨兽</dt><dd><kbd>空格 / E</kbd></dd></div>
         </dl><h4>界面</h4><dl>
+          <div><dt>切换第一 / 第三人称</dt><dd><kbd>V</kbd></dd></div>
           <div><dt>缩放镜头</dt><dd><kbd>滚轮</kbd></dd></div>
           <div><dt>地图</dt><dd><kbd>M</kbd></dd></div>
           <div><dt>材料 / 装备</dt><dd><kbd>I</kbd></dd></div>
@@ -78,7 +80,8 @@
         </dl></div>
       </div>
     </section>
-    <section class="mobile-only touch-help" aria-label="触屏操作说明"><h3>触屏操作</h3><p>左侧摇杆控制移动，拖动场景调整视角，双指捏合缩放。点按或按住挥刀、挖掘键持续操作。</p><p>互动键用于攀登、采集与营地制作。矿镐可切换掘进方向，竖井可使用上升和下降键。骑乘飞行或深水巨兽时，按住升空、下降或上浮、下潜键控制高度。地图、物资和设置在屏幕右上角。</p><div class="orientation-settings"><button id="mobileFullscreen" class="secondary" type="button">横屏全屏</button><span id="orientationStatus" aria-live="polite">横转手机可自动切换横屏布局。</span></div></section>
+    <section class="mobile-only touch-help" aria-label="触屏操作说明"><h3>触屏操作</h3><p>左侧摇杆控制移动，拖动场景调整视角，双指捏合缩放。点按或按住挥刀、挖掘键持续操作。</p><p>互动键用于攀登、采集与营地制作。矿镐可切换掘进方向，竖井可使用上升和下降键。骑乘飞行或深水巨兽时，按住升空、下降或上浮、下潜键控制高度。视角切换、地图、物资和设置在屏幕右上角。</p><div class="orientation-settings"><button id="mobileFullscreen" class="secondary" type="button">横屏全屏</button><span id="orientationStatus" aria-live="polite">横转手机可自动切换横屏布局。</span></div></section>
+    <div class="note">工具素材：<a href="https://mint.gg/free-3d-models" target="_blank" rel="noopener">Mint（CC0）</a>；石斧、古式枪械和弩：<a href="https://vinish.dev/free-3d-models" target="_blank" rel="noopener">Vinish（CC BY 4.0）</a>，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">许可证</a>。已调整握点与比例。</div>
     <div class="save-settings"><span id="saveStatus" aria-live="polite">世界进度自动保存</span><button class="secondary" id="saveNow">立即保存</button><button class="secondary" id="pauseExport" type="button">导出存档</button></div>
     <div class="settings-actions"><button id="resume">继续狩猎</button><button class="secondary" id="openGuide">猎人指南</button><button class="secondary" id="restart">重新开始</button></div>
   </div></section>
@@ -224,16 +227,17 @@
   <section id="guide" class="veil hidden"><div class="dialog panel guide"><div class="eyebrow">猎人指南</div><h2>北岚生物图鉴</h2><div class="species-guide"><article><h3>岩脊 · 岩甲巨兽</h3><p>杂食，偏爱苔食点，重踏、正面突袭；尾部可断裂，重伤腿提供岩甲。</p></article><article><h3>峰角 · 高地角兽</h3><p>草食，常在草甸活动。直线冲锋、兽角横扫、甩头；左右峰角可以折断。</p></article><article><h3>棘背 · 沼地鳄兽</h3><p>掠食，饥饿时寻找山羚。扑咬、尾扫、翻滚；肩棘与腰棘可破坏。</p></article><article id="regionalGiantArticle" class="hidden"><h3>区域巨兽</h3><div id="regionalGiantGuide"></div></article><article><h3>栖息与冲突</h3><p>巨兽疲惫时回栖息地休息，重伤时尝试逃走。不同种类可能因食物、领地或追逐猎人发生战斗。通过足迹、环境和动物活动寻找它们。地图记录到访过的栖息地。</p></article><article><h3>种群记录</h3><div id="populationGuide"></div><p>成年巨兽结群、护幼；安全且食物充足时繁殖。幼崽逐渐长大，个体死亡会减少种群。</p></article></div><p class="desktop-only">E 攀登与采集，W/S 沿躯体移动，A/D 绕身体，左键挥刀，空格跃下，右键闪避。I 查看材料，营地 E 制作装备。</p><p class="mobile-only">互动键攀登和采集，摇杆沿躯体移动或绕行，割伤键挥刀，跃下键脱离巨兽，闪避键躲避攻击。物资键查看材料，营地互动制作装备。</p><section class="fauna-guide"><h3>地表生物观察</h3><div id="faunaGuide"></div><div id="caveFaunaGuide"></div></section><button id="closeGuide">返回狩猎</button></div></section>
   <section id="map" class="veil hidden"><div class="dialog panel map-dialog"><div class="eyebrow">山谷地形图</div><h2>北岚山谷</h2><label id="mapScaleLabel" class="map-depth hidden">地图比例 <select id="mapScale"><option value="local">附近 360 米</option><option value="region">区域 2 公里</option><option value="world">全域 40 公里</option></select></label><label class="map-depth">地下深度 <select id="mapDepth"><option value="all">全部</option><option value="0">0–25 米</option><option value="25">25–50 米</option><option value="50">50–75 米</option><option value="75">75–100 米</option></select></label><canvas id="mapCanvas" width="540" height="540"></canvas><div class="biome-legend" id="biomeLegend"><span><i style="background:#64805a"></i>松林</span><span><i style="background:#b4ad70"></i>草原</span><span><i style="background:#6c9077"></i>湿地</span><span><i style="background:#9d9a8e"></i>岩岭</span><span><i style="background:#52868c"></i>湖泊</span><span><i style="background:#715044"></i>火山</span><span><i style="background:#cce4ee"></i>严寒雪原</span></div><div class="note"><span id="mapSeed"></span>　北 ↑　<span class="gold">■ 营地与已发现栖息地</span>　<span class="blue">■ 猎人</span><span id="factoryLegend" class="hidden" style="color:#eea46b">　■ 工厂</span><span id="tunnelLegend" class="gold hidden">　■ 已掘通隧道</span><span id="shaftLegend" class="gold hidden">　□ 竖井</span><span id="naturalLegend" class="natural-legend hidden">　<span style="color:#bda4ed">■ 水晶洞</span>　<span style="color:#58b5c2">■ 地下湖泊</span>　<span style="color:#f1814d">■ 熔岩洞</span></span></div><button id="closeMap">返回狩猎 [M]</button></div></section>
   <div id="failure" class="veil hidden"><div class="dialog panel"><h2>无法初始化三维场景</h2><p>请使用支持 WebGL 的现代浏览器打开本页面。</p><p id="error"></p></div></div>
-  <script src="vendor/three.min.js?v=d189cc25413403f2"></script>
-  <script src="visual-textures.js?v=d189cc25413403f2"></script>
-  <script src="visuals.js?v=d189cc25413403f2"></script>
-  <script src="world.js?v=d189cc25413403f2"></script>
-  <script src="weather.js?v=d189cc25413403f2"></script>
-  <script src="fauna.js?v=d189cc25413403f2"></script>
-  <script src="factory.js?v=d189cc25413403f2"></script>
-  <script src="hd-assets.js?v=d189cc25413403f2"></script>
-  <script src="hd-transfer.js?v=d189cc25413403f2"></script>
-  <script src="hd-downloads.js?v=d189cc25413403f2"></script>
-  <script src="game.js?v=d189cc25413403f2"></script>
+  <script src="vendor/three.min.js?v=20bcff65e1710d84"></script>
+  <script src="visual-textures.js?v=20bcff65e1710d84"></script>
+  <script src="visuals.js?v=20bcff65e1710d84"></script>
+  <script src="world.js?v=20bcff65e1710d84"></script>
+  <script src="weather.js?v=20bcff65e1710d84"></script>
+  <script src="fauna.js?v=20bcff65e1710d84"></script>
+  <script src="factory.js?v=20bcff65e1710d84"></script>
+  <script src="hd-assets.js?v=20bcff65e1710d84"></script>
+  <script src="hd-transfer.js?v=20bcff65e1710d84"></script>
+  <script src="hd-downloads.js?v=20bcff65e1710d84"></script>
+  <script src="tool-models.js?v=20bcff65e1710d84"></script>
+  <script src="game.js?v=20bcff65e1710d84"></script>
 </body>
 </html>

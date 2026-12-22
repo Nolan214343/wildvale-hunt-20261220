@@ -306,9 +306,10 @@
     mirror.copy(camera,false);mirror.position.copy(camera.position);mirror.position.y=.36-camera.position.y;const direction=camera.getWorldDirection(point());direction.y*=-1;mirror.up.set(0,-1,0);mirror.lookAt(mirror.position.clone().add(direction));mirror.updateMatrixWorld(true);mirror.updateProjectionMatrix();
     const bias=new T.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);uniforms.matrix.value.copy(bias).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
     const target=renderer.getRenderTarget(),oldPlanes=renderer.clippingPlanes,oldShadow=renderer.shadowMap.autoUpdate,oldShadowPending=renderer.shadowMap.needsUpdate,oldSky=sky.position.clone();
+    const held=camera.children.find(n=>n.userData.firstPerson),heldVisible=held?.visible;if(held)held.visible=false;
     for(const m of meshes)m.visible=false;if(beam)beam.visible=false;if(dust)dust.visible=false;sky.position.copy(mirror.position);renderer.clippingPlanes=[new T.Plane(point(0,1,0),-.18)];renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
     const visibility=G.createVisibility(mirror,world,false);for(const chunk of world.stream.active.values())if(chunk.hd?.active)treeLod(chunk,mirror,visibility,false,true);const restore=G.cullChunkInstances(world,visibility);
-    try{renderer.setRenderTarget(reflectionTarget);renderer.clear();renderer.render(scene,mirror);}finally{restore();renderer.setRenderTarget(target);renderer.clippingPlanes=oldPlanes;renderer.shadowMap.autoUpdate=oldShadow;renderer.shadowMap.needsUpdate=oldShadowPending;sky.position.copy(oldSky);for(const m of meshes)m.visible=true;}
+    try{renderer.setRenderTarget(reflectionTarget);renderer.clear();renderer.render(scene,mirror);}finally{if(held)held.visible=heldVisible;restore();renderer.setRenderTarget(target);renderer.clippingPlanes=oldPlanes;renderer.shadowMap.autoUpdate=oldShadow;renderer.shadowMap.needsUpdate=oldShadowPending;sky.position.copy(oldSky);for(const m of meshes)m.visible=true;}
   }
   function caveLight(scene,camera,active,time,raymarch=false){
     if(!active){if(beam)beam.visible=false;if(dust)dust.visible=false;if(spotlight)spotlight.visible=false;return;}

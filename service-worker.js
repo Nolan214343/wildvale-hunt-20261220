@@ -1,5 +1,5 @@
 /* 程序按发布版本缓存，高清大文件按内容指纹缓存，避免每次修改游戏都重复下载。 */
-const CACHE_VERSION='d189cc25413403f2';
+const CACHE_VERSION='20bcff65e1710d84';
 const CACHE_PREFIX='wildvale-web-';
 const CACHE_NAME=CACHE_PREFIX+CACHE_VERSION;
 const HD_CACHE='wildvale-hd-content-v1';
@@ -7,7 +7,7 @@ const root=new URL('./',self.location.href);
 importScripts(new URL('hd-assets.js?v='+CACHE_VERSION,root).href,new URL('hd-transfer.js?v='+CACHE_VERSION,root).href);
 const transfer=self.WildvaleHDTransfer;
 const manifest=self.WildvaleHDManifest.files,coreManifest=self.WildvaleHDManifest.core,hdFiles=Object.keys(manifest);
-const files=['index.html','style.css','visual-textures.js','visuals.js','world.js','weather.js','fauna.js','factory.js','hd-assets.js','hd-transfer.js','hd-downloads.js','game.js','vendor/three.min.js','vendor/LICENSE.txt'];
+const files=['index.html','style.css','visual-textures.js','visuals.js','world.js','weather.js','fauna.js','factory.js','hd-assets.js','hd-transfer.js','hd-downloads.js','tool-models.js','game.js','vendor/three.min.js','vendor/LICENSE.txt'];
 const urls=files.map(file=>{const url=new URL(file,root);url.searchParams.set('v',CACHE_VERSION);return url;});
 const assets=new Map(urls.map(url=>[url.pathname,url.href])),hdPaths=new Map(hdFiles.map(file=>[new URL(file,root).pathname,file])),corePaths=new Map(Object.keys(coreManifest).map(file=>[new URL(file,root).pathname,file]));
 const indexUrl=urls[0];
