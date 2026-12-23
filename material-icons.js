@@ -80,7 +80,13 @@
     "deepWhalePart": "batMembrane",
     "deepWhaleHide": "hornHide",
     "trenchLampPart": "batMembrane",
-    "trenchLampHide": "crocScale"
+    "trenchLampHide": "crocScale",
+    "crystalCore": "starCrystal",
+    "abyssGill": "fishScale",
+    "magmaSting": "lavaScale",
+    "myceliumCore": "glowShell",
+    "karstHorn": "horn",
+    "swampRoyalScale": "crocScale"
   };
   globalThis.WildvaleMaterialIcons = {get(key) {return icons[key] || icons[aliases[key]];}};
 })();
