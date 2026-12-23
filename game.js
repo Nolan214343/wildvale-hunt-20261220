@@ -574,10 +574,13 @@
   const isDead=()=>beast.state==='dead';
   const nearCamp=()=>distance(hunter.root.position,camp)<9;
   const playerCave=()=>{const pos=hunter.root.position;return V.tunnelAt(pos.x,pos.z,pos.y);};
-  const underRoof=()=>Boolean(playerCave()&&!playerCave().openTop);
+  const underRoof=()=>{const pos=hunter.root.position;return Number.isFinite(V.tunnelCeiling(pos.x,pos.z,pos.y));};
   const verticalMode=()=>underRoof()&&['verticalDown','verticalUp'].includes(miningMode);
-  const sideMode=()=>underRoof()?!verticalMode():miningMode==='side';
-  const digDirection=()=>verticalMode()?(miningMode==='verticalUp'?'向上':'向下'):sideMode()?'横向':'向下';
+  // 在深矿坑里对准岩壁时自动进入横向掘进，避免从世界地表开始削除整列岩石。
+  const deepMine=()=>{const pos=hunter.root.position;return V.baseHeight(pos.x,pos.z)-pos.y>=5;};
+  const sideMode=()=>underRoof()?!verticalMode():miningMode==='side'||deepMine()&&pitch<.72;
+  const effectiveMiningMode=()=>verticalMode()?miningMode:sideMode()?'side':'down';
+  const digDirection=()=>effectiveMiningMode()==='verticalUp'?'向上':effectiveMiningMode()==='side'?'横向':'向下';
   const atWorkshop=()=>nearCamp()&&!attached&&!ridingBeast&&Math.abs(hunter.root.position.y-height(hunter.root.position.x,hunter.root.position.z))<1.8;
   const canPocketCraft=()=>!attached&&!ridingBeast&&!ropeClimb;
   const beastDist=()=>distance(hunter.root.position,beast.root.position);
@@ -1080,7 +1083,7 @@
   function toggleHands(){if(!canPocketCraft())return;const next=tool==='hand'?(stowedTool!=='hand'&&toolAvailable(stowedTool)?stowedTool:Object.keys(toolNames).find(name=>name!=='hand'&&toolAvailable(name))||'hand'):'hand';if(next===tool){say('尚未制作工具，可打开背包制作',1.5);return;}equipTool(next);say(tool==='hand'?'收起工具 · 空手采集':'已取出'+toolDisplayName(tool),1.4);}
   function switchTool(){if(ridingBeast?.species.mobility==='dive'&&equipment.sleepBow){firstPersonAction=null;tool=tool==='sleepBow'?(toolAvailable('blade')?'blade':'hand'):'sleepBow';applyEquipment();return;}if(!canPocketCraft())return;const next=nextTool();if(next===tool){say('尚未制作工具，可打开背包制作',1.5);return;}equipTool(next);world.mining.marker.visible=world.mining.wallMarker.visible=false;say('已取出'+toolDisplayName(tool),1.4);}
   function switchMiningMode(){if(!miningActive()||attached)return;if(underRoof()){miningMode=verticalMode()?(miningMode==='verticalDown'?'verticalUp':'side'):'verticalDown';}else miningMode=miningMode==='side'?'down':'side';say(digDirection()+'掘进模式',1.5);}
-  function pickTarget(){const pos=hunter.root.position;if(verticalMode()){const plan=V.shaftPlan(pos,miningMode==='verticalUp'?1:-1);return plan?v3(plan.x,pos.y+.05,plan.z):pos.clone();}if(sideMode()){const plan=V.tunnelPlan(pos,yaw);return plan?v3(plan.x,plan.floor,plan.z):v3(pos.x+Math.sin(yaw)*1.5,pos.y,pos.z+Math.cos(yaw)*1.5);}if(pitch>=.72){if(playerCave()?.openTop)return v3(pos.x,height(pos.x,pos.z),pos.z);const [x,z]=V.snapTerrain(pos.x,pos.z);return ground(x,z);}const dir=camera.getWorldDirection(v3());let hit=null,last=camera.position.clone();
+  function pickTarget(){const pos=hunter.root.position;if(verticalMode()){const plan=V.shaftPlan(pos,miningMode==='verticalUp'?1:-1);return plan?v3(plan.x,pos.y+.05,plan.z):pos.clone();}if(sideMode()){const plan=V.tunnelPlan(pos,yaw);return plan?v3(plan.x,plan.floor,plan.z):v3(pos.x+Math.sin(yaw)*1.5,pos.y,pos.z+Math.cos(yaw)*1.5);}if(pitch>=.72){if(playerCave()&&!underRoof())return v3(pos.x,height(pos.x,pos.z),pos.z);const [x,z]=V.snapTerrain(pos.x,pos.z);return ground(x,z);}const dir=camera.getWorldDirection(v3());let hit=null,last=camera.position.clone();
     if(dir.y<-.04){for(let d=.5;d<zoom+10;d+=.5){const sample=camera.position.clone().addScaledVector(dir,d);if(sample.y<=height(sample.x,sample.z)){let a=last,b=sample;for(let i=0;i<6;i++){const middle=a.clone().lerp(b,.5);if(middle.y>height(middle.x,middle.z))a=middle;else b=middle;}if(distance(pos,b)<5.7&&Math.abs(pos.y-b.y)<4.2)hit=b;break;}last=sample;}}
     if(!hit){const reach=pitch>.6?.35:1.65;hit=pos.clone().add(v3(Math.sin(yaw)*reach,0,Math.cos(yaw)*reach));}const [x,z]=V.snapTerrain(hit.x,hit.z);return ground(x,z);}
   function accessibleOre(ore){const pos=hunter.root.position,covered=[[-.25,-.25],[.25,-.25],[-.25,.25],[.25,.25]].some(([dx,dz])=>{const c=V.tunnelAt(ore.x+dx,ore.z+dz,ore.y);return c&&!c.openTop;});if(covered&&!playerCave())return false;if(!underRoof()&&!covered)return true;
@@ -1100,7 +1103,7 @@
       for(let i=0;i<3;i++)chip.rot[i]+=chip.spin[i]*dt*(chip.settled?.13:1);}
     miningDebris.items=miningDebris.items.filter(chip=>chip.life>0&&distance(pos,chip.pos)<=32);syncMiningDebris();}
   function digPick(target=pickTarget()){
-    const stats=miningStats(),pos=hunter.root.position;if(!stats||ropeClimb||attached||attackCooldown>0||dodge>0||stamina<stats.cost||distance(pos,target)>(stats.range||6))return false;
+    const stats=miningStats(),pos=hunter.root.position,digMode=effectiveMiningMode();if(!stats||ropeClimb||attached||attackCooldown>0||dodge>0||stamina<stats.cost||distance(pos,target)>(stats.range||6))return false;
     if(stats.fuel&&materials[stats.fuel]<=0){say(stats.fuel==='steam'?'蒸汽动力不足，返回蒸汽机补充':'电能不足，返回发电机补充',1.7);return false;}
     const ore=verticalMode()?null:exposedOre(target),knownBefore=world.mining.caverns.filter(c=>c.discovered).length,cavity=playerCave();let impact=target.clone(),normal=v3(0,1,0),stone=0;
     if(!ore&&(V.protectedGround(target.x,target.z)||V.wetGround(target.x,target.z))){say(stats.hand?'这里无法徒手挖掘':'这里无法下镐',1.2);return false;}
@@ -1117,13 +1120,14 @@
       impact.set(plan.x-plan.dx*.98,plan.floor+1.35,plan.z-plan.dz*.98);normal.set(-plan.dx,.12,-plan.dz).normalize();
       if(result==='carved'){mapImage=null;settleExcavatedEntities();stone=2;say('岩壁凿通',1.2);}else say(stats.hand?'徒手凿岩 · 继续敲击':'岩壁 · 再敲击一次',1.15);sound(125,.14,.12);
     }else{
+      if(deepMine()&&target.y>pos.y+1.4){say('朝脚下挖掘，或对准岩壁横向掘进',1.4);return false;}
       const before=V.excavatedDepth(target.x,target.z);
       if(!V.digTerrain(world,target.x,target.z,stats.depth)){say('已经到达可挖掘深度',1.4);return false;}
       const after=Math.min(V.excavatedDepth(target.x,target.z),before+stats.depth*(before>=50?3.2:before>=10?2.4:1));stone=Math.max(0,Math.floor((after+.001)/.6)-Math.floor((before+.001)/.6));mapImage=null;settleExcavatedEntities();sound(stats.hand?82:105,.15,.13);
     }
     if(stone){materials.stone+=stone;say(`石块 +${stone}`,1.3);}
     scatterMiningDebris(impact,normal,ore?.type,cavity&&!cavity.openTop?cavity.floor:null);
-    if(world.mining.caverns.filter(c=>c.discovered).length>knownBefore){mapImage=null;say('岩壁后方出现了天然洞穴！',3.6);sound(360,.42,.1);}if(stats.fuel)materials[stats.fuel]--;attackCooldown=stats.cooldown;attackAnimation=.34;playToolMotion(miningMode);stamina=Math.max(0,stamina-stats.cost);shake=.15;return true;
+    if(world.mining.caverns.filter(c=>c.discovered).length>knownBefore){mapImage=null;say('岩壁后方出现了天然洞穴！',3.6);sound(360,.42,.1);}if(stats.fuel)materials[stats.fuel]--;attackCooldown=stats.cooldown;attackAnimation=.34;playToolMotion(digMode);stamina=Math.max(0,stamina-stats.cost);shake=.15;return true;
   }
   function caveLine(a,b){for(let t=0;t<=1;t+=.1){const x=mix(a.x,b.x,t),z=mix(a.z,b.z,t);if(!V.tunnelAt(x,z,mix(a.y,b.y,t)))return false;}return true;}
   function nearbyCaveAnimal(range=4,alive=true){const pos=hunter.root.position;return world.mining.caveAnimals.filter(animal=>animal.alive===alive&&!animal.looted&&animal.root.visible&&distance(pos,animal.root.position)<=range&&Math.abs(pos.y-animal.root.position.y)<2.6&&caveLine(pos,animal.root.position)).sort((a,b)=>distance(pos,a.root.position)-distance(pos,b.root.position))[0];}
@@ -1166,7 +1170,7 @@
   }
   // 第一人称挥击在工具到达接触关键帧时调用原有采矿、伐木及伤害规则。
   // 枪械立即发射并进入后坐动作，原有冷却时间仍决定使用频率。
-  function toolActionKind(){return treeTarget()?'tree':miningActive()&&!attached?miningMode:attached?'climb':'swing';}
+  function toolActionKind(){return treeTarget()?'tree':miningActive()&&!attached?effectiveMiningMode():attached?'climb':'swing';}
   function toolActionDuration(kind){return kind==='tree'?(axes[tool]||handChop).cooldown:miningActive()&&!attached?miningStats().cooldown:firearms[tool]&&!attached?firearms[tool].cooldown:tool==='steamHammer'?.85:tool==='spear'?.74:.53;}
   function playToolMotion(kind){if(resolvingToolImpact)return;firstPersonAction={tool,kind,elapsed:0,duration:attackCooldown||toolActionDuration(kind),pending:false,attached};}
   function requestToolAttack(){
@@ -1536,7 +1540,7 @@
   }
   function jump(){if(ridingBeast){if(!ridingBeast.species.mobility)dismountPet(true);return;}if(ropeClimb)return;if(attached){detach(true);return;}const pos=hunter.root.position;if(pos.y<=groundLevel(pos.x,pos.z)+.12&&!inWater())vertical=6.1;}
   function startDodge(){if(ropeClimb||attached||ridingBeast||dodge>0||stamina<20||inWater())return;const move=moveVector();dodgeDir=move.lengthSq()>.01?move:v3(Math.sin(hunter.model.rotation.y),0,Math.cos(hunter.model.rotation.y));dodge=.42;stamina-=20;sound(130,.08,.05);}
-  function updateCamera(dt,instant=false){const pos=hunter.root.position;V.updateChunks(world,pos);const cavity=playerCave(),covered=cavity&&!cavity.openTop,deepShaft=!attached&&V.excavatedDepth(pos.x,pos.z)>12&&pos.y<V.baseHeight(pos.x,pos.z)-6,light=world.mining.caveLight;light.visible=Boolean(covered||deepShaft);light.color.setHex(cavity?.natural===undefined?0xffd5a0:V.caveBiomes[world.mining.caverns[cavity.natural].kind].light);light.intensity=equipment.lamp?15:9;light.distance=equipment.lamp?15:8;light.position.copy(pos).y+=1.55;
+  function updateCamera(dt,instant=false){const pos=hunter.root.position;V.updateChunks(world,pos);const cavity=playerCave(),covered=underRoof(),deepShaft=!attached&&V.excavatedDepth(pos.x,pos.z)>12&&pos.y<V.baseHeight(pos.x,pos.z)-6,light=world.mining.caveLight;light.visible=Boolean(covered||deepShaft);light.color.setHex(cavity?.natural===undefined?0xffd5a0:V.caveBiomes[world.mining.caverns[cavity.natural].kind].light);light.intensity=equipment.lamp?15:9;light.distance=equipment.lamp?15:8;light.position.copy(pos).y+=1.55;
     if(ridingBeast?.species.mobility==='dive'&&V.marineAt(pos.x,pos.z)&&pos.y<-10){light.visible=true;light.color.setHex(0x9cd9ef);light.intensity=18;light.distance=26;}
     // 窄隧道自动切换第一人称，镜头固定在猎人眼睛位置，避免背后镜头穿出岩壁。
     if(cameraMode==='first'||covered||deepShaft){const angle=clamp(pitch,-1.22,1.22),dir=v3(Math.sin(yaw)*Math.cos(angle),-Math.sin(angle),Math.cos(yaw)*Math.cos(angle));camera.position.copy(pos).y+=1.59;cameraTarget.copy(camera.position).addScaledVector(dir,3);camera.lookAt(cameraTarget);hunter.model.visible=false;viewTools.visible=!tabletStowedTool&&(!ridingBeast||tool==='sleepBow');const model=viewTools.getObjectByName(modelKey(tool));for(const child of viewTools.children)child.visible=child===model;model.scale.setScalar(tool==='pick'&&equipment.pick?.54:.50);WildvaleTools.poseInView(model,viewTools,tool,hunter.motion,firstPersonAction,time);return;}
@@ -1832,6 +1836,8 @@
     positionMiningVein:i=>{if(!reviewParams.has('miningReview'))throw new Error('采矿检查需要隔离入口');cancelAnimationFrame(animationId);const vein=world.mining.veins[i];teleport(vein.x,vein.z);yaw=0;pitch=1.05;zoom=5.8;beast=selectBeast();updateCamera(1,true);updateMiningAim();updateHud();updateLight();renderScene();},
     miningStep:(steps=24,render=true)=>{if(!reviewParams.has('miningReview'))throw new Error('采矿检查需要隔离入口');for(let i=0;i<steps;i++){updateHunter(.05);updateMiningDebris(.05);}attackCooldown=attackAnimation=0;beast=selectBeast();updateCamera(1,true);updateMiningAim();updateHud();updateLight();if(render)renderScene();},
     miningCamp:()=>{if(!reviewParams.has('miningReview'))throw new Error('采矿检查需要隔离入口');teleport(camp.x+1,camp.z+5);beast=selectBeast();updateCamera(1,true);updateHud();},
+    roofFixture:()=>{if(!reviewParams.has('roofReview'))throw new Error('覆土检查需要隔离入口');const vein=world.mining.veins[0],[x,z]=V.snapTerrain(vein.x,vein.z);V.digTerrain(world,x,z,10);const lip=()=>[4,6,8].flatMap(r=>[[x+r,z],[x-r,z],[x,z+r],[x,z-r]]).map(([x,z])=>({x,z,height:height(x,z)}));const before=lip();for(let i=0;i<3;i++)V.digTerrain(world,x,z,10);const after=lip();teleport(x,z);tool='pick';equipment.basicPick=true;applyEquipment();stamina=100;miningMode='down';cameraMode='first';pitch=.15;for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2]){yaw=angle;if(V.tunnelPlan(hunter.root.position,yaw))break;}updateCamera(1,true);updateMiningAim();updateHud();updateLight();renderScene();return {before,after,depth:V.excavatedDepth(x,z),mode:effectiveMiningMode(),plan:V.tunnelPlan(hunter.root.position,yaw),cuts:V.captureMining(world).cuts};},
+    roofInspect:({ids,floor})=>{if(!reviewParams.has('roofReview'))throw new Error('覆土检查需要隔离入口');const offsets=[.02,.1,.2,.6,1,1.4,1.8,1.9,1.98];return {cuts:V.captureMining(world).cuts,mode:effectiveMiningMode(),cells:ids.map(id=>{const b=V.cellBounds(id),cell=V.tunnelAt(b.cx,b.cz,floor+.05);return {id,openTop:cell?.openTop,partialTop:cell?.partialTop,samples:offsets.flatMap(dx=>offsets.map(dz=>({x:b.x+dx,z:b.z+dz,surface:height(b.x+dx,b.z+dz),ceiling:Number.isFinite(V.tunnelCeiling(b.x+dx,b.z+dz,floor+.05))?V.tunnelCeiling(b.x+dx,b.z+dz,floor+.05):null})))};})};},
     wideTravel:(x,z)=>{if(!reviewParams.has('wideReview'))throw new Error('大地图检查入口无效');cancelAnimationFrame(animationId);teleport(clamp(x,-V.EXTENT+3,V.EXTENT-3),clamp(z,-V.EXTENT+3,V.EXTENT-3));updateCamera(1,true);updateHud();renderScene();return {position:hunter.root.position.toArray(),chunks:V.chunkSnapshot(world),biome:V.biomeAt(hunter.root.position.x,hunter.root.position.z)};},
     wideDig:()=>{if(!reviewParams.has('wideReview'))throw new Error('大地图检查入口无效');const pos=hunter.root.position,vein=world.mining.veins.find(v=>distance(v,pos)<55);if(!vein)throw new Error('附近没有矿脉');const before=V.excavatedDepth(vein.x,vein.z);V.digTerrain(world,vein.x,vein.z,3);mapImage=null;return {x:vein.x,z:vein.z,before,after:V.excavatedDepth(vein.x,vein.z)};},
     wideSnapshot:()=>{if(!reviewParams.has('wideReview'))throw new Error('大地图检查入口无效');return {extent:V.EXTENT,chunks:V.chunkSnapshot(world),remote:[...world.stream.remote],veins:world.mining.veins.map(v=>[v.x,v.z]),caverns:world.mining.caverns.length,herbs:world.herbs.length,food:world.foodSites.length,fauna:fauna.animals.length,territories:world.territories.size,giants:beasts.length,position:hunter.root.position.toArray()};},
