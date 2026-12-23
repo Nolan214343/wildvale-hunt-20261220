@@ -4,6 +4,31 @@
   const T=THREE,V=window.Valley;
   const ids=['hunter','rock','horn','croc','groveApe','tuskBoar','riverSail','lakeShell','ridgeIbex','sandScorpion','emberDrake','frostBear','skywing','abyssFin','reefCrab','tideRay','deepWhale','trenchLamp'];
   const sources=new Map(),pending=new Map(),retryAfter=new Map(),templates=new Map(),instances=new Map(),sourceUsedAt=new Map();
+  const faunaTemplates=new Map(),faunaInstances=new Map();
+  const faunaSources={bison:'american-bison',horse:'przewalskis-horse',rhino:'white-rhinoceros',wolf:'gray-wolf',cat:'leopard',squirrel:'red-squirrel',otter:'river-otter',weasel:'pine-marten',reindeer:'reindeer',deer:'horn',goat:'ridgeIbex',boar:'tuskBoar',gator:'croc',lizard:'emberDrake',fireLizard:'emberDrake',waterLizard:'emberDrake',turtle:'lakeShell'};
+  const faunaSource=def=>def?.id==='scrubFox'?'red-fox':def?.id==='alpineMarmot'?'yellow-bellied-marmot':faunaSources[def?.form]||null;
+  const faunaTints={magmaRhino:0x9e8072,emberLizard:0xe38e6e,scrubAntelope:0xdcc19b,scrubLizard:0xe0c6a6,saltLizard:0xd4c6a9,waterLizard:0x99bd9b,valleyDeer:0xe5cbb6,isleDeer:0xd9bc9d,seaTurtle:0x97bfac};
+  // 根据真实网格的侧面和正面轮廓标注解剖关节。
+  // 四肢依次为髋/肩、膝/肘、踝/腕的纵向位置与高度，范围均为 0 到 1。
+  const faunaProfiles={
+    'american-bison':{height:1.46,center:.5,spread:.25,back:[[.23,.51],[.15,.27],[.16,.045]],front:[[.65,.58],[.55,.24],[.62,.045]],neck:[[.68,.70],[.84,.69]],tail:[[.5,.62,.11],[.5,.46,.06],[.5,.34,.025]]},
+    'przewalskis-horse':{height:1.65,center:.5,spread:.24,back:[[.26,.59],[.18,.31],[.15,.045]],front:[[.60,.61],[.59,.30],[.59,.045]],neck:[[.68,.56],[.84,.78]],tail:[[.5,.66,.12],[.5,.44,.045],[.5,.19,.035]]},
+    'white-rhinoceros':{height:1.44,center:.5,spread:.27,back:[[.23,.48],[.17,.26],[.15,.04]],front:[[.59,.49],[.55,.24],[.55,.04]],neck:[[.69,.62],[.82,.52]],tail:[[.5,.58,.045],[.5,.40,.025],[.5,.28,.016]]},
+    'gray-wolf':{height:1.03,center:.5,spread:.25,back:[[.31,.53],[.25,.30],[.30,.04]],front:[[.67,.57],[.67,.27],[.73,.045]],neck:[[.75,.56],[.85,.72]],tail:[[.5,.57,.26],[.5,.40,.15],[.5,.34,.03]]},
+    'red-fox':{height:.90,center:.5,spread:.25,back:[[.32,.55],[.27,.28],[.30,.04]],front:[[.67,.55],[.67,.29],[.70,.045]],neck:[[.72,.58],[.84,.77]],tail:[[.5,.57,.23],[.5,.28,.12],[.5,.20,.035]]},
+    leopard:{height:.96,center:.33,spread:.19,back:[[.25,.68],[.23,.35],[.28,.055]],front:[[.64,.67],[.63,.33],[.71,.055]],neck:[[.69,.66],[.85,.58]],tail:[[.32,.73,.16],[.68,.60,.08],[.96,.89,.055]]},
+    reindeer:{height:1.72,center:.5,spread:.18,back:[[.17,.44],[.12,.23],[.11,.035]],front:[[.56,.44],[.56,.23],[.59,.035]],neck:[[.66,.43],[.80,.62]],tail:[[.5,.48,.065],[.5,.39,.035],[.5,.35,.015]]},
+    horn:{height:1.53,center:.5,spread:.21,back:[[.17,.48],[.10,.25],[.11,.04]],front:[[.59,.47],[.58,.25],[.61,.04]],neck:[[.67,.49],[.81,.65]],tail:[[.5,.45,.055],[.5,.41,.025],[.5,.34,.015]]},
+    ridgeIbex:{height:1.13,center:.5,spread:.24,back:[[.27,.50],[.20,.26],[.21,.04]],front:[[.60,.50],[.63,.24],[.61,.04]],neck:[[.70,.59],[.85,.72]],tail:[[.5,.61,.15],[.5,.55,.08],[.5,.48,.025]]},
+    tuskBoar:{height:1.06,center:.5,spread:.25,back:[[.23,.51],[.14,.25],[.20,.04]],front:[[.61,.54],[.61,.27],[.62,.04]],neck:[[.69,.64],[.84,.52]],tail:[[.5,.66,.12],[.5,.50,.05],[.5,.40,.02]]},
+    'river-otter':{height:.57,center:.5,spread:.27,back:[[.42,.40],[.39,.20],[.43,.035]],front:[[.72,.44],[.72,.19],[.78,.04]],neck:[[.71,.50],[.85,.75]],tail:[[.5,.29,.38],[.5,.15,.16],[.5,.13,.02]]},
+    'pine-marten':{height:.48,center:.5,spread:.27,back:[[.42,.47],[.37,.20],[.42,.035]],front:[[.70,.52],[.72,.23],[.74,.04]],neck:[[.72,.59],[.85,.77]],tail:[[.5,.48,.34],[.5,.27,.19],[.5,.24,.035]]},
+    'red-squirrel':{height:.70,center:.5,spread:.24,back:[[.58,.31],[.64,.15],[.71,.04]],front:[[.73,.51],[.80,.43],[.89,.41]],neck:[[.66,.55],[.78,.65]],tail:[[.5,.25,.35],[.5,.50,.15],[.5,.86,.33]],upright:true},
+    'yellow-bellied-marmot':{height:.73,center:.58,spread:.23,back:[[.59,.28],[.67,.13],[.73,.04]],front:[[.78,.61],[.80,.48],[.86,.44]],neck:[[.75,.64],[.87,.82]],tail:[[.52,.22,.28],[.40,.16,.10],[.31,.19,.025]],upright:true},
+    croc:{height:.51,center:.5,spread:.31,back:[[.36,.29],[.36,.14],[.39,.04]],front:[[.62,.30],[.65,.13],[.69,.04]],neck:[[.70,.52],[.81,.45]],tail:[[.5,.24,.36],[.5,.17,.16],[.5,.12,.025]]},
+    emberDrake:{height:.56,center:.5,spread:.34,back:[[.50,.39],[.46,.17],[.52,.04]],front:[[.71,.43],[.72,.18],[.78,.04]],neck:[[.75,.52],[.88,.81]],tail:[[.5,.36,.45],[.5,.25,.22],[.5,.20,.025]]},
+    lakeShell:{height:.65,center:.5,spread:.29,back:[[.27,.26],[.25,.13],[.30,.04]],front:[[.65,.30],[.62,.17],[.64,.04]],neck:[[.72,.36],[.89,.34]],tail:[[.5,.26,.10],[.5,.18,.045],[.5,.15,.018]]}
+  };
   let nextPrune=0;
   const point=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
   const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
@@ -376,7 +401,107 @@
     const originals=baseMeshes(animal,id).filter(original=>!keep.has(original)&&!original.userData.libraryModel);
     const data={id,mesh,parts,originals,hidden:[],rig,retargeted:[],triangles:template.triangles,lastUsed:performance.now()};instances.set(root,data);return data;
   }
+  function faunaTemplate(id,source){
+    if(faunaTemplates.has(id))return faunaTemplates.get(id);
+    const profile=faunaProfiles[id],geometry=source.geometry.clone(),box=geometry.boundingBox,size=box.getSize(point()),scale=profile.height/size.y;
+    const centerZ=(profile.front[0][0]+profile.back[0][0])*.5;
+    const origin=point(box.min.x+size.x*profile.center,box.min.y,box.min.z+size.z*centerZ);
+    geometry.translate(-origin.x,-origin.y,-origin.z);geometry.scale(scale,scale,scale);
+    const width=size.x*scale,height=profile.height,length=size.z*scale;
+    const location=(x,y,z)=>point((x-profile.center)*width,y*height,(z-centerZ)*length);
+    const definitions=[],legs=[];
+    const add=(name,parent,position)=>{definitions.push({name,parent,position});return definitions.length-1;};
+    const body=add('body',-1,point());
+    const neck=add('neck',body,location(profile.center,profile.neck[0][1],profile.neck[0][0]));
+    const head=add('head',neck,location(profile.center,profile.neck[1][1],profile.neck[1][0]));
+    const tail=add('tail',body,location(...profile.tail[0])),tailTip=add('tailTip',tail,location(...profile.tail[1]));
+    const tailEnd=location(...profile.tail[2]);
+    for(const [end,joints] of [['back',profile.back],['front',profile.front]])for(const side of [-1,1]){
+      const name=(side<0?'left':'right')+(end==='back'?'Hind':'Fore'),positions=joints.map(([z,y])=>location(profile.center+side*profile.spread,y,z));
+      const upper=add(name+'Upper',body,positions[0]),lower=add(name+'Lower',upper,positions[1]),foot=add(name+'Foot',lower,positions[2]);
+      legs.push({name,upper,lower,foot,positions,side,end});
+    }
+    const positions=geometry.attributes.position,skinIndex=new Uint16Array(positions.count*4),skinWeight=new Float32Array(positions.count*4),p=point();
+    const lineDistance=(p,a,b)=>{const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,dx=p.x-a.x,dy=p.y-a.y,dz=p.z-a.z,t=T.MathUtils.clamp((dx*x+dy*y+dz*z)/Math.max(.000001,x*x+y*y+z*z),0,1);return Math.hypot(dx-x*t,dy-y*t,dz-z*t);};
+    const radius=Math.max(height*.055,width*.36),tailRadius=Math.max(width*.25,height*.055),neckStart=definitions[neck].position,headStart=definitions[head].position,tailStart=definitions[tail].position,tailMiddle=definitions[tailTip].position;
+    for(let i=0;i<positions.count;i++){
+      p.fromBufferAttribute(positions,i);let closest=null,best=Infinity;
+      for(const leg of legs){const [a,b,c]=leg.positions,d=Math.min(lineDistance(p,a,b),lineDistance(p,b,c));if(d<best){best=d;closest=leg;}}
+      const [hip,knee,ankle]=closest.positions;
+      const limb=(1-smooth(hip.y-height*.15,hip.y+height*.07,p.y))*(1-smooth(radius*.85,radius*1.7,best));
+      const lower=1-smooth(knee.y-height*.055,knee.y+height*.07,p.y),foot=1-smooth(ankle.y-height*.025,ankle.y+height*.065,p.y);
+      const tailDistance=Math.min(lineDistance(p,tailStart,tailMiddle),lineDistance(p,tailMiddle,tailEnd));
+      const rear=1-smooth(tailStart.z-length*.08,tailStart.z+length*.035,p.z),tailBlend=rear*(1-smooth(tailRadius,tailRadius*2.3,tailDistance));
+      const endBlend=1-smooth(tailMiddle.z-length*.06,tailMiddle.z+length*.065,p.z);
+      const neckBlend=smooth(neckStart.z-length*.11,neckStart.z+length*.12,p.z)*smooth(neckStart.y-height*.30,neckStart.y-height*.04,p.y);
+      const antler=smooth(headStart.y+height*.10,headStart.y+height*.25,p.y)*smooth(neckStart.z-length*.14,neckStart.z,p.z);
+      const headBlend=Math.max(smooth(headStart.z-length*.11,headStart.z+length*.09,p.z),antler);
+      const unbound=1-limb,withoutTail=unbound*(1-tailBlend),front=Math.max(neckBlend,antler);
+      const candidates=[[closest.upper,limb*(1-lower)],[closest.lower,limb*lower*(1-foot)],[closest.foot,limb*lower*foot],[tail,unbound*tailBlend*(1-endBlend)],[tailTip,unbound*tailBlend*endBlend],[neck,withoutTail*front*(1-headBlend)],[head,withoutTail*front*headBlend],[body,withoutTail*(1-front)]].sort((a,b)=>b[1]-a[1]).slice(0,4);
+      const sum=candidates.reduce((total,pair)=>total+pair[1],0)||1;
+      for(let j=0;j<candidates.length;j++){skinIndex[i*4+j]=candidates[j][0];skinWeight[i*4+j]=candidates[j][1]/sum;}
+    }
+    geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(skinIndex,4));geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(skinWeight,4));geometry.computeBoundingBox();geometry.computeBoundingSphere();
+    const template={id,geometry,material:source.material,variants:new Map(),definitions,legs,height,length,profile,neck,head,tail,tailTip,triangles:source.triangles};faunaTemplates.set(id,template);return template;
+  }
+  function prepareFauna(animal,id){
+    const root=animal.rig.model;if(faunaInstances.has(root))return faunaInstances.get(root);
+    const template=faunaTemplate(id,sources.get(id)),bones=template.definitions.map(def=>{const bone=new T.Bone();bone.name=def.name;return bone;});
+    for(const [i,def] of template.definitions.entries()){
+      const parent=def.parent<0?root:bones[def.parent];bones[i].position.copy(def.position);if(def.parent>=0)bones[i].position.sub(template.definitions[def.parent].position);parent.add(bones[i]);
+    }
+    const inverses=template.definitions.map(def=>new T.Matrix4().makeTranslation(-def.position.x,-def.position.y,-def.position.z));
+    const originals=[];root.traverse(node=>{if(node.isMesh)originals.push(node);});
+    const tint=faunaTints[animal.def.id];if(tint&&!template.variants.has(tint)){const material=template.material.clone();material.color.setHex(tint);template.variants.set(tint,material);}
+    const mesh=new T.SkinnedMesh(template.geometry,template.variants.get(tint)||template.material);mesh.name='写实野生动物 '+id;mesh.userData.libraryModel=true;mesh.castShadow=true;mesh.receiveShadow=true;mesh.boundingSphere=template.geometry.boundingSphere.clone();mesh.boundingSphere.radius*=1.3;mesh.visible=false;root.add(mesh);mesh.bind(new T.Skeleton(bones,inverses),new T.Matrix4());
+    const data={id,mesh,bones,template,originals,hidden:[],active:false,lastUsed:performance.now()};faunaInstances.set(root,data);return data;
+  }
+  // 二连杆逆运动学：支撑脚沿地面向后滑动，摆动脚抬起向前，肘膝连续弯折。
+  function poseFaunaLeg(data,leg,step,lift){
+    const [hip,knee,ankle]=leg.positions,upper=data.bones[leg.upper],lower=data.bones[leg.lower],foot=data.bones[leg.foot];
+    const a=Math.hypot(knee.y-hip.y,knee.z-hip.z),b=Math.hypot(ankle.y-knee.y,ankle.z-knee.z);
+    const restUpper=Math.atan2(knee.z-hip.z,knee.y-hip.y),restLower=Math.atan2(ankle.z-knee.z,ankle.y-knee.y),restLine=Math.atan2(ankle.z-hip.z,ankle.y-hip.y);
+    const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
+    const originalBend=wrap(restUpper-restLine),side=Math.abs(originalBend)>.025?Math.sign(originalBend):leg.end==='front'?1:-1;
+    const dy=ankle.y+lift-hip.y,dz=ankle.z+step-hip.z,angle=Math.atan2(dz,dy),distance=T.MathUtils.clamp(Math.hypot(dy,dz),Math.abs(a-b)+.0001,a+b-.0001);
+    const solved=angle+side*Math.acos(T.MathUtils.clamp((a*a+distance*distance-b*b)/(2*a*distance),-1,1));
+    const bend=Math.atan2(Math.sin(angle)*distance-Math.sin(solved)*a,Math.cos(angle)*distance-Math.cos(solved)*a);
+    upper.rotation.x=wrap(solved-restUpper);lower.rotation.x=wrap(bend-restLower-upper.rotation.x);foot.rotation.x=-upper.rotation.x-lower.rotation.x;
+  }
+  function poseFauna(animal,data){
+    const {template:t,bones}=data,phase=animal.phase||0,walking=animal.alive&&['roaming','fleeing','hunting','wintering'].includes(animal.state),running=['fleeing','hunting'].includes(animal.state),feeding=animal.state==='feeding',sleeping=animal.state==='hibernating',attacking=animal.state==='telegraph';
+    const stride=t.height*(running?.14:.09),lift=t.height*(running?.085:.055),model=animal.rig.model;
+    model.updateWorldMatrix(true,false);
+    for(const leg of t.legs){
+      const cycle=phase+(leg.side<0?0:Math.PI)+(leg.end==='front'?Math.PI*.8:0),uprightFore=t.profile.upright&&leg.end==='front';
+      const step=walking?Math.cos(cycle)*stride:0,ankle=leg.positions[2];let groundOffset=0;
+      if(animal.alive&&animal.def.motion==='land'&&!uprightFore&&!sleeping){const worldFoot=model.localToWorld(ankle.clone().add(point(0,0,step))),size=animal.def.size;groundOffset=T.MathUtils.clamp((V.height(worldFoot.x,worldFoot.z)+.04+ankle.y*size-worldFoot.y)/size,-t.height*.13,t.height*.13);}
+      if(walking&&!uprightFore)poseFaunaLeg(data,leg,step,Math.max(0,Math.sin(cycle))*lift+groundOffset);
+      else if(sleeping&&!uprightFore)poseFaunaLeg(data,leg,leg.end==='front'?t.height*.05:-t.height*.045,t.height*.12);
+      else if(Math.abs(groundOffset)>.012)poseFaunaLeg(data,leg,0,groundOffset);
+      else{bones[leg.upper].rotation.x=uprightFore&&walking?Math.sin(cycle)*.25:0;bones[leg.lower].rotation.x=uprightFore&&feeding?-.25:0;bones[leg.foot].rotation.x=0;}
+    }
+    bones[t.neck].rotation.set(feeding?.39+Math.sin(phase*.55)*.045:attacking?.18:walking?Math.sin(phase*2)*.04:0,walking?Math.sin(phase*.5)*.035:0,0);
+    bones[t.head].rotation.set(feeding?.24+Math.sin(phase*1.6)*.055:attacking?-.13:walking?Math.sin(phase*2+.8)*.055:0,feeding?Math.sin(phase*.4)*.075:0,0);
+    bones[t.tail].rotation.y=animal.alive&&!sleeping?Math.sin(phase*.72)*(walking?.23:.06):.05;bones[t.tailTip].rotation.y=animal.alive&&!sleeping?Math.sin(phase*.72-.6)*.18:0;
+  }
+  function setFauna(animal,active,id){
+    if(!animal.rig)return false;
+    const root=animal.rig.model;
+    if(active&&!sources.has(id)){load(id);return false;}
+    const data=active?prepareFauna(animal,id):faunaInstances.get(root);if(!data)return false;
+    if(active){data.lastUsed=performance.now();sourceUsedAt.set(id,data.lastUsed);if(!data.active){data.hidden=data.originals.filter(mesh=>mesh.visible);for(const mesh of data.hidden)mesh.visible=false;}poseFauna(animal,data);}
+    else{for(const mesh of data.hidden)mesh.visible=true;data.hidden=[];}
+    data.active=active;data.mesh.visible=active;return true;
+  }
+  function faunaSnapshot(animal){
+    const data=animal.rig&&faunaInstances.get(animal.rig.model);if(!data)return null;
+    const weights=data.mesh.geometry.attributes.skinWeight,indices=data.mesh.geometry.attributes.skinIndex,counts={};let error=0;
+    for(let i=0;i<weights.count;i++){let strongest=0,sum=0;for(let j=0;j<4;j++){const weight=weights.getComponent(i,j);sum+=weight;if(weight>weights.getComponent(i,strongest))strongest=j;}error=Math.max(error,Math.abs(1-sum));const name=data.bones[indices.getComponent(i,strongest)].name;counts[name]=(counts[name]||0)+1;}
+    return {source:data.id,triangles:data.template.triangles,joints:data.bones.map(bone=>({name:bone.name,rotation:bone.rotation.toArray().slice(0,3)})),weights:counts,weightError:error};
+  }
   function set(animal,active){
+    const faunaId=faunaSource(animal.def);if(faunaId&&animal.rig)return setFauna(animal,active,faunaId);
     const id=modelId(animal);if(!id)return false;
     const root=id==='hunter'?animal.model:animal.root;
     if(active&&!sources.has(id)){load(id);return false;}
@@ -411,20 +536,24 @@
     for(const [root,data] of instances)if(now-data.lastUsed>(WildvaleVisuals.touchDevice?15000:45000)){
       data.mesh.removeFromParent();for(const part of data.parts)part.removeFromParent();data.rig?.bones[0].removeFromParent();data.mesh.skeleton.dispose();instances.delete(root);
     }
+    for(const [root,data] of faunaInstances)if(now-data.lastUsed>(WildvaleVisuals.touchDevice?15000:45000)){
+      data.mesh.removeFromParent();data.bones[0].removeFromParent();data.mesh.skeleton.dispose();faunaInstances.delete(root);
+    }
     if(!WildvaleVisuals.touchDevice||sources.size<=8)return;
     // 玩家和仍有实例的物种保留在内存，久未遇见的模型从显存释放，返回时直接用网页缓存。
-    const active=new Set([...instances.values()].map(data=>data.id));
+    const active=new Set([...instances.values(),...faunaInstances.values()].map(data=>data.id));
     const stale=[...sourceUsedAt].filter(([id,used])=>id!=='hunter'&&!active.has(id)&&now-used>90000).sort((a,b)=>a[1]-b[1]);
     for(const [id] of stale){
       if(sources.size<=8)break;
       const source=sources.get(id),template=templates.get(id);if(!source)continue;
-      const geometries=new Set([source.geometry,template?.geometry,...(template?.detached.values()||[])]);for(const geometry of geometries)geometry?.dispose();
+      const geometries=new Set([source.geometry,template?.geometry,faunaTemplates.get(id)?.geometry,...(template?.detached.values()||[])]);for(const geometry of geometries)geometry?.dispose();
       for(const material of new Set([source.material,...(template?.partMaterials.values()||[])])){for(const texture of new Set([material.map,material.normalMap,material.roughnessMap,material.metalnessMap]))texture?.dispose();material.dispose();}
-      sources.delete(id);templates.delete(id);sourceUsedAt.delete(id);
+      for(const material of faunaTemplates.get(id)?.variants.values()||[])material.dispose();
+      sources.delete(id);templates.delete(id);faunaTemplates.delete(id);sourceUsedAt.delete(id);
     }
   }
 
-  window.WildvaleLibrary={preload:async()=>{const model=await load('hunter',true);if(location.protocol!=='file:'&&!model)throw new Error('猎人高清模型未下载完成');return [model];},loadAll:()=>Promise.all(ids.map(id=>load(id,true))),set,prune,hunterSnapshot,
+  window.WildvaleLibrary={preload:async()=>{const model=await load('hunter',true);if(location.protocol!=='file:'&&!model)throw new Error('猎人高清模型未下载完成');return [model];},loadAll:()=>Promise.all(ids.map(id=>load(id,true))),set,prune,hunterSnapshot,faunaSnapshot,preloadFauna:def=>{const id=faunaSource(def);return id?load(id,true):Promise.resolve(null);},
     snapshot:()=>({loaded:[...sources.keys()],available:ids.length,triangles:Object.fromEntries([...sources].map(([id,s])=>[id,s.triangles]))})};
 })();
 
