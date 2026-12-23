@@ -96,11 +96,11 @@
   function sinFraction(value){return .5+.5*Math.sin(value*Math.PI*2);}
   function surfaces(){
     if(textures)return textures;
-    textures={ground:surfacePair('ground'),stone:surfacePair('stone'),wood:surfacePair('wood'),skin:surfacePair('skin'),fur:surfacePair('fur'),organic:surfacePair('organic')};textures.bark={...textures.wood};
+    textures={ground:surfacePair('ground'),stone:surfacePair('stone'),wood:surfacePair('wood'),skin:surfacePair('skin'),fur:surfacePair('fur'),organic:surfacePair('organic')};textures.bark={...textures.wood};textures.strata={...textures.stone};
     for(const [kind,asset] of Object.entries(window.WildvalePhotoTextures||{})){
       const pair=textures[kind];if(!pair)continue;pair.waiting=[];
       const loader=new T.TextureLoader();let available=0;
-      const ready=()=>{if(++available!==2)return;pair.photoReady=true;for(const m of pair.waiting)applyPhoto(m,pair,kind);pair.waiting.length=0;};
+      const ready=()=>{if(++available!==2)return;pair.photoReady=true;if(pair.strata){pair.strata.stratumColor.value=pair.photo;pair.strata.stratumNormal.value=pair.normal;pair.strata.stratumNormalStrength.value=.85;}for(const m of pair.waiting)applyPhoto(m,pair,kind);pair.waiting.length=0;};
       const failed=()=>{if(pair.waiting)pair.waiting.length=0;pair.waiting=null;};
       const configure=(texture,color)=>{texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=4;if(color)texture.colorSpace=T.SRGBColorSpace;return texture;};
       pair.photo=configure(loader.load(asset.color,ready,undefined,failed),true);
@@ -116,6 +116,50 @@
     const pair=surfaces()[kind]||surfaces().organic;m.map=pair.color;m.bumpMap=pair.bump;
     m.bumpScale=kind==='stone'?.12:kind==='wood'?.045:kind==='ground'?.17:kind==='skin'?.09:.035;
     if(pair.photoReady)applyPhoto(m,pair,kind);else if(pair.waiting)pair.waiting.push(m);
+    return m;
+  }
+  // 地层以实际开挖深度选材质。平坦的井底和垂直井壁使用同一套岩石投影。
+  function terrainMaterial(options){
+    const m=material(options,'ground'),stone=surfaces().strata;
+    const ordinary=stone.strata??(stone.strata={stratumColor:{value:stone.photoReady?stone.photo:stone.color},stratumNormal:{value:stone.photoReady?stone.normal:stone.bump},stratumRough:{value:stone.bump},stratumNormalStrength:{value:stone.photoReady?.85:0},stratumRoughStrength:{value:0}});
+    let highMaps=null;
+    m.userData.setRockLayerMaps=maps=>{if(highMaps===maps)return;highMaps=maps;m.needsUpdate=true;};
+    m.customProgramCacheKey=()=>`荒脊地层-${highMaps?'高清':'普通'}-${touchDevice?'移动端':'电脑'}`;
+    m.onBeforeCompile=shader=>{
+      const high=Boolean(highMaps);
+      Object.assign(shader.uniforms,high?{stratumColor:{value:highMaps.color},stratumNormal:{value:highMaps.normal},stratumRough:{value:highMaps.rough},stratumNormalStrength:{value:1.05},stratumRoughStrength:{value:1}}:ordinary);
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float terrainDepth;\nvarying float vStratumDepth;\nvarying vec3 vStratumPosition,vStratumNormal;').replace('#include <project_vertex>','#include <project_vertex>\nvStratumDepth=terrainDepth;vStratumPosition=(modelMatrix*vec4(transformed,1.)).xyz;vStratumNormal=normalize(mat3(modelMatrix)*normal);');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+varying float vStratumDepth;
+varying vec3 vStratumPosition,vStratumNormal;
+uniform sampler2D stratumColor,stratumNormal,stratumRough;
+uniform float stratumNormalStrength,stratumRoughStrength;
+vec3 stratumWeights(vec3 n){
+  vec3 w=pow(abs(n),vec3(5.));
+  ${touchDevice?'if(w.x>=w.y&&w.x>=w.z)return vec3(1.,0.,0.);if(w.y>=w.z)return vec3(0.,1.,0.);return vec3(0.,0.,1.);':'return w/max(w.x+w.y+w.z,.0001);'}
+}
+vec3 stratumSample(sampler2D tex,vec3 p,vec3 w){
+  vec3 value=vec3(0.);if(w.x>.005)value+=texture2D(tex,p.zy).rgb*w.x;if(w.y>.005)value+=texture2D(tex,p.xz).rgb*w.y;if(w.z>.005)value+=texture2D(tex,p.xy).rgb*w.z;return value;
+}`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+vec3 stratumN=normalize(vStratumNormal),stratumUV=vStratumPosition*.55,stratumW=stratumWeights(stratumN);
+float stratumBlend=smoothstep(1.0,2.4,vStratumDepth);
+${high?'stratumBlend=max(stratumBlend,(1.-smoothstep(.26,.79,abs(stratumN.y)))*(1.-smoothstep(.01,.35,vStratumDepth)));':''}
+if(stratumBlend>.005){vec3 rockColor=stratumSample(stratumColor,stratumUV,stratumW);float gray=dot(rockColor,vec3(.2126,.7152,.0722));rockColor=mix(rockColor,vec3(gray),.50);diffuseColor.rgb=mix(diffuseColor.rgb,rockColor*1.16,stratumBlend);}`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+if(stratumBlend>.005&&stratumRoughStrength>.0)roughnessFactor=mix(roughnessFactor,clamp(stratumSample(stratumRough,stratumUV,stratumW).r*roughnessFactor+.065,.16,1.),stratumBlend*stratumRoughStrength);`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+if(stratumBlend>.005&&stratumNormalStrength>.0){
+  vec3 delta=vec3(0.);
+  if(stratumW.x>.005){vec3 n=texture2D(stratumNormal,stratumUV.zy).xyz*2.-1.;delta+=vec3(0.,n.y,n.x)*stratumW.x;}
+  if(stratumW.y>.005){vec3 n=texture2D(stratumNormal,stratumUV.xz).xyz*2.-1.;delta+=vec3(n.x,0.,n.y)*stratumW.y;}
+  if(stratumW.z>.005){vec3 n=texture2D(stratumNormal,stratumUV.xy).xyz*2.-1.;delta+=vec3(n.x,n.y,0.)*stratumW.z;}
+  delta-=stratumN*dot(delta,stratumN);
+  vec3 detail=normalize(mat3(viewMatrix)*normalize(stratumN+delta*stratumNormalStrength));
+  if(dot(normal,normalize(mat3(viewMatrix)*stratumN))<0.)detail=-detail;
+  normal=normalize(mix(normal,detail,stratumBlend));
+}`);
+    };
     return m;
   }
   function planarUV(geometry,scale=.52){
@@ -467,5 +511,5 @@
       pass(postMaterial,null);
     }};return pipeline;
   }
-  window.WildvaleVisuals={touchDevice,tabletDevice,fitMobileTexture,material,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,createVisibility,SceneVisibility,cullChunkInstances,cullOccludedMeshes,releaseVisibility,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline,windMaterial,updateWind,windSnapshot:()=>({time:windUniforms.windTime.value,strength:windUniforms.windStrength.value})};
+  window.WildvaleVisuals={touchDevice,tabletDevice,fitMobileTexture,material,terrainMaterial,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,createVisibility,SceneVisibility,cullChunkInstances,cullOccludedMeshes,releaseVisibility,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline,windMaterial,updateWind,windSnapshot:()=>({time:windUniforms.windTime.value,strength:windUniforms.windStrength.value})};
 })();

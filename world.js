@@ -277,11 +277,11 @@
   function rock(parent,m,pos,s,r){return shape(parent,geo.rock,m,pos,s,r);}
   function body(parent,m,pos,s,r){return shape(parent,geo.body,m,pos,s,r);}
   function beam(parent,m,a,b,width,taper=false){const av=new T.Vector3(...a),bv=new T.Vector3(...b),delta=bv.clone().sub(av),pos=av.clone().add(bv).multiplyScalar(.5);const o=shape(parent,taper?geo.cone:geo.cyl,m,pos.toArray(),[width,delta.length(),width]);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return o;}
-  function terrainColor(x,z,h){const depth=excavatedDepth(x,z);if(depth>.06){const soil=new T.Color(0x8a674b).lerp(new T.Color(0x655e54),clamp((depth-1.6)/5,0,1));return soil.lerp(new T.Color(0xa28b72),noise(x*.19+17,z*.19+48)*.25);}
+  function terrainColor(x,z,h,depth=0){if(depth>.06){const grain=noise(x*.19+17,z*.19+48),soil=new T.Color(0x8a674b).lerp(new T.Color(0xa28b72),grain*.25),stone=new T.Color(0x949795).lerp(new T.Color(0x747b7d),grain*.55);return soil.lerp(stone,smooth((depth-1)/1.4));}
     const id=biomeAt(x,z,h),extreme=id==='volcano'||id==='frost',biome=worldSeed===null&&!extreme?null:biomes[id];if(seaBiomes.includes(id)){const bed={shallowSea:0xa49a70,reef:0x7d8771,openSea:0x647d78,deepSea:0x485c67,trench:0x383e4c};return new T.Color(bed[id]).lerp(new T.Color(biome.light),noise(x*.12+51,z*.11+18)*.22);}const c=new T.Color(biome?biome.color:0x779255).lerp(new T.Color(biome?biome.light:0xa9ae76),noise(x*.029+51,z*.027+18));if(!extreme){if(terrainVersion===1||id==='rock')c.lerp(new T.Color(0x989d94),clamp((h-14)/18,0,1));const d=pathDistance(x,z);c.lerp(new T.Color(0xc1ab7d),1-smooth((d-1.7)/2.3));if(h<2.5)c.lerp(new T.Color(0xc8b181),1-clamp(h/2.5,0,1));}return c;}
   function buildWorld(scene){
     const generated=worldSeed!==null,rng=rand(generated?worldSeed^0x7f4a7c15:19341);const R=(a,b)=>mix(a,b,rng());const world=group(scene);const obstacles=[], herbs=[], tracks=[];
-    const stream={root:group(world),active:new Map(),layouts:new Map(),treeLayouts:new Map(),forestChanges:new Map(),forestPicked:new Set(),created:0,released:0,center:null,terrainMaterial:G?G.material({vertexColors:true,roughness:.96,flatShading:false},'ground'):new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})};
+    const stream={root:group(world),active:new Map(),layouts:new Map(),treeLayouts:new Map(),forestChanges:new Map(),forestPicked:new Set(),created:0,released:0,center:null,terrainMaterial:G?G.terrainMaterial({vertexColors:true,roughness:.96,flatShading:false}):new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})};
     stream.root.name='区块场景';
     // 远景山峰不再创建网格，但保留过去版本的随机数序列，确保矿脉、资源和种群位置不变。
     for(let i=0;i<28;i++){R(224,264);R(65,115);R(35,58);R(-16,16);for(let j=0;j<10;j++)R(.82,1.3);R(-17,17);R(0,PI);}
@@ -446,8 +446,9 @@
   function* cellsInChunk({gx,gz,w,h}){for(let z=gz;z<gz+h;z++)for(let x=gx;x<gx+w;x++){const id=z*CELL_SIZE+x;for(const cell of layersAt(id))yield [id,cell];}}
   function clipSurfaceTriangle(points,limit){const polygon=[];for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],insideA=a[1]>=limit,insideB=b[1]>=limit;if(insideA)polygon.push(a);if(insideA!==insideB){const t=(limit-a[1])/(b[1]-a[1]);polygon.push([mix(a[0],b[0],t),limit,mix(a[2],b[2],t)]);}}return polygon;}
   function updateChunkTerrain(world,chunk){const {gx,gz,w,h}=chunk.bounds,stride=w+1,geometry=chunk.terrain.geometry,positions=geometry.attributes.position,colors=geometry.attributes.color,baseCount=(w+1)*(h+1);let vertex=0;
-    for(let z=0;z<=h;z++)for(let x=0;x<=w;x++){const wx=(gx+x)*TERRAIN_STEP-EXTENT,wz=(gz+z)*TERRAIN_STEP-EXTENT,y=naturalHeight(wx,wz)-(terrainCuts.get(gridIndex(gx+x,gz+z))||0),color=terrainColor(wx,wz,y);positions.setXYZ(vertex,wx,y,wz);colors.setXYZ(vertex,color.r,color.g,color.b);vertex++;}
-    const indices=[],extraPositions=[],extraColors=[];
+    const baseDepths=new Float32Array(baseCount);
+    for(let z=0;z<=h;z++)for(let x=0;x<=w;x++){const wx=(gx+x)*TERRAIN_STEP-EXTENT,wz=(gz+z)*TERRAIN_STEP-EXTENT,depth=terrainCuts.get(gridIndex(gx+x,gz+z))||0,y=naturalHeight(wx,wz)-depth,color=terrainColor(wx,wz,y,depth);positions.setXYZ(vertex,wx,y,wz);colors.setXYZ(vertex,color.r,color.g,color.b);baseDepths[vertex]=depth;vertex++;}
+    const indices=[],extraPositions=[],extraColors=[],extraDepths=[];
     // 斜坡与洞顶相交时按真实地面三角形裁剪，而非直接删去整个地表格子。
     for(let z=0;z<h;z++)for(let x=0;x<w;x++){
       const i=z*stride+x,id=(gz+z)*CELL_SIZE+gx+x;
@@ -458,11 +459,15 @@
         const polygon=clipSurfaceTriangle(triangle.map(j=>[positions.getX(j),positions.getY(j),positions.getZ(j)]),cellTop(partial)+CAVE_OPEN_MARGIN);
         if(polygon.length<3){indices.push(i,i,i);continue;}
         const start=baseCount+extraPositions.length/3;
-        for(const point of polygon){const color=terrainColor(point[0],point[2],point[1]);extraPositions.push(...point);extraColors.push(color.r,color.g,color.b);}
+        for(const point of polygon){const depth=Math.max(0,naturalHeight(point[0],point[2])-point[1]),color=terrainColor(point[0],point[2],point[1],depth);extraPositions.push(...point);extraColors.push(color.r,color.g,color.b);extraDepths.push(depth);}
         for(let j=1;j<polygon.length-1;j++)indices.push(start,start+j,start+j+1);
       }
     }
     const count=baseCount+extraPositions.length/3;
+    // 为插值到每个像素的真实挖掘深度保留顶点属性，防止平坦井底继续套用土壤。
+    let depthAttribute=geometry.getAttribute('terrainDepth');
+    if(!depthAttribute||depthAttribute.count!==count){depthAttribute=new T.BufferAttribute(new Float32Array(count),1);geometry.setAttribute('terrainDepth',depthAttribute);}
+    depthAttribute.array.set(baseDepths);depthAttribute.array.set(extraDepths,baseCount);depthAttribute.needsUpdate=true;
     if(positions.count!==count||geometry.index.count!==indices.length)geometry.dispose();
     if(positions.count!==count){const nextPositions=new Float32Array(count*3),nextColors=new Float32Array(count*3);nextPositions.set(positions.array.subarray(0,baseCount*3));nextColors.set(colors.array.subarray(0,baseCount*3));nextPositions.set(extraPositions,baseCount*3);nextColors.set(extraColors,baseCount*3);geometry.setAttribute('position',new T.BufferAttribute(nextPositions,3));geometry.setAttribute('color',new T.BufferAttribute(nextColors,3));geometry.deleteAttribute('normal');geometry.deleteAttribute('uv');}
     else{positions.array.set(extraPositions,baseCount*3);colors.array.set(extraColors,baseCount*3);positions.needsUpdate=true;colors.needsUpdate=true;}
@@ -642,7 +647,7 @@
       for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){const wx=b.x+b.w*x/n,wz=b.z+b.h*z/n,h=naturalHeight(wx,wz),water=h<.18&&baseHeight(wx,wz)<.18,color=water?new T.Color(0x52868c):terrainColor(wx,wz,h);positions.push(wx,water?.18:h,wz);colors.push(color.r,color.g,color.b);}
       for(let j=0;j<n;j++)for(let i=0;i<n;i++){const k=offset+j*(n+1)+i;indices.push(k,k+n+1,k+1,k+1,k+n+1,k+n+2);}
     }
-    const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);geometry.computeVertexNormals();if(G)G.planarUV(geometry);const mesh=new T.Mesh(geometry,stream.terrainMaterial);mesh.name='飞行低精度地貌';stream.root.add(mesh);stream.flightVista={mesh,center};
+    const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setAttribute('terrainDepth',new T.BufferAttribute(new Float32Array(positions.length/3),1));geometry.setIndex(indices);geometry.computeVertexNormals();if(G)G.planarUV(geometry);const mesh=new T.Mesh(geometry,stream.terrainMaterial);mesh.name='飞行低精度地貌';stream.root.add(mesh);stream.flightVista={mesh,center};
   }
   function releaseChunks(world){updateFlightVista(world,false);for(const id of [...world.stream.active.keys()])unloadChunk(world,id);for(const objects of world.stream.remoteObjects.values())for(const object of objects)world.world.add(object);world.stream.terrainMaterial.dispose();world.stream.water.material.dispose();world.mining.caveMaterial.dispose();}
   function loadedTerrainY(world,x,z){const id=chunkId(x,z),chunk=world.stream.active.get(id);if(!chunk)return null;const {gx,gz,w}=chunk.bounds,ix=Math.round((x+EXTENT)/TERRAIN_STEP)-gx,iz=Math.round((z+EXTENT)/TERRAIN_STEP)-gz;return chunk.terrain.geometry.attributes.position.getY(iz*(w+1)+ix);}

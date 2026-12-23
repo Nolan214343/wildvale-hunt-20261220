@@ -1851,6 +1851,18 @@
       for(const chunk of active){for(const bucket of chunk.instances)for(const [i,record] of bucket.records.entries())if(record.tree){bucket.mesh.getMatrixAt(i,matrix);if(Math.abs(matrix.determinant())>1e-8)visibleTrees.add(record.tree.id);}for(const group of chunk.hd?.groups||[])for(const [i,record] of group.records.entries())if(record.tree&&group.transforms[i].alive)hdTrees.add(record.tree.id);}
       return {tool,held:hunter[modelKey(tool)].visible,equipment:{...equipment},materials:{wood:materials.wood,stone:materials.stone},state:V.captureForest(world),trees:trees.map(tree=>({id:tree.id,x:tree.x,z:tree.z,chunk:tree.chunk,damage:tree.state?.damage||0,wood:tree.state?.wood||0,falling:!!tree.fall,obstacle:world.obstacles.includes(tree.obstacle),stump:!!tree.stump?.visible,logs:!!tree.logs?.visible,normalMesh:visibleTrees.has(tree.id),hdMesh:hdTrees.has(tree.id),scars:tree.state?.scars||[],scarVisible:Boolean(tree.scarRoot?.visible),scarVertices:tree.scarRoot?.children[0]?.geometry.attributes.position.count||0,scarHigh:tree.scarHigh})),pickups:active.flatMap(chunk=>chunk.forestPickups.map(item=>({id:item.id,type:item.type,quantity:item.quantity,visible:item.visual.visible}))),loaded:active.map(chunk=>chunk.id),prompt:prompt()};
     },
+    strataPreview:target=>{
+      if(!reviewParams.has('strataReview'))throw Error('地层检查需要隔离入口');
+      const vein=world.mining.veins[0],[x,z]=V.snapTerrain(vein.x,vein.z);
+      for(let i=0;i<5&&V.excavatedDepth(x,z)<target-.001;i++){
+        const depth=V.excavatedDepth(x,z),multiplier=depth>=50?3.2:depth>=10?2.4:1;
+        if(!V.digTerrain(world,x,z,(target-depth)/multiplier))break;
+      }
+      teleport(x,z,height(x,z)+.025);yaw=0;pitch=1.05;updateCamera(1,true);updateHud();updateLight();renderScene();
+      const chunk=world.stream.active.get(V.chunkId(x,z)),{gx,gz,w}=chunk.bounds,vertex=(Math.round((z+V.EXTENT)/2)-gz)*(w+1)+Math.round((x+V.EXTENT)/2)-gx,geometry=chunk.terrain.geometry;
+      const layer=geometry.getAttribute('terrainDepth'),color=geometry.getAttribute('color'),normal=geometry.getAttribute('normal'),position=geometry.getAttribute('position');
+      return {depth:V.excavatedDepth(x,z),meshDepth:layer.getX(vertex),meshHeight:position.getY(vertex),normalY:normal.getY(vertex),color:[color.getX(vertex),color.getY(vertex),color.getZ(vertex)],vertexCount:position.count,layerCount:layer.count,shader:world.stream.terrainMaterial.customProgramCacheKey(),tunnels:V.captureMining(world).tunnels.length};
+    },
     forestRootReview:(id,action='inspect')=>{
       if(!reviewParams.has('forestReview')||!reviewParams.has('rootReview'))throw Error('根系检查需要隔离入口');
       const tree=[...world.stream.treeLayouts.values()].flat().find(t=>t.id===id);if(!tree)throw Error('未找到树木');

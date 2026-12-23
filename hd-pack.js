@@ -320,6 +320,7 @@ diffuseColor.rgb=mix(motherRock,coloredCrystal,crystalMask);`);
   // 地表陡坡与洞穴按世界坐标三向投影摄影材质，避免百米井壁把原来的平面纹理拉成长条。
   function installMineSurface(material,cave){
     if(!cliffMaps||mineSurfaceBindings.has(material))return;
+    if(!cave&&material.userData.setRockLayerMaps){material.userData.setRockLayerMaps(cliffMaps);mineSurfaceBindings.set(material,{terrainStrata:true});return;}
     const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey;
     mineSurfaceBindings.set(material,{previous,cacheKey});
     material.onBeforeCompile=shader=>{
@@ -359,7 +360,7 @@ if(mineRockBlend>.005){
     material.customProgramCacheKey=()=>`荒脊岩面投影-${cave?'洞内':'陡坡'}-${G.touchDevice?'移动端':'电脑'}`;material.needsUpdate=true;
   }
   function installMineSurfaces(world){if(!cliffMaps){loadCliffMaps();return;}installMineSurface(world.stream.terrainMaterial,false);installMineSurface(world.mining.caveMaterial,true);}
-  function clearMineSurfaces(){for(const [material,state] of mineSurfaceBindings){material.onBeforeCompile=state.previous;material.customProgramCacheKey=state.cacheKey;material.needsUpdate=true;}mineSurfaceBindings.clear();}
+  function clearMineSurfaces(){for(const [material,state] of mineSurfaceBindings){if(state.terrainStrata){material.userData.setRockLayerMaps(null);continue;}material.onBeforeCompile=state.previous;material.customProgramCacheKey=state.cacheKey;material.needsUpdate=true;}mineSurfaceBindings.clear();}
   const sculpted=new Map();
   function detailedGeometry(original){
     if(sculpted.has(original))return sculpted.get(original);
