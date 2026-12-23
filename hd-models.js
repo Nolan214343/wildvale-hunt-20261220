@@ -3,7 +3,7 @@
   'use strict';
   const T=THREE,V=window.Valley;
   const ids=['hunter','rock','horn','croc','groveApe','tuskBoar','riverSail','lakeShell','ridgeIbex','sandScorpion','emberDrake','frostBear','skywing','abyssFin','reefCrab','tideRay','deepWhale','trenchLamp'];
-  const sources=new Map(),pending=new Map(),retryAfter=new Map(),templates=new Map(),instances=new Map();
+  const sources=new Map(),pending=new Map(),retryAfter=new Map(),templates=new Map(),instances=new Map(),sourceUsedAt=new Map();
   let nextPrune=0;
   const point=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
   const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
@@ -25,7 +25,7 @@
     async function texture(index,srgb){
       const image=doc.images[doc.textures[index].source],v=view(image.bufferView),url=URL.createObjectURL(new Blob([new Uint8Array(buffer,v.offset,v.length)],{type:image.mimeType}));
       try{
-        const tex=await new T.TextureLoader().loadAsync(url);tex.flipY=false;tex.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;tex.anisotropy=4;tex.wrapS=tex.wrapT=T.RepeatWrapping;return tex;
+        const tex=await new T.TextureLoader().loadAsync(url);tex.flipY=false;tex.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;tex.anisotropy=4;tex.wrapS=tex.wrapT=T.RepeatWrapping;return WildvaleVisuals.fitMobileTexture(tex,srgb);
       }finally{URL.revokeObjectURL(url);}
     }
     const primitive=doc.meshes[0].primitives[0],m=doc.materials[primitive.material],pbr=m.pbrMetallicRoughness;
@@ -40,7 +40,7 @@
     if(sources.has(id))return Promise.resolve(sources.get(id));
     if(!force&&(retryAfter.get(id)||0)>performance.now())return Promise.resolve(null);
     if(!pending.has(id)){
-      const job=readSource(id).then(source=>{sources.set(id,source);retryAfter.delete(id);return source;}).catch(error=>{console.warn('高清资源库：'+id+' '+error.message);retryAfter.set(id,performance.now()+20000);return null;}).finally(()=>pending.delete(id));
+      const job=readSource(id).then(source=>{sources.set(id,source);sourceUsedAt.set(id,performance.now());retryAfter.delete(id);return source;}).catch(error=>{console.warn('高清资源库：'+id+' '+error.message);retryAfter.set(id,performance.now()+20000);return null;}).finally(()=>pending.delete(id));
       pending.set(id,job);
     }
     return pending.get(id);
@@ -374,7 +374,7 @@
     const keep=new Set();
     if(id!=='hunter')for(const [i,part] of animal.parts.entries())if(!template.removed.has(16+i))for(const original of part.meshes)keep.add(original);
     const originals=baseMeshes(animal,id).filter(original=>!keep.has(original)&&!original.userData.libraryModel);
-    const data={mesh,parts,originals,hidden:[],rig,retargeted:[],triangles:template.triangles,lastUsed:performance.now()};instances.set(root,data);return data;
+    const data={id,mesh,parts,originals,hidden:[],rig,retargeted:[],triangles:template.triangles,lastUsed:performance.now()};instances.set(root,data);return data;
   }
   function set(animal,active){
     const id=modelId(animal);if(!id)return false;
@@ -384,7 +384,7 @@
     if(!data)return false;
     function restoreAttachments(){for(const attachment of data.retargeted){attachment.node.position.copy(attachment.position);attachment.node.quaternion.copy(attachment.rotation);attachment.node.updateMatrixWorld(true);}data.retargeted=[];}
     if(active){
-      data.lastUsed=performance.now();
+      data.lastUsed=performance.now();sourceUsedAt.set(id,data.lastUsed);
       if(!data.active){data.hidden=[];for(const original of data.originals)if(original.visible){original.visible=false;data.hidden.push(original);}}
       if(data.rig){restoreAttachments();poseHunter(animal,data);attachHunterVisuals(animal,data);}
     }else{
@@ -408,8 +408,19 @@
   // 附近的模型才保留蒙皮实例，离开后释放骨骼纹理，资源文件仍由浏览器缓存。
   function prune(){
     const now=performance.now();if(now<nextPrune)return;nextPrune=now+5000;
-    for(const [root,data] of instances)if(now-data.lastUsed>45000){
+    for(const [root,data] of instances)if(now-data.lastUsed>(WildvaleVisuals.touchDevice?15000:45000)){
       data.mesh.removeFromParent();for(const part of data.parts)part.removeFromParent();data.rig?.bones[0].removeFromParent();data.mesh.skeleton.dispose();instances.delete(root);
+    }
+    if(!WildvaleVisuals.touchDevice||sources.size<=8)return;
+    // 玩家和仍有实例的物种保留在内存，久未遇见的模型从显存释放，返回时直接用网页缓存。
+    const active=new Set([...instances.values()].map(data=>data.id));
+    const stale=[...sourceUsedAt].filter(([id,used])=>id!=='hunter'&&!active.has(id)&&now-used>90000).sort((a,b)=>a[1]-b[1]);
+    for(const [id] of stale){
+      if(sources.size<=8)break;
+      const source=sources.get(id),template=templates.get(id);if(!source)continue;
+      const geometries=new Set([source.geometry,template?.geometry,...(template?.detached.values()||[])]);for(const geometry of geometries)geometry?.dispose();
+      for(const material of new Set([source.material,...(template?.partMaterials.values()||[])])){for(const texture of new Set([material.map,material.normalMap,material.roughnessMap,material.metalnessMap]))texture?.dispose();material.dispose();}
+      sources.delete(id);templates.delete(id);sourceUsedAt.delete(id);
     }
   }
 

@@ -675,3 +675,6 @@ body[data-control-mode="mobile"][data-orientation="landscape"] #hud .status{widt
 #workshop .tech-stage li[data-state="owned"] .tech-node{background:#35553bb0;color:#e4f2ce}
 #workshop .tech-stage .tech-node:hover{background:#57654abf;color:#fff6de}
 #workshop .tech-era-state,#workshop .tech-stage>button,#workshop #closeWorkshop{background:#203c34ca;color:#edf2de}
+/* 苹果触屏游玩时避免连续三维重绘触发系统选择及模糊层额外合成。 */
+body[data-control-mode="mobile"] #game,body[data-control-mode="mobile"] #mobileControls{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body[data-control-mode="mobile"][data-graphics-quality="high"] #mobileControls button{backdrop-filter:none;-webkit-backdrop-filter:none;background:#253a30db}

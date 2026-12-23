@@ -13,20 +13,41 @@
   function setPerformance(tier){if(performanceTier!==tier){performanceTier=tier;lastReflectionAt=-Infinity;}}
   let wet=0,waterCount=0,treeCount=0,treeLodCounts=[0,0,0,0],treeTriangles=0,treeFullTriangles=0,treeCullMs=0;
   const version=new URL(document.currentScript.src).search,clips=new Map(),audioSources=new Map();
-  const audioRng=random(97182);let ambienceToken=0,currentAmbience='',lastPosition=null,stepDistance=0,stepIndex=0;
-  function clip(context,name){if(!clips.has(name))clips.set(name,WildvaleDownloads.arrayBuffer('hd-audio/'+name+'.ogg').then(b=>context.decodeAudioData(b)).catch(()=>null));return clips.get(name);}
-  async function playClip(context,name,volume,rate=1,loop=false,token=0){if(!enabled||!context)return;const buffer=await clip(context,name);if(!buffer||!enabled||loop&&token!==ambienceToken)return;const source=context.createBufferSource(),gain=context.createGain();source.buffer=buffer;source.playbackRate.value=rate;source.loop=loop;gain.gain.value=volume;source.connect(gain).connect(context.destination);if(loop)audioSources.set(name,source);source.start();}
-  function stopAmbience(){ambienceToken++;for(const source of audioSources.values())try{source.stop();}catch(_){}audioSources.clear();currentAmbience='';lastPosition=null;stepDistance=0;}
+  const audioRng=random(97182),voices=new Set(),audioRetry=new Map(),decodedClips=new Set();let ambienceToken=0,voiceToken=0,currentAmbience='',lastPosition=null,stepDistance=0,stepIndex=0;
+  async function decodeClip(context,name){
+    // MP3 在较旧的苹果浏览器也可解码，保留原 OGG 作为备用线路。
+    for(const ext of ['mp3','ogg']){const file='hd-audio/'+name+'.'+ext;if(!WildvaleHDManifest.files[file])continue;try{return await context.decodeAudioData(await WildvaleDownloads.arrayBuffer(file));}catch(_){}}
+    return null;
+  }
+  function clip(context,name){
+    if(!clips.has(name)){
+      if((audioRetry.get(name)||0)>performance.now())return Promise.resolve(null);
+      const job=decodeClip(context,name).then(buffer=>{if(!buffer){clips.delete(name);audioRetry.set(name,performance.now()+10000);}else{audioRetry.delete(name);decodedClips.add(name);}return buffer;});
+      clips.set(name,job);
+    }return clips.get(name);
+  }
+  function disconnectVoice(voice){voice.source.disconnect();voice.gain.disconnect();voices.delete(voice);}
+  async function playClip(context,name,volume,rate=1,loop=false,token=ambienceToken,onFailure){
+    if(!enabled||context?.state!=='running')return;
+    const requestedAt=performance.now(),session=voiceToken,buffer=await clip(context,name);
+    if(!enabled||document.hidden||context.state!=='running'||session!==voiceToken||loop&&token!==ambienceToken)return;
+    if(!buffer){if(loop)currentAmbience='';else if(performance.now()-requestedAt<500)onFailure?.();return;}
+    if(!loop&&(performance.now()-requestedAt>450||voices.size>=12))return;
+    let voice;try{const source=context.createBufferSource(),gain=context.createGain();voice={source,gain};source.buffer=buffer;source.playbackRate.value=rate;source.loop=loop;gain.gain.value=volume;source.connect(gain).connect(context.destination);source.onended=()=>{disconnectVoice(voice);if(audioSources.get(name)===voice)audioSources.delete(name);};
+      source.start();voices.add(voice);if(loop)audioSources.set(name,voice);
+    }catch(_){if(voice)disconnectVoice(voice);if(loop)currentAmbience='';else onFailure?.();}
+  }
+  function stopAmbience(all=true){ambienceToken++;if(all)voiceToken++;for(const voice of all?[...voices]:[...audioSources.values()]){try{voice.source.stop();}catch(_){}disconnectVoice(voice);}audioSources.clear();currentAmbience='';lastPosition=null;stepDistance=0;}
   function audioTick(context,pos,playing,condition,covered,inWater,walking){
-    if(!enabled||!playing||!context){if(currentAmbience||lastPosition)stopAmbience();return;}
+    if(!enabled||!playing||context?.state!=='running'){if(currentAmbience||lastPosition)stopAmbience();return;}
     const region=V.biomeAt(pos.x,pos.z),desired=covered?'cave':condition.id==='rain'||condition.id==='storm'?'rain':inWater||V.seaBiomes.includes(region)||region==='coast'?'waves':region==='forest'||region==='riparian'?'forest':'';
-    if(desired!==currentAmbience){stopAmbience();currentAmbience=desired;if(desired)playClip(context,desired,desired==='rain'?.15:.095,1,true,ambienceToken);}
+    if(desired!==currentAmbience){if(currentAmbience)stopAmbience(false);if(desired&&(audioRetry.get(desired)||0)<=performance.now()){currentAmbience=desired;playClip(context,desired,desired==='rain'?.15:.095,1,true,ambienceToken);}}
     if(!walking){lastPosition=null;stepDistance=0;return;}if(lastPosition){const distance=Math.hypot(pos.x-lastPosition.x,pos.z-lastPosition.z);if(distance<3)stepDistance+=distance;else stepDistance=0;}
     lastPosition=pos.clone();if(stepDistance<1.75||inWater)return;stepDistance%=1.75;
     const surface=covered||['rock','volcano'].includes(region)?'concrete':region==='frost'?'snow':'grass',name='footstep_'+surface+'_'+(surface==='snow'?'000':stepIndex++%2?'001':'000');playClip(context,name,.21,.92+audioRng()*.13);
   }
-  function cue(context,freq,volume,mining,beast,firearm){if(!enabled||!context)return false;let name,rate=.88+audioRng()*.15;if(freq===49)name='thunder';else if(freq===83&&beast?.species){const id=beast.species.model||beast.species.id,groups={croc:'roar_01',sail:'roar_01',drake:'roar_01',rock:'roar_02',ape:'roar_02',bear:'roar_02',horn:'howl',ibex:'howl',boar:'howl',wyvern:'roar_03',angler:'roar_03',leviathan:'roar_03',whale:'roar_03'};name=groups[id]||'roar_03';rate=.70+(id.length%5)*.09;}
-    else if(mining&&freq===570)name='impactMetal_heavy_000';else if(mining&&freq<180)name='impactMining_'+(stepIndex++%2?'001':'000');else if(freq===75&&firearm)return false;else if(freq<140)name=freq<70?'impactSoft_heavy_000':'impactPunch_medium_000';else return false;playClip(context,name,Math.min(.48,volume*2.2),rate);return true;}
+  function cue(context,freq,volume,mining,beast,firearm,onFailure){if(!enabled||context?.state!=='running')return false;let name,rate=.88+audioRng()*.15;if(freq===49)name='thunder';else if(freq===83&&beast?.species){const id=beast.species.model||beast.species.id,groups={croc:'roar_01',sail:'roar_01',drake:'roar_01',rock:'roar_02',ape:'roar_02',bear:'roar_02',horn:'howl',ibex:'howl',boar:'howl',wyvern:'roar_03',angler:'roar_03',leviathan:'roar_03',whale:'roar_03'};name=groups[id]||'roar_03';rate=.70+(id.length%5)*.09;}
+    else if(mining&&freq===570)name='impactMetal_heavy_000';else if(mining&&freq<180)name='impactMining_'+(stepIndex++%2?'001':'000');else if(freq===75&&firearm)return false;else if(freq<140)name=freq<70?'impactSoft_heavy_000':'impactPunch_medium_000';else return false;if(!decodedClips.has(name)){clip(context,name);return false;}playClip(context,name,Math.min(.48,volume*2.2),rate,false,ambienceToken,onFailure);return true;}
 
   // 直接构建三角网格，树皮的纵向纹理沿枝干走向展开。
   class MeshBuilder {

@@ -194,14 +194,17 @@
   let graphicsQuality='normal',preferredQuality='normal',hdLoading=null;try{if(localStorage.getItem(QUALITY_KEY)==='high')preferredQuality='high';}catch(_){}
   // 保持材质包选择，根据实际帧时间调节内部渲染负载。
   const performanceTiers=[{scale:1,detail:1,grass:1,shadow:1,shadowInterval:0},{scale:.82,detail:.78,grass:.75,shadow:.75,shadowInterval:65},{scale:.65,detail:.42,grass:.50,shadow:.50,shadowInterval:125},{scale:.48,detail:.12,grass:.32,shadow:.38,shadowInterval:220},{scale:.36,detail:0,grass:.22,shadow:.25,shadowInterval:350}];
+  const mobileGPU=G.touchDevice;let gpuLost=false;
+  const sustainableHD=()=>mobileGPU&&graphicsQuality==='high';
+  const minimumTier=()=>sustainableHD()?(G.tabletDevice?1:2):0;
   let performanceTier=0,frameSamples=0,frameTotal=0,slowWindows=0,fastWindows=0,shadowUpdatedAt=-Infinity,lastMenuRender=-Infinity,lastRenderedMenu='',lastVisibility=null;
-  function resetPerformance(){performanceTier=softwareRenderer?2:controlMode==='mobile'?1:0;frameSamples=frameTotal=slowWindows=fastWindows=0;shadowUpdatedAt=-Infinity;}
+  function resetPerformance(){performanceTier=Math.max(minimumTier(),softwareRenderer?2:controlMode==='mobile'?1:0);frameSamples=frameTotal=slowWindows=fastWindows=0;shadowUpdatedAt=-Infinity;}
   function observePerformance(ms){
     if(document.hidden||ms<=0){frameSamples=frameTotal=slowWindows=fastWindows=0;return;}
     frameTotal+=Math.min(ms,5000);frameSamples++;if(frameTotal<1100||frameSamples<2)return;
     const average=frameTotal/frameSamples;frameTotal=frameSamples=0;
-    if(average>41){slowWindows++;fastWindows=0;if(slowWindows>=1&&performanceTier<performanceTiers.length-1){performanceTier++;slowWindows=0;applyGraphicsQuality();}}
-    else if(average<21){fastWindows++;slowWindows=0;if(fastWindows>=6&&performanceTier>0){performanceTier--;fastWindows=0;applyGraphicsQuality();}}
+    if(average>(sustainableHD()?46:41)){slowWindows++;fastWindows=0;if(slowWindows>=1&&performanceTier<performanceTiers.length-1){performanceTier++;slowWindows=0;applyGraphicsQuality();}}
+    else if(average<(sustainableHD()?36:21)){fastWindows++;slowWindows=0;if(fastWindows>=(sustainableHD()?18:6)&&performanceTier>minimumTier()){performanceTier--;fastWindows=0;applyGraphicsQuality();}}
     else slowWindows=fastWindows=0;
     const fps=Math.round(1000/average),scale=Math.round(renderer.getPixelRatio()*100);document.body.dataset.fps=String(fps);
     for(const node of document.querySelectorAll('[data-performance-status]'))node.textContent=`自动渲染 · ${fps} FPS · 内部分辨率 ${scale}%${softwareRenderer?' · 软件渲染':''}`;
@@ -229,7 +232,10 @@
   const deepCutMaterial=new T.MeshBasicMaterial({color:0x793c31,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   const daySky=new T.Color(0xcbdfe2), nightSky=new T.Color(0x253d60), dayFog=new T.Color(0xa9c7ca), nightFog=new T.Color(0x243a51);
   function say(text,seconds=2){if(silentEcology)return;$('toast').textContent=text;toastTimer=seconds;show('toast',true);}
-  function sound(freq,dur=.15,volume=.07){if(silentEcology)return;try{audioContext ||= new (window.AudioContext||window.webkitAudioContext)();if(audioContext.state==='suspended')audioContext.resume();if(graphicsQuality==='high'&&window.WildvaleHD?.cue(audioContext,freq,volume,miningActive(),beast,Boolean(firearms[tool])))return;const now=audioContext.currentTime,o=audioContext.createOscillator(),g=audioContext.createGain();o.type=freq<140?'triangle':'sine';o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(freq*.68,now+dur);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.001,now+dur);o.connect(g).connect(audioContext.destination);o.start(now);o.stop(now+dur);}catch(_){}}
+  // Safari 只允许在用户真实操作期间解锁声音；从后台恢复后也要重新检查音频状态。
+  function unlockAudio(){try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;audioContext ||= new Audio();if(audioContext.state!=='running'&&audioContext.state!=='closed')audioContext.resume()?.catch(()=>{});}catch(_){}}
+  function tone(freq,dur,volume){if(document.hidden||audioContext?.state!=='running')return;try{const now=audioContext.currentTime,o=audioContext.createOscillator(),g=audioContext.createGain();o.type=freq<140?'triangle':'sine';o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(freq*.68,now+dur);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.001,now+dur);o.connect(g).connect(audioContext.destination);o.onended=()=>{o.disconnect();g.disconnect();};o.start(now);o.stop(now+dur);}catch(_){}}
+  function sound(freq,dur=.15,volume=.07){if(silentEcology||document.hidden)return;if(!audioContext)unlockAudio();if(!audioContext||audioContext.state!=='running')return;if(graphicsQuality==='high'&&window.WildvaleHD?.cue(audioContext,freq,volume,miningActive(),beast,Boolean(firearms[tool]),()=>tone(freq,dur,volume)))return;tone(freq,dur,volume);}
   function resizeView(){
     const mobile=controlMode==='mobile',viewport=window.visualViewport,root=document.documentElement;
     // 旋转时以布局视口为边界，避免旧宽度把窄屏页面撑开后反复触发自动缩放。
@@ -242,10 +248,10 @@
     document.body.dataset.orientation=landscape?'landscape':'portrait';
     camera.aspect=aspect;camera.fov=mobile&&!landscape?78:66;camera.updateProjectionMatrix();
     if(viewTools)viewTools.position.set(mobile&&!landscape?.23:.31,-.38,-.82);
-    const high=graphicsQuality==='high',budget=mobile?950000:high?1450000:1900000,base=Math.min(devicePixelRatio,mobile?1:1.3,Math.sqrt(budget/(width*height)));
+    const high=graphicsQuality==='high',budget=sustainableHD()?(G.tabletDevice?780000:600000):mobile?950000:high?1450000:1900000,base=Math.min(devicePixelRatio,mobileGPU||mobile?1:1.3,Math.sqrt(budget/(width*height)));
     const ratio=Math.max(.28,base*performanceTiers[performanceTier].scale);document.body.dataset.renderScale=ratio.toFixed(2);
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(width,height,false);
+    const currentSize=renderer.getSize(new T.Vector2());if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
+    if(currentSize.x!==width||currentSize.y!==height)renderer.setSize(width,height,false);
     pipeline?.resize();
   }
   let resizeFrame=0;
@@ -261,13 +267,13 @@
     status.textContent='如果画面仍为竖屏，请关闭手机方向锁定后横转。';
     scheduleResize();
   }
-  function releasePointer(element,id){if(id!==null&&element?.hasPointerCapture?.(id))element.releasePointerCapture(id);}
+  function releasePointer(element,id){if(typeof id==='number'&&element?.hasPointerCapture?.(id))try{element.releasePointerCapture(id);}catch(_){}}
   function clearTouchInput(){if(verticalPointer){const button=$(verticalPointer.id);button.classList.remove('touch-held');releasePointer(button,verticalPointer.pointer);verticalPointer=null;}touchVertical=0;const stick=stickPointer,strike=attackPointer;stickPointer=attackPointer=null;desktopAttackHeld=false;touchMove.set(0,0,0);touchRunning=false;$('touchRun').setAttribute('aria-pressed','false');$('touchKnob').style.transform='translate(-50%,-50%)';$('touchAttack').classList.remove('touch-held');releasePointer($('touchStick'),stick);releasePointer($('touchAttack'),strike);const pointers=[...viewPointers.keys()];viewPointers.clear();for(const id of pointers)releasePointer(renderer.domElement,id);}
   function applyGraphicsQuality(){
     const mobile=controlMode==='mobile',high=graphicsQuality==='high',fast=mobile&&!high,profile=performanceTiers[performanceTier];
     document.body.dataset.graphicsQuality=graphicsQuality;
     for(const button of document.querySelectorAll('button[data-graphics-quality]'))button.setAttribute('aria-pressed',String(button.dataset.graphicsQuality===graphicsQuality));
-    const shadows=!fast&&(high||performanceTier<4),size=Math.max(384,Math.round((mobile?(high?1536:1024):high?2048:1536)*profile.shadow/128)*128);
+    const shadows=!fast&&(high||performanceTier<4),size=Math.max(384,Math.round((mobileGPU&&high?(G.tabletDevice?1280:1024):mobile?(high?1536:1024):high?2048:1536)*profile.shadow/128)*128);
     if(sun.shadow.map&&(sun.shadow.mapSize.x!==size||!shadows)){sun.shadow.map.dispose();sun.shadow.map=null;}
     sun.shadow.mapSize.set(size,size);renderer.shadowMap.enabled=shadows;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=shadows;shadowUpdatedAt=-Infinity;
     const shadowRadius=high?37:48,shadowCamera=sun.shadow.camera;shadowCamera.left=shadowCamera.bottom=-shadowRadius;shadowCamera.right=shadowCamera.top=shadowRadius;shadowCamera.updateProjectionMatrix();sun.shadow.normalBias=high?.013:.023;sun.shadow.bias=high?-.00012:-.0002;
@@ -285,13 +291,13 @@
       try{await hdLoading;}catch(error){hdLoading=null;if(preferredQuality==='high'){WildvaleDownloads.failed(error);status('高清脚本暂未下载完成，可重试或选择普通。');}console.warn(error);return;}
       if(preferredQuality!==mode)return;
     }
-    if(graphicsQuality!==mode)resetPerformance();graphicsQuality=mode;try{localStorage.setItem(QUALITY_KEY,mode);}catch(_){}
+    const changed=graphicsQuality!==mode;graphicsQuality=mode;if(changed)resetPerformance();try{localStorage.setItem(QUALITY_KEY,mode);}catch(_){}
     window.WildvaleHD?.setEnabled(mode==='high',scene,world,visualAnimals());applyGraphicsQuality();if(menu==='start'&&!saveBlocked)$('startBtn').disabled=false;if(mode==='high'){WildvaleDownloads.ready();status(location.protocol==='file:'?'高清模式已就绪':'高清模式已就绪，其余素材后台下载');}else{WildvaleDownloads.hide();status('普通材质包');}
     if(mode==='high'&&location.protocol!=='file:'&&(cacheServiceUnavailable||!navigator.serviceWorker))WildvaleDownloads.background();
   }
   function selectControlMode(mode,persist=true){if(!['desktop','mobile'].includes(mode))return;clearTouchInput();keys.clear();controlMode=mode;resetPerformance();document.body.dataset.controlMode=mode;const mobile=mode==='mobile';if(mobile&&document.pointerLockElement){hasLock=false;document.exitPointerLock();}for(const button of document.querySelectorAll('[data-control-mode]'))if(button.tagName==='BUTTON')button.setAttribute('aria-pressed',String(button.dataset.controlMode===mode));if(persist)try{localStorage.setItem(CONTROL_KEY,mode);}catch(_){}applyGraphicsQuality();show('mobileControls',mobile&&started&&menu==='play');$('closeMap').textContent='返回';$('closeMap').title=mobile?'返回狩猎':'返回狩猎 [M]';$('closeWorkshop').textContent='返回';$('closeWorkshop').title=mobile?'返回狩猎':'返回狩猎 [E / I]';}
   function initialize(){
-    renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;$('game').appendChild(renderer.domElement);
+    renderer=new T.WebGLRenderer({antialias:true,powerPreference:mobileGPU?'default':'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;$('game').appendChild(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();gpuLost=true;clearTouchInput();if(started&&menu==='play')setMenu('pause');else saveWorld();});renderer.domElement.addEventListener('webglcontextrestored',()=>{gpuLost=false;performanceTier=Math.max(performanceTier,3);applyGraphicsQuality();});
     const gl=renderer.getContext(),debugGpu=gl.getExtension('WEBGL_debug_renderer_info');if(debugGpu)softwareRenderer=/swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(debugGpu.UNMASKED_RENDERER_WEBGL)||'');
     pipeline=G.createPipeline(renderer);
     scene=new T.Scene();scene.background=daySky.clone();scene.fog=new T.Fog(dayFog.clone(),18,45);
@@ -413,7 +419,7 @@
     const motion=tablet.animate(frames,{duration:opening?540:290,easing:opening?'cubic-bezier(.24,.54,.25,1)':'cubic-bezier(.48,0,.82,.52)',fill:'both'});tabletMotion=motion;
     motion.finished.then(()=>{if(tabletMotion!==motion)return;tabletMotion=null;layer.classList.remove('tablet-opening','tablet-closing');if(!opening){show('workshop',false);if(menu==='play'){tabletStowedTool=false;updateCamera(0,true);}}motion.cancel();},()=>{});
   }
-  function setMenu(name){if(name!=='play'&&firstPersonAction?.pending)firstPersonAction=null;const previous=menu;if(menu==='factory')factory.close();menu=name;for(const id of ['start','pause','guide','map','factory','pets'])show(id,id===name);updateBackpackTablet(previous,name);show('hud',started&&name==='play');show('mobileControls',started&&name==='play'&&controlMode==='mobile');keys.clear();clearTouchInput();if(name==='play'){if(tabletStowedTool&&!$('workshop').classList.contains('tablet-closing')){tabletStowedTool=false;updateCamera(0,true);}if(controlMode==='desktop'&&document.pointerLockElement!==renderer.domElement){const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}updateTouchHud();}else{world.mining.marker.visible=world.mining.wallMarker.visible=false;if(document.pointerLockElement)document.exitPointerLock();}if(name==='map')drawMap();if(name==='workshop')refreshWorkshop();if(name==='factory')factory.open();if(name==='pets')refreshPetPanel(true);if(name==='guide')refreshPopulationGuide();if(name!=='play'&&started)saveWorld();}
+  function setMenu(name){if(name!=='play'&&firstPersonAction?.pending)firstPersonAction=null;const previous=menu;if(menu==='factory')factory.close();if(name!=='play')window.WildvaleHD?.stopAmbience();menu=name;for(const id of ['start','pause','guide','map','factory','pets'])show(id,id===name);updateBackpackTablet(previous,name);show('hud',started&&name==='play');show('mobileControls',started&&name==='play'&&controlMode==='mobile');keys.clear();clearTouchInput();if(name==='play'){if(tabletStowedTool&&!$('workshop').classList.contains('tablet-closing')){tabletStowedTool=false;updateCamera(0,true);}if(controlMode==='desktop'&&document.pointerLockElement!==renderer.domElement){const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}updateTouchHud();}else{world.mining.marker.visible=world.mining.wallMarker.visible=false;if(document.pointerLockElement)document.exitPointerLock();}if(name==='map')drawMap();if(name==='workshop')refreshWorkshop();if(name==='factory')factory.open();if(name==='pets')refreshPetPanel(true);if(name==='guide')refreshPopulationGuide();if(name!=='play'&&started)saveWorld();}
   function enterWorld(){started=true;applyEquipment();refreshCameraMode();updateCamera(1,true);setMenu('play');sound(220,.18,.09);saveWorld();}
   function begin(){if(saveBlocked||preferredQuality==='high'&&graphicsQuality!=='high')return;if(pendingSave){try{restoreWorld(pendingSave);}catch(error){console.warn('读取世界存档失败',error);resetWorld();saveBlocked=true;setSaveStatus('存档无法恢复，请选择新建世界。');$('startBtn').disabled=true;show('newWorld',true);return;}}else{const seed=requestedSeed(V.currentSeed());if(seed===undefined)return;if(seed!==V.currentSeed())resetWorld(seed);yaw=.35;pitch=.05;zoom=7.6;cameraMode='first';}enterWorld();}
   function teleport(x,z,y=height(x,z)+.04){hunter.root.position.set(x,y,z);vertical=0;}
@@ -1572,33 +1578,45 @@
       const cullStart=performance.now();restoreInstances=G.cullChunkInstances(world,visibility);restoreMeshes=G.cullOccludedMeshes(world,scene,visibility);lastVisibility={...visibility.stats,instanceCullMs:performance.now()-cullStart};pipeline.render(scene,camera);
     }finally{restoreMeshes();restoreInstances();window.WildvaleHD?.finishFrame();}});}
   function updateFactoryPetJobs(dt){const previous=beast;for(const animal of beasts){if(!owned(animal)||!living(animal)||animal.tame.command!=='work'||petRole(animal.species.id)==='croc'||animal===ridingBeast||living(animal.retaliate)||['telegraph','charging','collapsed','staggered','recovery'].includes(animal.state))continue;tickPetSkill(animal,dt);animal.tame.workDelay=Math.max(0,animal.tame.workDelay-dt);beast=animal;updateBeast(dt);}beast=previous;for(const animal of world.wildlife)if(owned(animal)&&animal.alive&&animal.tame.command==='work'){tickPetSkill(animal,dt);animal.tame.workDelay=Math.max(0,animal.tame.workDelay-dt);updateOwnedPrey(animal,dt);}}
-  function frame(now){animationId=requestAnimationFrame(frame);const elapsed=Math.max(0,now-prev),dt=Math.min(elapsed/1000,.15);prev=now;if(menu==='play'||menu==='factory'){if(menu==='play')observePerformance(elapsed);const steps=Math.max(1,Math.ceil(dt/.05));for(let i=0;i<steps;i++){if(menu==='play')update(dt/steps);else if(menu==='factory')updateFactoryPetJobs(dt/steps);else break;factory.update(dt/steps);}if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();}else if(menu==='pets'){updateTameTimers(dt);petPanelClock+=dt;if(petPanelClock>.22){petPanelClock=0;refreshPetPanel();}if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();}else if(menu==='start'){observePerformance(elapsed);time+=dt;beast.gait+=dt*.9;animateBeast(dt,false);let t=time*.12;camera.position.copy(ground(camp.x+9+Math.sin(t)*4,camp.z+31-Math.cos(t)*2,6.3));camera.lookAt(beast.root.position.clone().add(v3(12,4.5,0)));}
+  function frame(now){animationId=requestAnimationFrame(frame);if(document.hidden||gpuLost){prev=now;return;}if(sustainableHD()&&(menu==='play'||menu==='start')&&menu===lastRenderedMenu&&now-lastMenuRender<1000/30-2)return;const elapsed=Math.max(0,now-prev),dt=Math.min(elapsed/1000,.15);prev=now;if(menu==='play'||menu==='factory'){if(menu==='play'&&!sustainableHD())observePerformance(elapsed);const steps=Math.max(1,Math.ceil(dt/.05));for(let i=0;i<steps;i++){if(menu==='play')update(dt/steps);else if(menu==='factory')updateFactoryPetJobs(dt/steps);else break;factory.update(dt/steps);}if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();}else if(menu==='pets'){updateTameTimers(dt);petPanelClock+=dt;if(petPanelClock>.22){petPanelClock=0;refreshPetPanel();}if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();}else if(menu==='start'){if(!sustainableHD())observePerformance(elapsed);time+=dt;beast.gait+=dt*.9;animateBeast(dt,false);let t=time*.12;camera.position.copy(ground(camp.x+9+Math.sin(t)*4,camp.z+31-Math.cos(t)*2,6.3));camera.lookAt(beast.root.position.clone().add(v3(12,4.5,0)));}
     // 设置与物品界面覆盖住大部分背景，降低背景重绘频率，保留面板内的生产和宠物计时。
-    if(menu!=='play'&&menu!=='start'&&menu===lastRenderedMenu&&now-lastMenuRender<160)return;lastMenuRender=now;lastRenderedMenu=menu;
+    if(menu===lastRenderedMenu){const interval=menu==='play'||menu==='start'?(sustainableHD()?1000/30-2:0):160;if(now-lastMenuRender<interval)return;if(sustainableHD()&&(menu==='play'||menu==='start'))observePerformance(now-lastMenuRender);}lastMenuRender=now;lastRenderedMenu=menu;
     world.flame.scale.set(1+Math.sin(time*10)*.14,1+Math.sin(time*13)*.17,1);world.smoke.rotation.y=Math.sin(time*.7)*.3;world.waves.position.y=.25+Math.sin(time)*.025;updateLight();renderScene(now);}
   function rotateView(dx,dy,sensitivity=1){yaw=wrap(yaw-dx*.0035*sensitivity);const pos=hunter.root.position,underground=underRoof()||pos.y<V.baseHeight(pos.x,pos.z)-6;pitch=clamp(pitch+dy*.003*sensitivity,cameraMode==='first'||underground?-1.22:-.24,cameraMode==='first'?1.22:1.13);if(cameraMode==='first'&&!attached&&!ridingBeast)hunter.model.rotation.y=yaw;}
   function bindTouch(){const playing=()=>controlMode==='mobile'&&menu==='play',stick=$('touchStick'),knob=$('touchKnob'),attackButton=$('touchAttack'),canvas=renderer.domElement;
     // 摇杆和视角各自捕获触点，支持边走边转视角及同时挥刀。
     function updateStick(e){const bounds=stick.getBoundingClientRect(),radius=bounds.width*.32,dx=e.clientX-bounds.left-bounds.width/2,dy=e.clientY-bounds.top-bounds.height/2,amount=Math.hypot(dx,dy),ratio=amount>radius?radius/amount:1,x=dx*ratio,y=dy*ratio;knob.style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;const strength=clamp((amount/radius-.08)/.92,0,1);touchMove.set(amount?dx/amount*strength:0,0,amount?-dy/amount*strength:0);}
-    stick.addEventListener('pointerdown',e=>{if(!playing()||stickPointer!==null||e.button!==0)return;e.preventDefault();stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);updateStick(e);});
-    stick.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer){e.preventDefault();updateStick(e);}});
-    function endStick(e){if(e.pointerId!==stickPointer)return;stickPointer=null;touchMove.set(0,0,0);knob.style.transform='translate(-50%,-50%)';}
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(type,endStick);
-    attackButton.addEventListener('pointerdown',e=>{if(!playing()||attackPointer!==null||e.button!==0)return;e.preventDefault();attackPointer=e.pointerId;attackButton.setPointerCapture(e.pointerId);attackButton.classList.add('touch-held');requestToolAttack();});
-    function endAttack(e){if(e.pointerId===attackPointer){attackPointer=null;attackButton.classList.remove('touch-held');}}
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])attackButton.addEventListener(type,endAttack);
+    // 苹果设备用原生 Touch identifier 分配连续操作触点，避免系统手势抢走 Pointer Capture。
+    const nativeTouch=G.touchDevice&&('ontouchstart' in window);
+    function bindContinuous(element,start,move,end){
+      const point=e=>({id:e.pointerId,clientX:e.clientX,clientY:e.clientY});
+      const touchPoint=t=>({id:'touch:'+t.identifier,clientX:t.clientX,clientY:t.clientY});
+      const nativePointer=e=>nativeTouch&&e.pointerType==='touch';
+      element.addEventListener('pointerdown',e=>{if(nativePointer(e)||e.button!==0||!start(point(e)))return;e.preventDefault();try{element.setPointerCapture(e.pointerId);}catch(_){}});
+      element.addEventListener('pointermove',e=>{if(!nativePointer(e)&&move(point(e)))e.preventDefault();});
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])element.addEventListener(type,e=>{if(!nativePointer(e))end(point(e));});
+      if(!nativeTouch)return;
+      element.addEventListener('touchstart',e=>{let handled=false;for(const t of Array.from(e.changedTouches))if(element.contains(t.target))handled=start(touchPoint(t))||handled;if(handled&&e.cancelable)e.preventDefault();},{passive:false});
+      element.addEventListener('touchmove',e=>{let handled=false;for(const t of Array.from(e.changedTouches))handled=move(touchPoint(t))||handled;if(handled&&e.cancelable)e.preventDefault();},{passive:false});
+      for(const type of ['touchend','touchcancel'])element.addEventListener(type,e=>{let handled=false;for(const t of Array.from(e.changedTouches))handled=end(touchPoint(t))||handled;if(handled&&e.cancelable)e.preventDefault();},{passive:false});
+    }
+    bindContinuous(stick,e=>{if(!playing()||stickPointer!==null)return false;stickPointer=e.id;updateStick(e);return true;},
+      e=>{if(e.id!==stickPointer)return false;updateStick(e);return true;},
+      e=>{if(e.id!==stickPointer)return false;stickPointer=null;touchMove.set(0,0,0);knob.style.transform='translate(-50%,-50%)';return true;});
+    bindContinuous(attackButton,e=>{if(!playing()||attackPointer!==null)return false;attackPointer=e.id;attackButton.classList.add('touch-held');requestToolAttack();return true;},
+      e=>e.id===attackPointer,e=>{if(e.id!==attackPointer)return false;attackPointer=null;attackButton.classList.remove('touch-held');return true;});
     attackButton.addEventListener('click',e=>{if(playing()&&e.detail===0)requestToolAttack();});
     const actions={touchView:toggleCameraMode,touchPetSkill:quickPetSkill,touchMap:()=>setMenu('map'),touchBag:()=>openBackpack(),touchPause:()=>setMenu('pause'),touchMedicine:useMedicine,touchTool:switchTool,touchInteract:interact,touchJump:()=>ridingBeast?.species.mobility?dismountPet(false):jump(),touchDodge:startDodge,touchMining:switchMiningMode,touchAscend:()=>{if(!ridingBeast?.species.mobility)startMineRope(1);},touchDescend:()=>{if(!ridingBeast?.species.mobility)startMineRope(-1);},touchRun:()=>{touchRunning=!touchRunning;$('touchRun').setAttribute('aria-pressed',String(touchRunning));}};
     for(const [id,direction] of [['touchAscend',1],['touchDescend',-1]]){
-      const button=$(id);button.addEventListener('pointerdown',e=>{if(!playing()||!ridingBeast?.species.mobility||verticalPointer||e.button!==0)return;e.preventDefault();verticalPointer={id,pointer:e.pointerId};touchVertical=direction;button.setPointerCapture(e.pointerId);button.classList.add('touch-held');});
-      const end=e=>{if(verticalPointer?.pointer!==e.pointerId)return;verticalPointer=null;touchVertical=0;button.classList.remove('touch-held');};
-      for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,end);
+      const button=$(id);bindContinuous(button,e=>{if(!playing()||!ridingBeast?.species.mobility||verticalPointer)return false;verticalPointer={id,pointer:e.id};touchVertical=direction;button.classList.add('touch-held');return true;},
+        e=>verticalPointer?.pointer===e.id,e=>{if(verticalPointer?.pointer!==e.id)return false;verticalPointer=null;touchVertical=0;button.classList.remove('touch-held');return true;});
     }
     for(const [id,action] of Object.entries(actions))$(id).addEventListener('click',()=>{if(playing()){action();if(menu==='play')updateHud();}});
-    canvas.addEventListener('pointerdown',e=>{if(!playing()||e.button!==0||viewPointers.size>=2)return;e.preventDefault();viewPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);});
     function pinchDistance(){const [a,b]=viewPointers.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;}
-    canvas.addEventListener('pointermove',e=>{const prior=viewPointers.get(e.pointerId);if(!playing()||!prior)return;e.preventDefault();const previousDistance=pinchDistance();viewPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(viewPointers.size===1)rotateView(e.clientX-prior.x,e.clientY-prior.y,1.8);else{const currentDistance=pinchDistance();if(previousDistance>8&&currentDistance>8)zoom=clamp(zoom*previousDistance/currentDistance,3.9,16.5);}});
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>viewPointers.delete(e.pointerId));
+    bindContinuous(canvas,e=>{if(!playing()||viewPointers.size>=2)return false;viewPointers.set(e.id,{x:e.clientX,y:e.clientY});return true;},
+      e=>{const prior=viewPointers.get(e.id);if(!playing()||!prior)return false;const previousDistance=pinchDistance();viewPointers.set(e.id,{x:e.clientX,y:e.clientY});if(viewPointers.size===1)rotateView(e.clientX-prior.x,e.clientY-prior.y,1.8);else{const currentDistance=pinchDistance();if(previousDistance>8&&currentDistance>8)zoom=clamp(zoom*previousDistance/currentDistance,3.9,16.5);}return true;},
+      e=>viewPointers.delete(e.id));
+    for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>{if(playing()&&e.cancelable)e.preventDefault();},{passive:false});
     $('mobileControls').addEventListener('contextmenu',e=>e.preventDefault());
   }
   function refreshCameraMode(){for(const button of document.querySelectorAll('[data-camera-mode]'))button.setAttribute('aria-pressed',String(button.dataset.cameraMode===cameraMode));$('touchView').textContent=cameraMode==='first'?'三人称':'一人称';}
@@ -1610,7 +1628,8 @@
     for(const tab of document.querySelectorAll('[data-workshop-tab]'))tab.addEventListener('click',()=>selectWorkshop(tab.dataset.workshopTab));$('materialSearch').addEventListener('input',refreshInventoryFilter);$('materialFilter').addEventListener('change',refreshInventoryFilter);
     $('startBtn').addEventListener('click',begin);$('resume').addEventListener('click',()=>setMenu('play'));$('restart').addEventListener('click',restart);$('newWorld').addEventListener('click',restart);$('randomSeed').addEventListener('click',()=>{$('seedInput').value=randomSeed();$('seedInput').setCustomValidity('');});$('seedInput').addEventListener('input',()=>$('seedInput').setCustomValidity(''));$('saveNow').addEventListener('click',saveWorld);$('openGuide').addEventListener('click',()=>{guideFrom='pause';setMenu('guide');});$('closeGuide').addEventListener('click',()=>setMenu(guideFrom));$('closeMap').addEventListener('click',()=>setMenu('play'));$('mapDepth').addEventListener('change',drawMap);$('mapScale').addEventListener('change',drawMap);$('closeWorkshop').addEventListener('click',()=>setMenu('play'));
     for(const button of document.querySelectorAll('button[data-control-mode]'))button.addEventListener('click',()=>selectControlMode(button.dataset.controlMode));for(const button of document.querySelectorAll('button[data-graphics-quality]'))button.addEventListener('click',()=>selectGraphicsQuality(button.dataset.graphicsQuality));bindTouch();$('startExport').addEventListener('click',exportWorld);$('pauseExport').addEventListener('click',exportWorld);$('startImport').addEventListener('click',()=>$('saveFile').click());$('saveFile').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';await importWorld(file);});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden){if(controlMode==='mobile'&&menu==='play')setMenu('pause');else saveWorld();}});window.addEventListener('pagehide',saveWorld);
+    for(const event of ['pointerdown','touchend','click','keydown'])document.addEventListener(event,unlockAudio,{capture:true,passive:true});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){window.WildvaleHD?.stopAmbience();audioContext?.suspend?.().catch(()=>{});if(controlMode==='mobile'&&menu==='play')setMenu('pause');else saveWorld();}});window.addEventListener('pagehide',()=>{window.WildvaleHD?.stopAmbience();saveWorld();});
     for(const [key,recipe] of Object.entries(recipes))$(recipe.button).addEventListener('click',()=>craftGear(key));
     document.addEventListener('pointerlockchange',()=>{const lock=document.pointerLockElement===renderer.domElement;if(controlMode==='desktop'&&hasLock&&!lock&&menu==='play')setMenu('pause');hasLock=lock;});
     document.addEventListener('keydown',e=>{const code=e.code;if(menu==='workshop'&&['materialSearch','materialFilter'].includes(e.target.id)&&code!=='Escape')return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','F1'].includes(code))e.preventDefault();if(e.repeat){keys.add(code);return;}if(code==='Escape'&&started){setMenu(menu==='play'?'pause':'play');return;}if(code==='KeyM'&&started){setMenu(menu==='map'?'play':'map');return;}if(code==='KeyP'&&started){if(menu==='pets')setMenu('play');else openPetPanel();return;}if(code==='KeyB'&&started){setMenu(menu==='factory'?'play':'factory');return;}if((code==='KeyE'||code==='KeyI')&&started&&menu==='workshop'){setMenu('play');return;}if(code==='KeyI'&&started){openBackpack();return;}if(code==='F1'&&started){if(menu==='guide')setMenu(guideFrom);else{guideFrom=menu;setMenu('guide');}return;}if(menu!=='play')return;keys.add(code);if(code==='KeyE')interact();if(code==='KeyQ')useMedicine();if(code==='KeyR')switchTool();if(code==='KeyH')toggleHands();if(code==='KeyV')toggleCameraMode();if(code==='KeyF')switchMiningMode();if(code==='KeyT')startMineRope(e.shiftKey?-1:1);if(code==='KeyK')quickPetSkill();if(code==='Space')jump();});

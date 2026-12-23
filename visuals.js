@@ -2,6 +2,19 @@
 (() => {
   'use strict';
   const T=THREE;
+  const touchDevice=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1&&/iPad|iPhone|iPod|Mac/.test(navigator.platform);
+  const tabletDevice=touchDevice&&Math.min(screen.width,screen.height)>=650;
+  // 保留原始下载素材，仅限制移动端解码后的纹理尺寸，避免长期探索时占满显存。
+  function fitMobileTexture(texture,color=false){
+    if(!touchDevice)return texture;
+    const image=texture.image,limit=color?1024:512;
+    if(!image?.width||Math.max(image.width,image.height)<=limit)return texture;
+    const ratio=limit/Math.max(image.width,image.height),canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));
+    const context=canvas.getContext('2d');if(!context)return texture;
+    context.drawImage(image,0,0,canvas.width,canvas.height);texture.image=canvas;texture.needsUpdate=true;
+    return texture;
+  }
   const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
   let textures=null,foliage=null,sceneryRock=null,grassGeometry=null,grassMaterial=null,shadowTexture=null,fireTexture=null,smokeTexture=null;
   let coverFactor=1;
@@ -454,5 +467,5 @@
       pass(postMaterial,null);
     }};return pipeline;
   }
-  window.WildvaleVisuals={material,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,createVisibility,SceneVisibility,cullChunkInstances,cullOccludedMeshes,releaseVisibility,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline,windMaterial,updateWind,windSnapshot:()=>({time:windUniforms.windTime.value,strength:windUniforms.windStrength.value})};
+  window.WildvaleVisuals={touchDevice,tabletDevice,fitMobileTexture,material,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,createVisibility,SceneVisibility,cullChunkInstances,cullOccludedMeshes,releaseVisibility,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline,windMaterial,updateWind,windSnapshot:()=>({time:windUniforms.windTime.value,strength:windUniforms.windStrength.value})};
 })();
