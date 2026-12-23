@@ -960,7 +960,7 @@
     const axe=axes[tool]||handChop;if(attackCooldown>0||dodge>0||stamina<axe.cost)return true;
     hunter.model.rotation.y=Math.atan2(tree.x-hunter.root.position.x,tree.z-hunter.root.position.z);
     attackCooldown=axe.cooldown;attackAnimation=.34;playToolMotion('tree');stamina=Math.max(0,stamina-axe.cost);
-    const strikeHeight=hunter.root.position.y+1.12-Math.sin(pitch)*.45-height(tree.x,tree.z);
+    const strikeHeight=hunter.root.position.y+1.12-Math.sin(pitch)*.45-tree.y;
     const result=V.chopTree(world,tree,axe.damage,hunter.root.position,strikeHeight);if(!result)return true;
     shake=Math.max(shake,.08);sound(tool==='hand'?92:155,.13,.10);say(result.felled?'树木倒下了，靠近原木采集木材':`树木受损 ${result.damage} / ${result.max}`,1.6);saveWorld();return true;
   }
@@ -1850,6 +1850,22 @@
       const matrix=new T.Matrix4(),visibleTrees=new Set(),hdTrees=new Set();
       for(const chunk of active){for(const bucket of chunk.instances)for(const [i,record] of bucket.records.entries())if(record.tree){bucket.mesh.getMatrixAt(i,matrix);if(Math.abs(matrix.determinant())>1e-8)visibleTrees.add(record.tree.id);}for(const group of chunk.hd?.groups||[])for(const [i,record] of group.records.entries())if(record.tree&&group.transforms[i].alive)hdTrees.add(record.tree.id);}
       return {tool,held:hunter[modelKey(tool)].visible,equipment:{...equipment},materials:{wood:materials.wood,stone:materials.stone},state:V.captureForest(world),trees:trees.map(tree=>({id:tree.id,x:tree.x,z:tree.z,chunk:tree.chunk,damage:tree.state?.damage||0,wood:tree.state?.wood||0,falling:!!tree.fall,obstacle:world.obstacles.includes(tree.obstacle),stump:!!tree.stump?.visible,logs:!!tree.logs?.visible,normalMesh:visibleTrees.has(tree.id),hdMesh:hdTrees.has(tree.id),scars:tree.state?.scars||[],scarVisible:Boolean(tree.scarRoot?.visible),scarVertices:tree.scarRoot?.children[0]?.geometry.attributes.position.count||0,scarHigh:tree.scarHigh})),pickups:active.flatMap(chunk=>chunk.forestPickups.map(item=>({id:item.id,type:item.type,quantity:item.quantity,visible:item.visual.visible}))),loaded:active.map(chunk=>chunk.id),prompt:prompt()};
+    },
+    forestRootReview:(id,action='inspect')=>{
+      if(!reviewParams.has('forestReview')||!reviewParams.has('rootReview'))throw Error('根系检查需要隔离入口');
+      const tree=[...world.stream.treeLayouts.values()].flat().find(t=>t.id===id);if(!tree)throw Error('未找到树木');
+      V.updateChunks(world,v3(tree.x,tree.y,tree.z));
+      if(action==='tunnel'){
+        const columns=V.EXTENT,ix=Math.floor((tree.x+columns)/2),iz=Math.floor((tree.z+columns)/2),cell=iz*columns+ix;
+        const data=V.captureMining(world);data.tunnels.push([cell,Math.round((tree.y-8)*4)/4]);V.restoreMining(world,data);
+      }else if(action==='shallow'||action==='deep'){
+        if(!V.digTerrain(world,tree.x,tree.z,action==='shallow'?.1:3))throw Error('根系检查挖掘失败');
+      }
+      updateCamera(1,true);updateLight();renderScene();
+      const chunk=world.stream.active.get(tree.chunk),matrix=new T.Matrix4();let normal=null,high=null;
+      for(const bucket of chunk.instances)if(bucket.mesh.material===p.bark){const i=bucket.records.findIndex(r=>r.tree===tree);if(i>=0){bucket.mesh.getMatrixAt(i,matrix);normal=matrix.elements[13]-(bucket.records[i].pos[1]-tree.y);}}
+      for(const group of chunk.hd?.groups||[]){const i=group.records.findIndex(r=>r.tree===tree);if(i>=0)high=group.transforms[i].matrix.elements[13];}
+      return {root:tree.y,ground:height(tree.x,tree.z),depth:V.excavatedDepth(tree.x,tree.z),normal,high,damage:tree.state?.damage||0,falling:!!tree.fall,wood:tree.state?.wood||0,obstacle:world.obstacles.includes(tree.obstacle),stump:!!tree.stump?.visible,logs:!!tree.logs?.visible};
     },
     forestTravel:(kind,id)=>{
       if(!reviewParams.has('forestReview'))throw new Error('伐木检查入口无效');
