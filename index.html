@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>荒脊 · 北岚山谷</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%2323372d'/%3E%3Cpath d='M6 36 19 12l7 13 5-9 11 20z' fill='%23dfbf7b'/%3E%3Cpath d='m16 19 3-7 7 13-7-4z' fill='%23f7ebc8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=55fe7aad3cc8c6cb">
+  <link rel="stylesheet" href="style.css?v=45992a687e3b790e">
 </head>
 <body>
   <main id="game" aria-label="荒脊三维山谷"></main>
@@ -84,7 +84,10 @@
     <div class="save-settings"><span id="saveStatus" aria-live="polite">世界进度自动保存</span><button class="secondary" id="saveNow">保存</button><button class="secondary" id="pauseExport" type="button">导出</button></div>
     <div class="settings-actions"><button id="resume">继续</button><button class="secondary" id="openGuide">图鉴</button><button class="secondary" id="restart">重开</button></div>
   </div></section>
-  <section id="workshop" class="veil hidden"><div class="dialog panel workshop-dialog">
+  <section id="workshop" class="veil hidden" aria-hidden="true" inert><div id="backpackTablet" class="tablet-shell">
+    <span class="tablet-lens" aria-hidden="true"></span><span class="tablet-led" aria-hidden="true"></span>
+    <span class="tablet-fastener tablet-fastener-tl" aria-hidden="true"></span><span class="tablet-fastener tablet-fastener-tr" aria-hidden="true"></span><span class="tablet-fastener tablet-fastener-bl" aria-hidden="true"></span><span class="tablet-fastener tablet-fastener-br" aria-hidden="true"></span>
+    <div class="dialog panel workshop-dialog">
     <header class="workshop-header"><div class="simple-heading"><span id="workshopTitleIcon" class="ui-item-icon" aria-hidden="true"></span><h2 id="workshopTitle">背包</h2></div><div class="workshop-location" id="workshopLocation">营地</div></header>
     <nav class="workshop-tabs" aria-label="工作台"><button type="button" data-workshop-tab="camp" aria-pressed="true">基础制作</button><button type="button" data-workshop-tab="tech" aria-pressed="false">科技树</button><button type="button" data-workshop-tab="copper" aria-pressed="false">铜锻炉</button><button type="button" data-workshop-tab="weapon" aria-pressed="false">武器工作台</button><button type="button" data-workshop-tab="gun" aria-pressed="false">枪械工作台</button><button type="button" data-workshop-tab="steam" aria-pressed="false">蒸汽工坊</button><button type="button" data-workshop-tab="industry" aria-pressed="false">工业工坊</button><button type="button" data-workshop-tab="petgear" aria-pressed="false">宠物装备</button><button type="button" id="openFactory">自动化</button><button type="button" id="openPets">宠物</button></nav>
     <div class="workshop-layout"><aside class="workshop-sidebar" aria-label="背包">
@@ -206,6 +209,8 @@
     </div></section>
     <section class="craft-section hidden" data-workshop-panel="petgear" aria-label="宠物装备制作"><div class="pet-gear-workshop-heading"><label for="petGearSpecies">宠物 <select id="petGearSpecies"></select></label></div><div class="recipe-grid" id="petGearRecipes"></div></section>
     </div></div><div class="workshop-footer"><span id="workshopStatus" aria-live="polite"></span><button class="secondary" id="closeWorkshop">返回</button></div>
+    </div><div class="tablet-screen-shutter" aria-hidden="true"></div>
+    <span class="tablet-grip tablet-grip-left" data-illustration="tabletGripLeft" aria-hidden="true"></span><span class="tablet-grip tablet-grip-right" data-illustration="tabletGripRight" aria-hidden="true"></span>
   </div></section>
   <section id="pets" class="veil hidden"><div class="dialog panel pets-dialog"><header class="pets-header"><div><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="pet" aria-hidden="true"></span>宠物</h2><span id="petCount" class="pet-meta"></span></div><button id="closePets">返回</button></header><div id="petFoodStock" class="pet-stock"></div>
     <div class="pets-layout"><section class="pet-list" aria-label="生物列表"><h3>生物</h3><div id="petList"></div></section><section id="petDetail" class="pet-detail hidden"><div class="pet-heading"><h3 id="petTitle"></h3><span id="petSubtitle" class="pet-meta"></span><details class="compact-details skill-details"><summary>专长</summary><div id="petAbilityInfo" class="pet-ability-info"></div></details></div>
@@ -239,20 +244,20 @@
   <section id="guide" class="veil hidden"><div class="dialog panel guide"><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="guide" aria-hidden="true"></span>图鉴</h2><div class="species-guide"><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="plate" aria-hidden="true"></span>岩脊</h3><details class="compact-details"><summary>习性</summary><p>杂食，偏爱苔食点，重踏、正面突袭；尾部可断裂，重伤腿提供岩甲。</p></details></article><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="horn" aria-hidden="true"></span>峰角</h3><details class="compact-details"><summary>习性</summary><p>草食，常在草甸活动。直线冲锋、兽角横扫、甩头；左右峰角可以折断。</p></details></article><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="crocScale" aria-hidden="true"></span>棘背</h3><details class="compact-details"><summary>习性</summary><p>掠食，饥饿时寻找山羚。扑咬、尾扫、翻滚；肩棘与腰棘可破坏。</p></details></article><article id="regionalGiantArticle" class="hidden"><h3>区域巨兽</h3><div id="regionalGiantGuide"></div></article><article><h3>栖息与冲突</h3><details class="compact-details"><summary>习性</summary><p>巨兽疲惫时回栖息地休息，重伤时尝试逃走。不同种类可能因食物、领地或追逐猎人发生战斗。通过足迹、环境和动物活动寻找它们。地图记录到访过的栖息地。</p></details></article><article><h3>种群记录</h3><div id="populationGuide"></div><p>成年巨兽结群、护幼；安全且食物充足时繁殖。幼崽逐渐长大，个体死亡会减少种群。</p></article></div><details class="compact-details"><summary>操作</summary><p class="desktop-only">E 攀登与采集，W/S 沿躯体移动，A/D 绕身体，左键挥刀，空格跃下，右键闪避。I 查看材料，营地 E 制作装备。</p><p class="mobile-only">互动键攀登和采集，摇杆沿躯体移动或绕行，割伤键挥刀，跃下键脱离巨兽，闪避键躲避攻击。物资键查看材料，营地互动制作装备。</p></details><section class="fauna-guide"><h3>地表生物观察</h3><div id="faunaGuide"></div><div id="caveFaunaGuide"></div></section><button id="closeGuide">返回</button></div></section>
   <section id="map" class="veil hidden"><div class="dialog panel map-dialog"><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="map" aria-hidden="true"></span>地图</h2><label id="mapScaleLabel" class="map-depth hidden">比例 <select id="mapScale"><option value="local">附近 360 米</option><option value="region">区域 2 公里</option><option value="world">全域 40 公里</option></select></label><label class="map-depth">深度 <select id="mapDepth"><option value="all">全部</option><option value="0">0–25 米</option><option value="25">25–50 米</option><option value="50">50–75 米</option><option value="75">75–100 米</option></select></label><canvas id="mapCanvas" width="540" height="540"></canvas><div class="biome-legend" id="biomeLegend"><span><i style="background:#64805a"></i>松林</span><span><i style="background:#b4ad70"></i>草原</span><span><i style="background:#6c9077"></i>湿地</span><span><i style="background:#9d9a8e"></i>岩岭</span><span><i style="background:#52868c"></i>湖泊</span><span><i style="background:#715044"></i>火山</span><span><i style="background:#cce4ee"></i>严寒雪原</span></div><div class="note"><span id="mapSeed"></span>　北 ↑　<span class="gold">■ 营地/栖息地</span>　<span class="blue">■ 猎人</span><span id="factoryLegend" class="hidden" style="color:#eea46b">　■ 工厂</span><span id="tunnelLegend" class="gold hidden">　■ 隧道</span><span id="shaftLegend" class="gold hidden">　□ 竖井</span><span id="naturalLegend" class="natural-legend hidden">　<span style="color:#bda4ed">■ 水晶洞</span>　<span style="color:#58b5c2">■ 地下湖泊</span>　<span style="color:#f1814d">■ 熔岩洞</span></span></div><button id="closeMap">返回</button></div></section>
   <div id="failure" class="veil hidden"><div class="dialog panel"><h2>无法初始化三维场景</h2><p>请使用支持 WebGL 的现代浏览器打开本页面。</p><p id="error"></p></div></div>
-  <script src="vendor/three.min.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="visual-textures.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="visuals.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="world.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="weather.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="fauna.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="factory.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="hd-assets.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="hd-transfer.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="hd-downloads.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="tool-models.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="material-icons.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="navigation-icons.js?v=55fe7aad3cc8c6cb"></script>
-  <script src="equipment-icons.js?v=55fe7aad3cc8c6cb"></script>
+  <script src="vendor/three.min.js?v=45992a687e3b790e"></script>
+  <script src="visual-textures.js?v=45992a687e3b790e"></script>
+  <script src="visuals.js?v=45992a687e3b790e"></script>
+  <script src="world.js?v=45992a687e3b790e"></script>
+  <script src="weather.js?v=45992a687e3b790e"></script>
+  <script src="fauna.js?v=45992a687e3b790e"></script>
+  <script src="factory.js?v=45992a687e3b790e"></script>
+  <script src="hd-assets.js?v=45992a687e3b790e"></script>
+  <script src="hd-transfer.js?v=45992a687e3b790e"></script>
+  <script src="hd-downloads.js?v=45992a687e3b790e"></script>
+  <script src="tool-models.js?v=45992a687e3b790e"></script>
+  <script src="material-icons.js?v=45992a687e3b790e"></script>
+  <script src="navigation-icons.js?v=45992a687e3b790e"></script>
+  <script src="equipment-icons.js?v=45992a687e3b790e"></script>
   <script>
     // 图标文件下载异常时先保障启动，再绕过旧缓存重试，不改动世界存档。
     var WildvaleGearIcons=window.WildvaleGearIcons;
@@ -286,6 +291,6 @@
       setTimeout(retry,0);
     })();
   </script>
-  <script src="game.js?v=55fe7aad3cc8c6cb"></script>
+  <script src="game.js?v=45992a687e3b790e"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@
   const v3=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), UP=v3(0,1,0), point=o=>o.getWorldPosition(v3());
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), approach=(a,b,s)=>a+clamp(wrap(b-a),-s,s);
   let renderer,scene,camera,world,fauna,beast,hunter,sun,ambient,sky,viewTools,pipeline,menu='start',started=false,hasLock=false,guideFrom='play';
+  let tabletMotion=null,tabletStowedTool=false;
   const contactShadows=[];let softwareRenderer=false;
   const beasts=[],regionalAttackEffects=[];
   const speciesById=id=>giantSpecies.find(s=>s.id===id);
@@ -392,7 +393,27 @@
     G.updateWind(time,high&&!sheltered?condition.profile.wind:0,high&&!sheltered);
     sky.material.uniforms.cloudCover.value=condition.cloud;sky.material.uniforms.cloudTime.value=time;sky.material.uniforms.dayFactor.value=high?daylight:d;if(world.stream.water.material.userData.clock)world.stream.water.material.userData.clock.value=time;
   }
-  function setMenu(name){if(name!=='play'&&firstPersonAction?.pending)firstPersonAction=null;if(menu==='factory')factory.close();menu=name;for(const id of ['start','pause','guide','map','workshop','factory','pets'])show(id,id===name);show('hud',started&&name==='play');show('mobileControls',started&&name==='play'&&controlMode==='mobile');keys.clear();clearTouchInput();if(name==='play'){if(controlMode==='desktop'&&document.pointerLockElement!==renderer.domElement){const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}updateTouchHud();}else{world.mining.marker.visible=world.mining.wallMarker.visible=false;if(document.pointerLockElement)document.exitPointerLock();}if(name==='map')drawMap();if(name==='workshop')refreshWorkshop();if(name==='factory')factory.open();if(name==='pets')refreshPetPanel(true);if(name==='guide')refreshPopulationGuide();if(name!=='play'&&started)saveWorld();}
+  // 手持终端的动画独立于世界模拟，菜单仍然立即切换，快速开关时从当前姿态继续。
+  function updateBackpackTablet(previous,next){
+    const layer=$('workshop'),tablet=$('backpackTablet'),opening=next==='workshop',closing=previous==='workshop'&&next==='play';
+    if(opening&&previous==='workshop')return;
+    const animationAllowed=started&&typeof tablet.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stowed='perspective(1000px) translate3d(0,112vh,0) rotateX(38deg) rotateZ(-7deg) scale(.72)';
+    const wasHidden=layer.classList.contains('hidden'),current=wasHidden?stowed:getComputedStyle(tablet).transform;
+    if(tabletMotion){tabletMotion.cancel();tabletMotion=null;}
+    layer.classList.remove('tablet-opening','tablet-closing');
+    layer.inert=!opening;layer.setAttribute('aria-hidden',String(!opening));
+    if(opening){show('workshop',true);tabletStowedTool=true;viewTools.visible=false;}
+    else if(!closing||!animationAllowed){show('workshop',false);return;}
+    if(!animationAllowed)return;
+    // 强制提交状态，使快速重新打开时屏幕唤醒动画也能重新播放。
+    void layer.offsetWidth;layer.classList.add(opening?'tablet-opening':'tablet-closing');
+    const lifting='perspective(1000px) translate3d(0,23vh,0) rotateX(16deg) rotateZ(-3deg) scale(.82)',rest='perspective(1000px) translate3d(0,-1.1vh,0) rotateX(-2deg) scale(1.012)';
+    const frames=opening?(wasHidden?[{transform:current},{transform:lifting,offset:.42},{transform:rest,offset:.87},{transform:'none'}]:[{transform:current},{transform:rest,offset:.87},{transform:'none'}]):[{transform:current},{transform:lifting,offset:.55},{transform:stowed}];
+    const motion=tablet.animate(frames,{duration:opening?540:290,easing:opening?'cubic-bezier(.24,.54,.25,1)':'cubic-bezier(.48,0,.82,.52)',fill:'both'});tabletMotion=motion;
+    motion.finished.then(()=>{if(tabletMotion!==motion)return;tabletMotion=null;layer.classList.remove('tablet-opening','tablet-closing');if(!opening){show('workshop',false);if(menu==='play'){tabletStowedTool=false;updateCamera(0,true);}}motion.cancel();},()=>{});
+  }
+  function setMenu(name){if(name!=='play'&&firstPersonAction?.pending)firstPersonAction=null;const previous=menu;if(menu==='factory')factory.close();menu=name;for(const id of ['start','pause','guide','map','factory','pets'])show(id,id===name);updateBackpackTablet(previous,name);show('hud',started&&name==='play');show('mobileControls',started&&name==='play'&&controlMode==='mobile');keys.clear();clearTouchInput();if(name==='play'){if(tabletStowedTool&&!$('workshop').classList.contains('tablet-closing')){tabletStowedTool=false;updateCamera(0,true);}if(controlMode==='desktop'&&document.pointerLockElement!==renderer.domElement){const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}updateTouchHud();}else{world.mining.marker.visible=world.mining.wallMarker.visible=false;if(document.pointerLockElement)document.exitPointerLock();}if(name==='map')drawMap();if(name==='workshop')refreshWorkshop();if(name==='factory')factory.open();if(name==='pets')refreshPetPanel(true);if(name==='guide')refreshPopulationGuide();if(name!=='play'&&started)saveWorld();}
   function enterWorld(){started=true;applyEquipment();refreshCameraMode();updateCamera(1,true);setMenu('play');sound(220,.18,.09);saveWorld();}
   function begin(){if(saveBlocked||preferredQuality==='high'&&graphicsQuality!=='high')return;if(pendingSave){try{restoreWorld(pendingSave);}catch(error){console.warn('读取世界存档失败',error);resetWorld();saveBlocked=true;setSaveStatus('存档无法恢复，请选择新建世界。');$('startBtn').disabled=true;show('newWorld',true);return;}}else{const seed=requestedSeed(V.currentSeed());if(seed===undefined)return;if(seed!==V.currentSeed())resetWorld(seed);yaw=.35;pitch=.05;zoom=7.6;cameraMode='first';}enterWorld();}
   function teleport(x,z,y=height(x,z)+.04){hunter.root.position.set(x,y,z);vertical=0;}
@@ -1464,7 +1485,7 @@
   function updateCamera(dt,instant=false){const pos=hunter.root.position;V.updateChunks(world,pos);const cavity=playerCave(),covered=cavity&&!cavity.openTop,deepShaft=!attached&&V.excavatedDepth(pos.x,pos.z)>12&&pos.y<V.baseHeight(pos.x,pos.z)-6,light=world.mining.caveLight;light.visible=Boolean(covered||deepShaft);light.color.setHex(cavity?.natural===undefined?0xffd5a0:V.caveBiomes[world.mining.caverns[cavity.natural].kind].light);light.intensity=equipment.lamp?15:9;light.distance=equipment.lamp?15:8;light.position.copy(pos).y+=1.55;
     if(ridingBeast?.species.mobility==='dive'&&V.marineAt(pos.x,pos.z)&&pos.y<-10){light.visible=true;light.color.setHex(0x9cd9ef);light.intensity=18;light.distance=26;}
     // 窄隧道自动切换第一人称，镜头固定在猎人眼睛位置，避免背后镜头穿出岩壁。
-    if(cameraMode==='first'||covered||deepShaft){const angle=clamp(pitch,-1.22,1.22),dir=v3(Math.sin(yaw)*Math.cos(angle),-Math.sin(angle),Math.cos(yaw)*Math.cos(angle));camera.position.copy(pos).y+=1.59;cameraTarget.copy(camera.position).addScaledVector(dir,3);camera.lookAt(cameraTarget);hunter.model.visible=false;viewTools.visible=(!ridingBeast||tool==='sleepBow');const model=viewTools.getObjectByName(modelKey(tool));for(const child of viewTools.children)child.visible=child===model;model.scale.setScalar(tool==='pick'&&equipment.pick?.54:.50);WildvaleTools.poseInView(model,viewTools,tool,hunter.motion,firstPersonAction,time);return;}
+    if(cameraMode==='first'||covered||deepShaft){const angle=clamp(pitch,-1.22,1.22),dir=v3(Math.sin(yaw)*Math.cos(angle),-Math.sin(angle),Math.cos(yaw)*Math.cos(angle));camera.position.copy(pos).y+=1.59;cameraTarget.copy(camera.position).addScaledVector(dir,3);camera.lookAt(cameraTarget);hunter.model.visible=false;viewTools.visible=!tabletStowedTool&&(!ridingBeast||tool==='sleepBow');const model=viewTools.getObjectByName(modelKey(tool));for(const child of viewTools.children)child.visible=child===model;model.scale.setScalar(tool==='pick'&&equipment.pick?.54:.50);WildvaleTools.poseInView(model,viewTools,tool,hunter.motion,firstPersonAction,time);return;}
     hunter.model.visible=true;viewTools.visible=false;const mining=miningActive()&&!attached,aiming=Boolean(firearms[tool])&&!attached,focus=pos.clone().add(v3(0,ridingBeast?-2.2:attached?1:mining?.85:aiming?1.6:1.45,0)),dist=ridingBeast?Math.max(zoom,ridingBeast.species.mobility?18:15):attached?Math.max(zoom,8.4):mining?Math.min(zoom,5.8):aiming?Math.min(zoom,4.8):zoom,viewPitch=ridingBeast?clamp(pitch+.35,.38,1.05):mining&&pitch>=.72?Math.max(pitch,1.19):pitch;
     const dir=v3(Math.sin(yaw)*Math.cos(viewPitch),-Math.sin(viewPitch),Math.cos(yaw)*Math.cos(viewPitch)),right=v3(-Math.cos(yaw),0,Math.sin(yaw));
     if(aiming)focus.addScaledVector(right,.78);
