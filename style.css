@@ -678,3 +678,6 @@ body[data-control-mode="mobile"][data-orientation="landscape"] #hud .status{widt
 /* 苹果触屏游玩时避免连续三维重绘触发系统选择及模糊层额外合成。 */
 body[data-control-mode="mobile"] #game,body[data-control-mode="mobile"] #mobileControls{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body[data-control-mode="mobile"][data-graphics-quality="high"] #mobileControls button{backdrop-filter:none;-webkit-backdrop-filter:none;background:#253a30db}
+/* 帧率紧凑地放在材质设置内，横竖屏均能直接选中。 */
+.fps-picker{margin-top:10px}
+.fps-options button,#pause .settings-dialog .fps-options button{min-height:44px;padding:6px 4px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}

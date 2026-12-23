@@ -190,24 +190,72 @@
     const ready=()=>{status.textContent='游戏资源已缓存，可以离线打开。';if(preferredQuality==='high')WildvaleDownloads.watch();},unavailable=()=>{cacheServiceUnavailable=true;status.textContent='缓存未完成，可以继续在线游玩。';if(graphicsQuality==='high')WildvaleDownloads.background();};if(navigator.serviceWorker.controller)ready();else status.textContent='正在缓存游戏资源…';navigator.serviceWorker.register('./service-worker.js',{scope:'./',updateViaCache:'none'}).then(registration=>{function watch(worker){if(!worker)return;worker.addEventListener('statechange',()=>{if(worker.state==='redundant'&&!registration.active)unavailable();});}watch(registration.installing);registration.addEventListener('updatefound',()=>watch(registration.installing));navigator.serviceWorker.ready.then(ready);}).catch(()=>{if(navigator.serviceWorker.controller)ready();else unavailable();});}
   const CONTROL_KEY=reviewParams.has('review')?'wildvale-review-controls-v1':'wildvale-controls-v1';
   const QUALITY_KEY=reviewParams.has('review')?'wildvale-review-graphics-v1':'wildvale-graphics-v1';
+  const FPS_KEY=reviewParams.has('review')?'wildvale-review-fps-v1':'wildvale-fps-v1',fpsChoices=[30,60,120];
   const packVersion=new URL(document.currentScript.src).search;
   let graphicsQuality='normal',preferredQuality='normal',hdLoading=null;try{if(localStorage.getItem(QUALITY_KEY)==='high')preferredQuality='high';}catch(_){}
   // 保持材质包选择，根据实际帧时间调节内部渲染负载。
   const performanceTiers=[{scale:1,detail:1,grass:1,shadow:1,shadowInterval:0},{scale:.82,detail:.78,grass:.75,shadow:.75,shadowInterval:65},{scale:.65,detail:.42,grass:.50,shadow:.50,shadowInterval:125},{scale:.48,detail:.12,grass:.32,shadow:.38,shadowInterval:220},{scale:.36,detail:0,grass:.22,shadow:.25,shadowInterval:350}];
   const mobileGPU=G.touchDevice;let gpuLost=false;
   const sustainableHD=()=>mobileGPU&&graphicsQuality==='high';
-  const minimumTier=()=>sustainableHD()?(G.tabletDevice?1:2):0;
+  let targetFPS=mobileGPU?30:60;
+  try{const saved=Number(localStorage.getItem(FPS_KEY));if(fpsChoices.includes(saved))targetFPS=saved;}catch(_){}
+  const minimumTier=()=>sustainableHD()?(G.tabletDevice?0:1):0;
+  let displayFPS=60,displayMeasured=false,lastMeasuredFPS=null,lastRafAt=null,fastRefresh=0,nextRenderAt=-Infinity,refreshProbe={start:null,last:null,samples:[]};
+  const effectiveFPS=()=>Math.min(targetFPS,displayFPS);
   let performanceTier=0,frameSamples=0,frameTotal=0,slowWindows=0,fastWindows=0,shadowUpdatedAt=-Infinity,lastMenuRender=-Infinity,lastRenderedMenu='',lastVisibility=null;
-  function resetPerformance(){performanceTier=Math.max(minimumTier(),softwareRenderer?2:controlMode==='mobile'?1:0);frameSamples=frameTotal=slowWindows=fastWindows=0;shadowUpdatedAt=-Infinity;}
+  function resetPerformanceSamples(){frameSamples=frameTotal=slowWindows=fastWindows=0;}
+  function resetPerformance(){const mobileStart=sustainableHD()?(G.tabletDevice?1:2)+(targetFPS===120?1:0):0;performanceTier=Math.max(minimumTier(),mobileStart,softwareRenderer?2:controlMode==='mobile'?1:0);resetPerformanceSamples();shadowUpdatedAt=-Infinity;nextRenderAt=-Infinity;lastMeasuredFPS=null;}
+  function updateFrameRateStatus(fps=lastMeasuredFPS){
+    lastMeasuredFPS=fps;
+    document.body.dataset.targetFps=String(targetFPS);
+    document.body.dataset.effectiveFps=String(effectiveFPS());
+    document.body.dataset.fps=fps===null?'':String(fps);
+    for(const button of document.querySelectorAll('[data-target-fps]'))button.setAttribute('aria-pressed',String(Number(button.dataset.targetFps)===targetFPS));
+    const scale=renderer?Math.round(renderer.getPixelRatio()*100):100;
+    const limit=displayMeasured&&displayFPS<targetFPS?` · 显示上限 ${displayFPS}`:'';
+    for(const node of document.querySelectorAll('[data-performance-status]'))node.textContent=`目标 ${targetFPS} · 实际 ${fps??'—'} FPS · ${scale}%${limit}`;
+  }
+  function selectFrameRate(value){
+    const fps=Number(value);if(!fpsChoices.includes(fps))return;
+    if(fps!==targetFPS){targetFPS=fps;resetPerformance();applyGraphicsQuality();}
+    try{localStorage.setItem(FPS_KEY,String(fps));}catch(_){}
+    // 在菜单内短暂测量空闲刷新节奏，避免系统限制 60 帧时误降高清画质。
+    refreshProbe={start:null,last:null,samples:[]};updateFrameRateStatus();
+  }
+  function displayRate(ms){return ms<=10.5?120:ms<=13.8?90:ms<=20.5?60:ms<=27?45:30;}
+  function setDisplayRate(fps){if(displayFPS!==fps){displayFPS=fps;resetPerformanceSamples();}displayMeasured=true;updateFrameRateStatus();}
+  function sampleDisplay(now){
+    const gap=lastRafAt===null?0:now-lastRafAt;lastRafAt=now;
+    // 可变刷新屏幕在游戏运行时可能升到更高刷新率，连续快速回调后恢复对应目标。
+    if(gap>0&&gap<50&&displayRate(gap)>displayFPS){if(++fastRefresh>=5){setDisplayRate(displayRate(gap));fastRefresh=0;}}else fastRefresh=0;
+    if(!refreshProbe)return false;
+    if(menu!=='start'&&menu!=='pause'){refreshProbe=null;return false;}
+    const p=refreshProbe;if(p.start===null)p.start=now;
+    if(p.last!==null&&now-p.last>3&&now-p.last<80)p.samples.push(now-p.last);
+    p.last=now;
+    if(p.samples.length>=12||now-p.start>=500){
+      if(p.samples.length>=4){p.samples.sort((a,b)=>a-b);setDisplayRate(displayRate(p.samples[Math.floor(p.samples.length*.25)]));}
+      refreshProbe=null;return false;
+    }
+    return true;
+  }
+  // 以目标时间递进控制渲染，不补画过期帧，兼容 60、90、120/144 Hz 等显示节奏。
+  function frameDue(now){
+    const interval=1000/targetFPS;
+    if(now+.8<nextRenderAt)return false;
+    if(!Number.isFinite(nextRenderAt)||now-nextRenderAt>=interval)nextRenderAt=now+interval;
+    else nextRenderAt+=interval;
+    return true;
+  }
   function observePerformance(ms){
-    if(document.hidden||ms<=0){frameSamples=frameTotal=slowWindows=fastWindows=0;return;}
+    if(document.hidden||ms<=0){resetPerformanceSamples();return;}
     frameTotal+=Math.min(ms,5000);frameSamples++;if(frameTotal<1100||frameSamples<2)return;
     const average=frameTotal/frameSamples;frameTotal=frameSamples=0;
-    if(average>(sustainableHD()?46:41)){slowWindows++;fastWindows=0;if(slowWindows>=1&&performanceTier<performanceTiers.length-1){performanceTier++;slowWindows=0;applyGraphicsQuality();}}
-    else if(average<(sustainableHD()?36:21)){fastWindows++;slowWindows=0;if(fastWindows>=(sustainableHD()?18:6)&&performanceTier>minimumTier()){performanceTier--;fastWindows=0;applyGraphicsQuality();}}
+    const budget=1000/effectiveFPS();
+    if(average>budget*1.22+1){slowWindows++;fastWindows=0;if(slowWindows>=1&&performanceTier<performanceTiers.length-1){performanceTier++;slowWindows=0;applyGraphicsQuality();}}
+    else if(average<budget*1.08+.7){fastWindows++;slowWindows=0;if(fastWindows>=(mobileGPU?16:8)&&performanceTier>minimumTier()){performanceTier--;fastWindows=0;applyGraphicsQuality();}}
     else slowWindows=fastWindows=0;
-    const fps=Math.round(1000/average),scale=Math.round(renderer.getPixelRatio()*100);document.body.dataset.fps=String(fps);
-    for(const node of document.querySelectorAll('[data-performance-status]'))node.textContent=`自动渲染 · ${fps} FPS · 内部分辨率 ${scale}%${softwareRenderer?' · 软件渲染':''}`;
+    updateFrameRateStatus(Math.round(1000/average));
   }
   const visualAnimals=()=>[hunter,...beasts,...world.wildlife,...(fauna?.animals||[]).filter(a=>a.rig),...world.mining.caveAnimals].filter(Boolean);
   function preferredControls(){try{const saved=localStorage.getItem(CONTROL_KEY);if(saved==='desktop'||saved==='mobile')return saved;}catch(_){}return matchMedia('(pointer:coarse)').matches?'mobile':'desktop';}
@@ -279,7 +327,7 @@
     const shadowRadius=high?37:48,shadowCamera=sun.shadow.camera;shadowCamera.left=shadowCamera.bottom=-shadowRadius;shadowCamera.right=shadowCamera.top=shadowRadius;shadowCamera.updateProjectionMatrix();sun.shadow.normalBias=high?.013:.023;sun.shadow.bias=high?-.00012:-.0002;
     pipeline.enabled=Boolean((high||!mobile&&!softwareRenderer&&performanceTier<3&&pipeline.hdrSupported)&&pipeline.supported);pipeline.setCinematic(high,mobile);pipeline.setEffectDetail?.(profile.detail);window.WildvaleHD?.setPerformance?.(performanceTier);G.setCoverFactor((fast?.45:mobile?.70:1)*profile.grass);
     if(world)for(const chunk of world.stream.active.values())G.applyCoverFactor(chunk.cover);
-    resizeView();
+    resizeView();updateFrameRateStatus();
   }
   async function selectGraphicsQuality(mode){
     if(!['normal','high'].includes(mode))return;
@@ -419,7 +467,7 @@
     const motion=tablet.animate(frames,{duration:opening?540:290,easing:opening?'cubic-bezier(.24,.54,.25,1)':'cubic-bezier(.48,0,.82,.52)',fill:'both'});tabletMotion=motion;
     motion.finished.then(()=>{if(tabletMotion!==motion)return;tabletMotion=null;layer.classList.remove('tablet-opening','tablet-closing');if(!opening){show('workshop',false);if(menu==='play'){tabletStowedTool=false;updateCamera(0,true);}}motion.cancel();},()=>{});
   }
-  function setMenu(name){if(name!=='play'&&firstPersonAction?.pending)firstPersonAction=null;const previous=menu;if(menu==='factory')factory.close();if(name!=='play')window.WildvaleHD?.stopAmbience();menu=name;for(const id of ['start','pause','guide','map','factory','pets'])show(id,id===name);updateBackpackTablet(previous,name);show('hud',started&&name==='play');show('mobileControls',started&&name==='play'&&controlMode==='mobile');keys.clear();clearTouchInput();if(name==='play'){if(tabletStowedTool&&!$('workshop').classList.contains('tablet-closing')){tabletStowedTool=false;updateCamera(0,true);}if(controlMode==='desktop'&&document.pointerLockElement!==renderer.domElement){const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}updateTouchHud();}else{world.mining.marker.visible=world.mining.wallMarker.visible=false;if(document.pointerLockElement)document.exitPointerLock();}if(name==='map')drawMap();if(name==='workshop')refreshWorkshop();if(name==='factory')factory.open();if(name==='pets')refreshPetPanel(true);if(name==='guide')refreshPopulationGuide();if(name!=='play'&&started)saveWorld();}
+  function setMenu(name){if(name!=='play'&&firstPersonAction?.pending)firstPersonAction=null;const previous=menu;if(name==="pause"&&previous!==name)refreshProbe={start:null,last:null,samples:[]};if(menu==='factory')factory.close();if(name!=='play')window.WildvaleHD?.stopAmbience();menu=name;for(const id of ['start','pause','guide','map','factory','pets'])show(id,id===name);updateBackpackTablet(previous,name);show('hud',started&&name==='play');show('mobileControls',started&&name==='play'&&controlMode==='mobile');keys.clear();clearTouchInput();if(name==='play'){if(tabletStowedTool&&!$('workshop').classList.contains('tablet-closing')){tabletStowedTool=false;updateCamera(0,true);}if(controlMode==='desktop'&&document.pointerLockElement!==renderer.domElement){const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}updateTouchHud();}else{world.mining.marker.visible=world.mining.wallMarker.visible=false;if(document.pointerLockElement)document.exitPointerLock();}if(name==='map')drawMap();if(name==='workshop')refreshWorkshop();if(name==='factory')factory.open();if(name==='pets')refreshPetPanel(true);if(name==='guide')refreshPopulationGuide();if(name!=='play'&&started)saveWorld();}
   function enterWorld(){started=true;applyEquipment();refreshCameraMode();updateCamera(1,true);setMenu('play');sound(220,.18,.09);saveWorld();}
   function begin(){if(saveBlocked||preferredQuality==='high'&&graphicsQuality!=='high')return;if(pendingSave){try{restoreWorld(pendingSave);}catch(error){console.warn('读取世界存档失败',error);resetWorld();saveBlocked=true;setSaveStatus('存档无法恢复，请选择新建世界。');$('startBtn').disabled=true;show('newWorld',true);return;}}else{const seed=requestedSeed(V.currentSeed());if(seed===undefined)return;if(seed!==V.currentSeed())resetWorld(seed);yaw=.35;pitch=.05;zoom=7.6;cameraMode='first';}enterWorld();}
   function teleport(x,z,y=height(x,z)+.04){hunter.root.position.set(x,y,z);vertical=0;}
@@ -1578,10 +1626,30 @@
       const cullStart=performance.now();restoreInstances=G.cullChunkInstances(world,visibility);restoreMeshes=G.cullOccludedMeshes(world,scene,visibility);lastVisibility={...visibility.stats,instanceCullMs:performance.now()-cullStart};pipeline.render(scene,camera);
     }finally{restoreMeshes();restoreInstances();window.WildvaleHD?.finishFrame();}});}
   function updateFactoryPetJobs(dt){const previous=beast;for(const animal of beasts){if(!owned(animal)||!living(animal)||animal.tame.command!=='work'||petRole(animal.species.id)==='croc'||animal===ridingBeast||living(animal.retaliate)||['telegraph','charging','collapsed','staggered','recovery'].includes(animal.state))continue;tickPetSkill(animal,dt);animal.tame.workDelay=Math.max(0,animal.tame.workDelay-dt);beast=animal;updateBeast(dt);}beast=previous;for(const animal of world.wildlife)if(owned(animal)&&animal.alive&&animal.tame.command==='work'){tickPetSkill(animal,dt);animal.tame.workDelay=Math.max(0,animal.tame.workDelay-dt);updateOwnedPrey(animal,dt);}}
-  function frame(now){animationId=requestAnimationFrame(frame);if(document.hidden||gpuLost){prev=now;return;}if(sustainableHD()&&(menu==='play'||menu==='start')&&menu===lastRenderedMenu&&now-lastMenuRender<1000/30-2)return;const elapsed=Math.max(0,now-prev),dt=Math.min(elapsed/1000,.15);prev=now;if(menu==='play'||menu==='factory'){if(menu==='play'&&!sustainableHD())observePerformance(elapsed);const steps=Math.max(1,Math.ceil(dt/.05));for(let i=0;i<steps;i++){if(menu==='play')update(dt/steps);else if(menu==='factory')updateFactoryPetJobs(dt/steps);else break;factory.update(dt/steps);}if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();}else if(menu==='pets'){updateTameTimers(dt);petPanelClock+=dt;if(petPanelClock>.22){petPanelClock=0;refreshPetPanel();}if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();}else if(menu==='start'){if(!sustainableHD())observePerformance(elapsed);time+=dt;beast.gait+=dt*.9;animateBeast(dt,false);let t=time*.12;camera.position.copy(ground(camp.x+9+Math.sin(t)*4,camp.z+31-Math.cos(t)*2,6.3));camera.lookAt(beast.root.position.clone().add(v3(12,4.5,0)));}
-    // 设置与物品界面覆盖住大部分背景，降低背景重绘频率，保留面板内的生产和宠物计时。
-    if(menu===lastRenderedMenu){const interval=menu==='play'||menu==='start'?(sustainableHD()?1000/30-2:0):160;if(now-lastMenuRender<interval)return;if(sustainableHD()&&(menu==='play'||menu==='start'))observePerformance(now-lastMenuRender);}lastMenuRender=now;lastRenderedMenu=menu;
-    world.flame.scale.set(1+Math.sin(time*10)*.14,1+Math.sin(time*13)*.17,1);world.smoke.rotation.y=Math.sin(time*.7)*.3;world.waves.position.y=.25+Math.sin(time)*.025;updateLight();renderScene(now);}
+  function frame(now){
+    animationId=requestAnimationFrame(frame);
+    if(document.hidden||gpuLost){prev=now;lastRafAt=null;nextRenderAt=-Infinity;return;}
+    if(sampleDisplay(now)){prev=now;return;}
+    const playing=menu==='play'||menu==='start',sameMenu=menu===lastRenderedMenu;
+    if(!sameMenu){nextRenderAt=-Infinity;resetPerformanceSamples();}
+    if(playing&&!frameDue(now))return;
+    const elapsed=Math.max(0,now-prev),dt=Math.min(elapsed/1000,.15);prev=now;
+    if(menu==='play'||menu==='factory'){
+      const steps=Math.max(1,Math.ceil(dt/.05));
+      for(let i=0;i<steps;i++){if(menu==='play')update(dt/steps);else if(menu==='factory')updateFactoryPetJobs(dt/steps);else break;factory.update(dt/steps);}
+      if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();
+    }else if(menu==='pets'){
+      updateTameTimers(dt);petPanelClock+=dt;if(petPanelClock>.22){petPanelClock=0;refreshPetPanel();}
+      if(saveEnabled&&started&&!saveBlocked&&now-lastSavedAt>=SAVE_INTERVAL)saveWorld();
+    }else if(menu==='start'){
+      time+=dt;beast.gait+=dt*.9;animateBeast(dt,false);let t=time*.12;camera.position.copy(ground(camp.x+9+Math.sin(t)*4,camp.z+31-Math.cos(t)*2,6.3));camera.lookAt(beast.root.position.clone().add(v3(12,4.5,0)));
+    }
+    // 菜单继续更新生产及宠物计时，背景只需低频重绘。
+    if(!playing&&sameMenu&&now-lastMenuRender<160)return;
+    if(playing&&sameMenu)observePerformance(now-lastMenuRender);
+    lastMenuRender=now;lastRenderedMenu=menu;
+    world.flame.scale.set(1+Math.sin(time*10)*.14,1+Math.sin(time*13)*.17,1);world.smoke.rotation.y=Math.sin(time*.7)*.3;world.waves.position.y=.25+Math.sin(time)*.025;updateLight();renderScene(now);
+  }
   function rotateView(dx,dy,sensitivity=1){yaw=wrap(yaw-dx*.0035*sensitivity);const pos=hunter.root.position,underground=underRoof()||pos.y<V.baseHeight(pos.x,pos.z)-6;pitch=clamp(pitch+dy*.003*sensitivity,cameraMode==='first'||underground?-1.22:-.24,cameraMode==='first'?1.22:1.13);if(cameraMode==='first'&&!attached&&!ridingBeast)hunter.model.rotation.y=yaw;}
   function bindTouch(){const playing=()=>controlMode==='mobile'&&menu==='play',stick=$('touchStick'),knob=$('touchKnob'),attackButton=$('touchAttack'),canvas=renderer.domElement;
     // 摇杆和视角各自捕获触点，支持边走边转视角及同时挥刀。
@@ -1627,7 +1695,7 @@
     buildTechTree();buildPetGearUI();decorateWorkshopRecipes();buildRegionalMaterialUI();bindMaterialCards();for(const icon of document.querySelectorAll('[data-illustration]'))WildvaleGearIcons.apply(icon,icon.dataset.illustration);decorateInterfaceControls();factory.bind();bindPets();$('openFactory').addEventListener('click',()=>setMenu('factory'));$('closeFactory').addEventListener('click',()=>setMenu('play'));$('factoryInventory').addEventListener('click',()=>setMenu('workshop'));
     for(const tab of document.querySelectorAll('[data-workshop-tab]'))tab.addEventListener('click',()=>selectWorkshop(tab.dataset.workshopTab));$('materialSearch').addEventListener('input',refreshInventoryFilter);$('materialFilter').addEventListener('change',refreshInventoryFilter);
     $('startBtn').addEventListener('click',begin);$('resume').addEventListener('click',()=>setMenu('play'));$('restart').addEventListener('click',restart);$('newWorld').addEventListener('click',restart);$('randomSeed').addEventListener('click',()=>{$('seedInput').value=randomSeed();$('seedInput').setCustomValidity('');});$('seedInput').addEventListener('input',()=>$('seedInput').setCustomValidity(''));$('saveNow').addEventListener('click',saveWorld);$('openGuide').addEventListener('click',()=>{guideFrom='pause';setMenu('guide');});$('closeGuide').addEventListener('click',()=>setMenu(guideFrom));$('closeMap').addEventListener('click',()=>setMenu('play'));$('mapDepth').addEventListener('change',drawMap);$('mapScale').addEventListener('change',drawMap);$('closeWorkshop').addEventListener('click',()=>setMenu('play'));
-    for(const button of document.querySelectorAll('button[data-control-mode]'))button.addEventListener('click',()=>selectControlMode(button.dataset.controlMode));for(const button of document.querySelectorAll('button[data-graphics-quality]'))button.addEventListener('click',()=>selectGraphicsQuality(button.dataset.graphicsQuality));bindTouch();$('startExport').addEventListener('click',exportWorld);$('pauseExport').addEventListener('click',exportWorld);$('startImport').addEventListener('click',()=>$('saveFile').click());$('saveFile').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';await importWorld(file);});
+    for(const button of document.querySelectorAll('button[data-control-mode]'))button.addEventListener('click',()=>selectControlMode(button.dataset.controlMode));for(const button of document.querySelectorAll('button[data-graphics-quality]'))button.addEventListener('click',()=>selectGraphicsQuality(button.dataset.graphicsQuality));for(const button of document.querySelectorAll("button[data-target-fps]"))button.addEventListener("click",()=>selectFrameRate(button.dataset.targetFps));bindTouch();$('startExport').addEventListener('click',exportWorld);$('pauseExport').addEventListener('click',exportWorld);$('startImport').addEventListener('click',()=>$('saveFile').click());$('saveFile').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';await importWorld(file);});
     for(const event of ['pointerdown','touchend','click','keydown'])document.addEventListener(event,unlockAudio,{capture:true,passive:true});
     document.addEventListener('visibilitychange',()=>{if(document.hidden){window.WildvaleHD?.stopAmbience();audioContext?.suspend?.().catch(()=>{});if(controlMode==='mobile'&&menu==='play')setMenu('pause');else saveWorld();}});window.addEventListener('pagehide',()=>{window.WildvaleHD?.stopAmbience();saveWorld();});
     for(const [key,recipe] of Object.entries(recipes))$(recipe.button).addEventListener('click',()=>craftGear(key));
@@ -1658,6 +1726,13 @@
     function showBeastFromSide(x,z,distance){const side=beast.root.position.clone().add(v3(x,0,z).applyAxisAngle(UP,beast.root.rotation.y));teleport(side.x,side.z);yaw=Math.atan2(beast.root.position.x-side.x,beast.root.position.z-side.z);pitch=.36;zoom=distance;updateCamera(1,true);}
     window.huntReview={
     freeze:()=>cancelAnimationFrame(animationId),
+    fpsReview:({refresh=0,samples=[],pacing=0}={})=>{
+      if(!reviewParams.has('fpsReview'))throw new Error('帧率检查入口无效');
+      if(refresh)setDisplayRate(displayRate(1000/refresh));
+      for(const ms of samples)observePerformance(ms);
+      let frames=null;if(pacing){const previous=nextRenderAt;nextRenderAt=-Infinity;frames=0;for(let i=0;i<pacing*2;i++)if(frameDue(i*1000/pacing))frames++;nextRenderAt=previous;}
+      return {targetFPS,effectiveFPS:effectiveFPS(),displayFPS,tier:performanceTier,ratio:renderer.getPixelRatio(),frames};
+    },
     hunterRigPrepare:()=>{if(!reviewParams.has('hunterRigReview'))throw Error('人物蒙皮检查入口无效');teleport(camp.x+1,camp.z+5);yaw=0;pitch=.18;hunter.model.rotation.y=0;hunter.motion=null;animateHunter(0,.05,false,0);updateCamera(1,true);updateLight();renderScene();},
     hunterRigStep:(steps=1)=>{if(!reviewParams.has('hunterRigReview'))throw Error('人物蒙皮检查入口无效');for(let i=0;i<steps;i++){attackAnimation=Math.max(0,attackAnimation-.05);attackCooldown=Math.max(0,attackCooldown-.05);updateHunter(.05);time+=.05;}updateCamera(1,true);updateHud();updateLight();renderScene();return {motion:{...hunter.motion},position:hunter.root.position.toArray(),rig:window.WildvaleLibrary?.hunterSnapshot(hunter)};},
     hunterRigView:angle=>{if(!reviewParams.has('hunterRigReview'))throw Error('人物蒙皮检查入口无效');const p=hunter.root.position,heading=hunter.model.rotation.y+angle;camera.position.copy(p).add(v3(Math.sin(heading)*3.35,1.25,Math.cos(heading)*3.35));camera.lookAt(p.clone().add(v3(0,.99,0)));updateLight();renderScene();return window.WildvaleLibrary?.hunterSnapshot(hunter);},
@@ -1679,7 +1754,7 @@
       teleport(pos.x,pos.z,height(pos.x,pos.z)+.04);updateCamera(1,true);updateHud();updateLight();renderScene();
     },
     forestStep:seconds=>{if(!reviewParams.has('forestReview'))throw new Error('伐木检查入口无效');for(let elapsed=0;elapsed<seconds;elapsed+=.05){V.advanceForest(world,.05);attackCooldown=Math.max(0,attackCooldown-.05);attackAnimation=Math.max(0,attackAnimation-.05);time+=.05;tickToolMotion(.05);animateHunter(0,.05,false);}updateHud();updateLight();renderScene();},
-    graphicsSnapshot:()=>{if(!reviewParams.has('visualReview'))throw new Error('画质检查入口无效');updateLight();renderScene();const chunks=[...world.stream.active.values()];return {quality:graphicsQuality,performance:{tier:performanceTier,scale:renderer.getPixelRatio(),software:softwareRenderer,visibility:lastVisibility},hd:window.WildvaleHD?.snapshot()||null,shadows:renderer.shadowMap.enabled,solarScatter:pipeline.sunScatterActive,shadowMapSize:sun.shadow.mapSize.x,rockShadowCasters:chunks.reduce((n,c)=>n+c.instances.filter(b=>b.mesh.castShadow&&[p.rock,p.lightRock,p.basalt,p.ice].includes(b.mesh.material)).reduce((s,b)=>s+b.mesh.count,0),0),postprocess:pipeline.enabled,postprocessSupported:pipeline.supported,cinematic:pipeline.snapshot(),lighting:{sunDirection:sun.position.clone().sub(sun.target.position).normalize().toArray(),sunColor:sun.color.getHex(),skyColor:ambient.color.getHex(),sunIntensity:sun.intensity,skyIntensity:ambient.intensity,exposure:renderer.toneMappingExposure,fogNear:scene.fog.near,fogFar:scene.fog.far,wind:G.windSnapshot()},grass:chunks.reduce((n,c)=>n+(c.cover?.count||0),0),grassCapacity:chunks.reduce((n,c)=>n+(c.cover?.userData.fullCount||0),0),materialPhotos:Boolean(world.stream.terrainMaterial.normalMap&&p.rock.normalMap&&p.bark.normalMap),terrainChunks:chunks.length,pixelRatio:renderer.getPixelRatio()};},
+    graphicsSnapshot:()=>{if(!reviewParams.has('visualReview'))throw new Error('画质检查入口无效');updateLight();renderScene();const chunks=[...world.stream.active.values()];return {quality:graphicsQuality,performance:{tier:performanceTier,scale:renderer.getPixelRatio(),targetFPS,effectiveFPS:effectiveFPS(),displayFPS,software:softwareRenderer,visibility:lastVisibility},hd:window.WildvaleHD?.snapshot()||null,shadows:renderer.shadowMap.enabled,solarScatter:pipeline.sunScatterActive,shadowMapSize:sun.shadow.mapSize.x,rockShadowCasters:chunks.reduce((n,c)=>n+c.instances.filter(b=>b.mesh.castShadow&&[p.rock,p.lightRock,p.basalt,p.ice].includes(b.mesh.material)).reduce((s,b)=>s+b.mesh.count,0),0),postprocess:pipeline.enabled,postprocessSupported:pipeline.supported,cinematic:pipeline.snapshot(),lighting:{sunDirection:sun.position.clone().sub(sun.target.position).normalize().toArray(),sunColor:sun.color.getHex(),skyColor:ambient.color.getHex(),sunIntensity:sun.intensity,skyIntensity:ambient.intensity,exposure:renderer.toneMappingExposure,fogNear:scene.fog.near,fogFar:scene.fog.far,wind:G.windSnapshot()},grass:chunks.reduce((n,c)=>n+(c.cover?.count||0),0),grassCapacity:chunks.reduce((n,c)=>n+(c.cover?.userData.fullCount||0),0),materialPhotos:Boolean(world.stream.terrainMaterial.normalMap&&p.rock.normalMap&&p.bark.normalMap),terrainChunks:chunks.length,pixelRatio:renderer.getPixelRatio()};},
     visibilityTurn:angle=>{if(!reviewParams.has('visibilityReview'))throw new Error('可见性检查入口无效');yaw=angle;updateCamera(1,true);updateLight();renderScene();const facing=[],matrix=new T.Matrix4();for(const chunk of world.stream.active.values())for(const group of chunk.hd?.groups||[]){const billboard=group.levels[3][0];if(!billboard?.count)continue;billboard.getMatrixAt(0,matrix);const toward=camera.position.clone().sub(v3().setFromMatrixPosition(matrix));toward.y=0;facing.push(v3(0,0,1).transformDirection(matrix).dot(toward.normalize()));}return {visibility:lastVisibility,hd:window.WildvaleHD?.snapshot(),camera:camera.position.toArray(),billboardFacing:facing,chunks:V.chunkSnapshot(world)};},
     lightingClock:hour=>{if(!reviewParams.has('visualReview'))throw new Error('光照检查入口无效');timeOfDay=hour;updateLight();updateHud();renderScene();},
     lightingForest:()=>{if(!reviewParams.has('visualReview'))throw new Error('光照检查入口无效');const trees=[...world.stream.active.values()].flatMap(c=>c.instances.filter(b=>b.mesh.material===p.bark).flatMap(b=>b.records));if(!trees.length)throw new Error('当前区块没有树木');const tree=trees.sort((a,b)=>{const density=r=>trees.filter(t=>Math.hypot(t.pos[0]-r.pos[0],t.pos[2]-r.pos[2])<13).length;return density(b)-density(a);})[0],hour=8,angle=(hour-6)*PI/12,light=v3(Math.cos(angle)*75,0,-58).normalize(),x=tree.pos[0]-light.x*9,z=tree.pos[2]-light.z*9;teleport(x,z);timeOfDay=hour;for(let i=0;i<150;i++){const t=i*weather.period+5;if(weather.sample({x,z},t).id==='clear'){time=t;break;}}weatherVisual.reset();camera.position.copy(ground(x,z,2.0));camera.lookAt(v3(tree.pos[0]+light.x*13,camera.position.y+4,tree.pos[2]+light.z*13));updateLight();renderScene();return {position:camera.position.toArray(),tree:tree.pos};},
