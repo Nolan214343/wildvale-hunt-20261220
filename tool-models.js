@@ -44,9 +44,9 @@
   const profiles={
     hand:{rest:[-.08,-.045,.19,-.36,.08,-.12],weight:.95,impact:.44,frames:[[.24,.12,.10,.16,.48,-.22,-.39],[.44,-.08,.18,-.25,-.32,.05,.30],[.62,-.09,.09,-.10,-.18,.18,.35],[.83,.015,-.035,.065,.02,.01,-.06]]},
     blade:{rest:[0,0,0,.15,-.10,-.27],weight:.90,impact:.30,frames:[[.17,.08,.06,.12,.40,-.32,-.62],[.30,-.10,.025,-.12,-.72,.18,.70],[.56,-.16,-.12,-.08,-.40,.30,1.05],[.80,-.04,-.05,.04,.10,.08,.20]]},
-    pick:{rest:[.025,-.015,0,.20,-.10,-.27],weight:.66,support:[0,.47,0],impact:.44,frames:[[.23,.11,.23,.19,.85,-.10,-.32],[.44,-.045,-.09,-.13,-1.55,.08,.20],[.57,-.065,-.13,-.07,-1.22,.12,.26],[.79,.025,-.045,.08,-.38,0,-.05]]},
+    pick:{rest:[.025,-.015,0,.20,-.10,-.27],weight:.66,support:[0,.47,0],impact:.44,frames:[[.12,.065,.10,.08,.42,-.08,-.18],[.30,.13,.28,.21,1.05,-.15,-.36],[.44,-.075,-.15,-.19,-1.60,.08,.24],[.50,-.045,-.075,-.09,-1.12,.10,.18],[.64,-.035,-.11,-.045,-.81,.09,.15],[.84,.035,-.025,.075,-.10,0,-.04]]},
     stoneAxe:{rest:[.035,-.035,.05,.16,-.03,-.37],weight:.80,impact:.43,frames:[[.24,.17,.13,.16,.34,-.52,-.98],[.43,-.14,-.02,-.08,-.48,.40,1.30],[.64,-.19,-.09,.00,-.30,.49,1.48],[.84,-.045,-.05,.03,.03,.15,.45]]},
-    copperPick:{rest:[-.015,-.035,.00,.24,-.14,-.24],weight:.72,support:[0,.51,0],impact:.37,frames:[[.19,.10,.19,.17,.74,-.22,-.42],[.37,-.055,-.08,-.15,-1.40,.14,.25],[.52,-.045,-.12,-.08,-1.12,.25,.35],[.76,.035,-.035,.065,-.24,.05,-.06]]},
+    copperPick:{rest:[-.015,-.035,.00,.24,-.14,-.24],weight:.72,support:[0,.51,0],impact:.37,frames:[[.14,.08,.12,.10,.48,-.10,-.22],[.26,.12,.23,.19,.92,-.19,-.36],[.37,-.06,-.15,-.20,-1.53,.13,.25],[.44,-.035,-.075,-.10,-1.04,.17,.19],[.60,-.045,-.10,-.045,-.72,.20,.25],[.82,.03,-.02,.065,-.09,.05,-.06]]},
     copperAxe:{rest:[-.035,-.02,.02,.12,-.13,-.35],weight:.68,support:[0,.37,-.015],impact:.40,frames:[[.22,.15,.14,.14,.44,-.48,-.85],[.40,-.17,-.02,-.12,-.42,.52,1.12],[.65,-.22,-.07,-.045,-.36,.59,1.40],[.85,-.04,-.03,.048,.02,.13,.36]]},
     copperSword:{rest:[.025,-.04,.015,.22,-.08,-.42],weight:.84,impact:.33,frames:[[.18,.13,.11,.10,.44,-.37,-.83],[.33,-.15,.015,-.13,-.60,.25,.91],[.57,-.21,-.11,-.06,-.34,.38,1.30],[.82,-.05,-.04,.01,.06,.04,.31]]},
     ironSword:{rest:[.025,-.055,.035,.09,-.18,-.36],weight:.70,impact:.40,frames:[[.21,.17,.16,.18,.59,-.48,-1.08],[.40,-.19,-.01,-.14,-.88,.30,1.20],[.62,-.22,-.17,-.03,-.49,.54,1.58],[.84,-.05,-.055,.07,.03,.14,.35]]},
@@ -60,6 +60,9 @@
     repeater:{rest:[-.12,.09,.09,.10,Math.PI+.13,.04],weight:.45,gun:true,support:[0,.025,.51],impact:0,frames:[[.07,.005,.02,.08,.18,-.025,.02],[.19,.015,.04,.11,.27,.02,.04],[.43,.01,.015,.025,.065,-.02,.015],[.66,-.01,-.018,-.008,-.06,.01,-.01]]},
     sleepBow:{rest:[-.14,.085,.08,.10,Math.PI+.09,.02],weight:.43,gun:true,support:[0,.015,.41],impact:0,frames:[[.045,0,-.025,.035,-.11,.015,.025],[.16,.01,.008,.045,.11,-.01,-.01],[.37,.04,-.075,.08,-.13,-.075,.12],[.64,.035,-.04,.03,-.06,-.035,.065],[.85,0,-.01,0,.015,0,0]]}
   };
+  // 建筑锤使用手持石锤模型，沿用锤击接触时刻与单手挥动。
+  profiles.buildHammer={...profiles.steamHammer,weight:.65,support:null};
+  profiles.captureGun={...profiles.rifle,weight:.42,support:[-.12,.10,.46],frames:[[.07,0,.01,.06,.10,0,.025],[.19,-.01,.025,.09,.16,.025,.035],[.40,.035,-.03,.04,-.045,-.06,.07],[.75,.014,-.01,.02,0,.01,0]]};
   const clamp=T.MathUtils.clamp,mix=T.MathUtils.lerp,up=vec(0,1,0),zero=[0,0,0,0,0,0];
   const armGeometry=new T.CylinderGeometry(.078,.115,1,12),foreGeometry=new T.CylinderGeometry(.065,.087,1,12),cuffGeometry=new T.CylinderGeometry(.079,.087,1,12),fingerGeometry=new T.CylinderGeometry(.020,.025,1,9);
   const leather=new T.MeshStandardMaterial({color:0x514132,roughness:.86}),seam=new T.MeshStandardMaterial({color:0x291e17,roughness:.93}),sleeve=new T.MeshStandardMaterial({color:0x294547,roughness:.92});
@@ -82,7 +85,7 @@
     const bend=pole.sub(shoulder);bend.addScaledVector(axis,-bend.dot(axis));if(bend.lengthSq()<.0001)bend.set(0,-1,0);bend.normalize();const elbow=shoulder.clone().addScaledVector(axis,along).addScaledVector(bend,height),cuffStart=wrist.clone().lerp(elbow,.16);
     connect(arm.upper,shoulder,elbow);connect(arm.fore,elbow,cuffStart);connect(arm.cuff,cuffStart,wrist);arm.elbow.position.copy(elbow);arm.wrist.copy(wrist);arm.joint.copy(elbow);arm.shoulder.copy(shoulder);
   }
-  function poseInView(model,view,tool,motion,action,time){const p=profiles[tool],phase=action&&action.tool===tool?clamp(action.elapsed/action.duration,0,1):0,active=Boolean(action&&action.tool===tool&&phase<1),a=active?sample(p.frames,phase):zero.slice(),gait=motion?.phase||0,move=motion?.move||0,sprint=motion?.sprint?1:0,step=move*(active?.28:1)*p.weight,breath=Math.sin(time*2.15)*.006;
+  function poseInView(model,view,tool,motion,action,time,offhand=null){const p=profiles[tool],phase=action&&action.tool===tool?clamp(action.elapsed/action.duration,0,1):0,active=Boolean(action&&action.tool===tool&&phase<1),a=active?sample(p.frames,phase):zero.slice(),gait=motion?.phase||0,move=motion?.move||0,sprint=motion?.sprint?1:0,step=move*(active?.28:1)*p.weight,breath=Math.sin(time*2.15)*.006;
     // 徒手砸树向前发力，采石则向岩面刮挖、敲击和收手，始终保持空手外观。
     if(active&&tool==='hand'&&action.kind!=='tree'&&action.kind!=='swing'&&action.kind!=='climb'){const up=action.kind==='verticalUp',side=action.kind==='side',dig=sample([[.24,.08,.12,.13,.45,-.13,-.24],[p.impact,-.04,up?.25:side?.10:-.11,-.23,up?.20:side?-.45:-.78,.10,.18],[.67,-.10,up?.12:-.13,-.11,-.32,.17,.30],[.85,.01,-.025,.06,.04,.02,-.05]],phase);a.splice(0,a.length,...dig);}
     // 实际行走距离驱动步态；手和武器同一握点摆动，快速奔跑时略降低武器。
@@ -103,11 +106,13 @@
     if(support&&!p.gun&&!p.drive)support.y-=active?Math.sin(phase*Math.PI)*.12:0;
     const targets=[{anchor:rightAnchor,rotation:gripRotation,sign:1}];if(support)targets.push({anchor:support,rotation:leftRotation,sign:-1});constrainReach(model,view.position,targets);
     solveArm(rig.right,model,rightAnchor,gripRotation,view.position);
-    if(support)solveArm(rig.left,model,support,leftRotation,view.position);
+    if(offhand){const inverse=model.quaternion.clone().invert(),anchor=offhand.position.clone().sub(view.position).sub(model.position).applyQuaternion(inverse).divideScalar(model.scale.x),q=new T.Quaternion().setFromEuler(offhand.rotation).premultiply(inverse),euler=new T.Euler().setFromQuaternion(q);solveArm(rig.left,model,anchor,[euler.x,euler.y,euler.z],view.position);}
+    else if(support)solveArm(rig.left,model,support,leftRotation,view.position);
     else{const inv=model.quaternion.clone().invert(),free=vec(-.31-swing*.05*step,-.48+move*.035+foot*.035*step+(active?Math.sin(phase*Math.PI)*.14:0),-.60-Math.cos(gait)*.05*step).sub(view.position).sub(model.position).applyQuaternion(inv).divideScalar(model.scale.x),fist=new T.Quaternion().setFromEuler(new T.Euler(.15,.5,-.22)).premultiply(inv),rot=new T.Euler().setFromQuaternion(fist);solveArm(rig.left,model,free,[rot.x,rot.y,rot.z],view.position);}
   }
   function motionSnapshot(model){const rig=armRigs.get(model.children.find(n=>n.userData.firstPersonHand)),held=fitted.get(model);return {position:model.position.toArray(),rotation:model.rotation.toArray().slice(0,3),right:rig?{grip:rig.right.root.position.toArray(),wrist:rig.right.wrist.toArray(),elbow:rig.right.joint.toArray(),shoulder:rig.right.shoulder.toArray()}:null,left:rig?{grip:rig.left.root.position.toArray(),wrist:rig.left.wrist.toArray(),elbow:rig.left.joint.toArray(),shoulder:rig.left.shoulder.toArray()}:null,drive:held?.userData.drive?.value??null};}
-  function muzzlePosition(model,tool){const muzzle={pistol:[0,.11,.66],rifle:[0,.065,1.38],repeater:[0,.085,1.22],sleepBow:[0,.074,.79]}[tool];return muzzle?model.localToWorld(vec(...muzzle)):null;}
+  function muzzlePosition(model,tool){const muzzle={pistol:[0,.11,.66],rifle:[0,.065,1.38],repeater:[0,.085,1.22],sleepBow:[0,.074,.79],captureGun:[0,.13,.78]}[tool];return muzzle?model.localToWorld(vec(...muzzle)):null;}
   function snapshot(target){const model=fitted.get(target);if(!model)return null;let triangles=0,textured=0,normals=0,meshes=0;model.traverse(n=>{if(n.isMesh){meshes++;triangles+=(n.geometry.index?.count||n.geometry.attributes.position.count)/3;if(n.material.map)textured++;if(n.material.normalMap)normals++;}});return {name:model.userData.libraryTool,meshes,triangles,textured,normals,primitive:Boolean(model.userData.primitive)};}
-  window.WildvaleTools={update,makeHand,snapshot,poseInView,motionSnapshot,muzzlePosition,impactFraction:tool=>profiles[tool].impact};
+  function posePropHands(root,left,right,leftRotation,rightRotation){const rig=armRigs.get(root);if(!rig)return;solveArm(rig.left,root,left,[leftRotation.x,leftRotation.y,leftRotation.z],vec());solveArm(rig.right,root,right,[rightRotation.x,rightRotation.y,rightRotation.z],vec());}
+  window.WildvaleTools={update,makeHand,snapshot,poseInView,posePropHands,motionSnapshot,muzzlePosition,impactFraction:tool=>profiles[tool].impact};
 })();

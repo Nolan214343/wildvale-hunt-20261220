@@ -86,7 +86,8 @@
     "magmaSting": "lavaScale",
     "myceliumCore": "glowShell",
     "karstHorn": "horn",
-    "swampRoyalScale": "crocScale"
+    "swampRoyalScale": "crocScale",
+    "crudeOil": "coal", "lubricant": "copperIngot", "coolant": "aquamarine", "water": "aquamarine", "ice": "crystal", "heatCreature": "lavaScale", "captureCell": "crystal", "cookedMeat": "meatFeed", "ration": "plantFeed"
   };
   globalThis.WildvaleMaterialIcons = {get(key) {return icons[key] || icons[aliases[key]];}};
 })();

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>荒脊 · 北岚山谷</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%2323372d'/%3E%3Cpath d='M6 36 19 12l7 13 5-9 11 20z' fill='%23dfbf7b'/%3E%3Cpath d='m16 19 3-7 7 13-7-4z' fill='%23f7ebc8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=35d75a22a381bd0b">
+  <link rel="stylesheet" href="style.css?v=708fe46bc24fbd9f">
 </head>
 <body>
   <main id="game" aria-label="荒脊三维山谷"></main>
@@ -21,6 +21,13 @@
     <div class="combat-stack"><section class="boss panel hidden" id="boss"><div class="boss-heading"><span id="bossName">岩脊</span><span id="bossHp">360 / 360</span></div><div class="meter"><i id="bossBar"></i></div><div class="boss-state"><small class="activity" id="activity"></small><small id="wounds" data-illustration="injuryWound">伤 0 · 深 0</small></div><small id="tameStatus" class="tame-status hidden"></small><div class="injuries hidden" id="injuries" aria-label="部位伤势与行动影响"></div><div id="rivalPanel" class="rival-panel hidden"><div><span id="rivalName">交战对手</span><span id="rivalHp">0 / 0</span></div><div class="meter"><i id="rivalBar"></i></div></div></section>
     <div id="warning" class="hidden"></div></div>
     <div class="reticle">·</div>
+    <nav id="quickBar" class="quick-bar" aria-label="装备快捷栏">
+      <button type="button" data-quick-slot="0" aria-label="快捷栏 1"><kbd>1</kbd></button>
+      <button type="button" data-quick-slot="1" aria-label="快捷栏 2"><kbd>2</kbd></button>
+      <button type="button" data-quick-slot="2" aria-label="快捷栏 3"><kbd>3</kbd></button>
+      <button type="button" data-quick-slot="3" aria-label="快捷栏 4"><kbd>4</kbd></button>
+      <button type="button" data-quick-slot="4" aria-label="快捷栏 5"><kbd>5</kbd></button>
+    </nav>
     <div id="prompt" class="hidden"></div><div id="toast" class="hidden"></div>
   </div>
   <div id="mobileControls" class="touch-controls hidden" aria-label="触屏操作">
@@ -28,6 +35,10 @@
       <button id="touchPetSkill" type="button" class="hidden">兽技</button><button id="touchView" type="button">三人称</button><button id="touchMap" type="button">地图</button><button id="touchBag" type="button">背包</button><button id="touchPause" type="button">设置</button>
     </nav>
     <div id="touchStick" class="touch-stick" aria-label="移动摇杆"><div class="stick-guides"></div><div id="touchKnob" class="stick-knob"></div></div>
+    <button id="touchRefuelLight" class="touch-refuel-light hidden" type="button">补燃</button>
+    <button id="touchPlaceLight" class="touch-place-light hidden" type="button">放置</button>
+    <button id="touchLantern" class="touch-lantern hidden" type="button" aria-pressed="false">提灯</button>
+    <button id="touchTorch" class="touch-torch hidden" type="button" aria-pressed="false">火把</button>
     <button id="touchRun" class="touch-run" type="button" aria-pressed="false">奔跑</button>
     <div class="touch-extra" aria-label="地下操作">
       <button id="touchMining" type="button" class="hidden">掘进方向</button><button id="touchAscend" type="button" class="hidden">上升</button><button id="touchDescend" type="button" class="hidden">下降</button>
@@ -37,6 +48,7 @@
       <button id="touchDodge" type="button">闪避</button><button id="touchJump" type="button">跳跃</button><button id="touchAttack" class="touch-primary" type="button">挥刀</button>
     </div>
   </div>
+  <div id="touchEditor" class="touch-editor panel hidden"><strong>按键布局</strong><span id="layoutSelection">拖动任意按键</span><label>大小 <input id="layoutSize" type="range" min="70" max="140" value="100" disabled></label><button id="layoutReset" type="button">还原</button><button id="layoutDone" type="button">完成</button></div>
   <section id="start" class="veil start-screen">
     <div class="cover"><div class="cover-intro"><h1>荒<span>脊</span></h1><div class="subtitle">北岚的巨兽</div></div><div class="cover-entry"><div class="control-picker"><div class="control-title">操作</div><div class="control-options"><button type="button" data-control-mode="desktop" aria-pressed="false">电脑<small>键盘与鼠标</small></button><button type="button" data-control-mode="mobile" aria-pressed="false">手机<small>摇杆与触屏</small></button></div></div><div class="control-picker graphics-picker"><div class="control-title">材质包</div><div class="control-options"><button type="button" data-graphics-quality="normal" aria-pressed="true">普通<small>原版画质</small></button><button type="button" data-graphics-quality="high" aria-pressed="false">高清<small>写实模型、动态光影与景深</small></button></div><div class="note" data-quality-status aria-live="polite">普通材质包</div><div class="hd-download hidden" data-hd-download><progress max="1" value="0" aria-label="高清资源下载进度"></progress><div class="note" data-hd-download-label aria-live="polite"></div></div><div class="fps-picker"><div class="control-title">帧率</div><div class="control-options fps-options" role="group" aria-label="目标帧率"><button type="button" data-target-fps="30" aria-pressed="false">30 FPS</button><button type="button" data-target-fps="60" aria-pressed="false">60 FPS</button><button type="button" data-target-fps="120" aria-pressed="false">120 FPS</button></div><div class="note" data-performance-status>自动画质</div></div></div><div class="seed-controls"><label for="seedInput">种子</label><div class="seed-row"><input id="seedInput" inputmode="numeric" autocomplete="off" placeholder="留空随机生成" maxlength="10"><button class="secondary" id="randomSeed" type="button">随机</button></div></div><button id="startBtn" disabled>正在加载游戏 <span>→</span></button><button class="secondary hidden" id="newWorld">新建世界</button><div class="save-transfer"><button id="startExport" type="button" class="secondary" disabled>导出</button><button id="startImport" type="button" class="secondary">导入</button><input id="saveFile" type="file" accept="application/json,.json" hidden></div><div class="note" id="startSaveStatus" aria-live="polite"></div><div class="note" id="worldSeed"></div><div class="note" id="cacheStatus" aria-live="polite">正在加载游戏资源…</div></div></div>
   </section>
@@ -45,41 +57,12 @@
     <div class="control-picker settings-picker"><div class="control-title">操作</div><div class="control-options"><button type="button" data-control-mode="desktop" aria-pressed="false">电脑<small>键盘与鼠标</small></button><button type="button" data-control-mode="mobile" aria-pressed="false">手机<small>摇杆与触屏</small></button></div></div>
     <div class="control-picker graphics-picker"><div class="control-title">材质包</div><div class="control-options"><button type="button" data-graphics-quality="normal" aria-pressed="true">普通<small>原版画质</small></button><button type="button" data-graphics-quality="high" aria-pressed="false">高清<small>写实模型、动态光影与景深</small></button></div><div class="note" data-quality-status aria-live="polite">普通材质包</div><div class="hd-download hidden" data-hd-download><progress max="1" value="0" aria-label="高清资源下载进度"></progress><div class="note" data-hd-download-label aria-live="polite"></div></div><div class="fps-picker"><div class="control-title">帧率</div><div class="control-options fps-options" role="group" aria-label="目标帧率"><button type="button" data-target-fps="30" aria-pressed="false">30 FPS</button><button type="button" data-target-fps="60" aria-pressed="false">60 FPS</button><button type="button" data-target-fps="120" aria-pressed="false">120 FPS</button></div><div class="note" data-performance-status>自动画质</div></div></div>
     <div class="control-picker"><div class="control-title">镜头视角</div><div class="control-options"><button type="button" data-camera-mode="first" aria-pressed="true">第一人称</button><button type="button" data-camera-mode="third" aria-pressed="false">第三人称</button></div><div class="note">狭窄矿洞自动使用第一人称。</div></div>
-    <details class="bindings desktop-only compact-details" aria-label="操作键位"><summary>键位</summary>
-      <div class="binding-columns">
-        <div><h4>探索与战斗</h4><dl>
-          <div><dt>移动</dt><dd><kbd>W A S D</kbd></dd></div>
-          <div><dt>调整视角</dt><dd><kbd>鼠标</kbd></dd></div>
-          <div><dt>奔跑</dt><dd><kbd>Shift</kbd></dd></div>
-          <div><dt>跳跃</dt><dd><kbd>空格</kbd></dd></div><div><dt>飞行 / 潜水</dt><dd><kbd>空格</kbd>上升 <kbd>C</kbd>下降</dd></div>
-          <div><dt>挥刀 / 挖掘</dt><dd><kbd>鼠标左键</kbd></dd></div>
-          <div><dt>切换武器、工具与空手</dt><dd><kbd>R</kbd></dd></div>
-          <div><dt>收起 / 取出工具</dt><dd><kbd>H</kbd></dd></div>
-          <div><dt>洞内切换向上 / 向下挖掘</dt><dd><kbd>F</kbd></dd></div>
-          <div><dt>矿绳升井 / 矿梯上升、下降</dt><dd><kbd>T</kbd> / <kbd>Shift + T</kbd></dd></div>
-          <div><dt>闪避</dt><dd><kbd>鼠标右键</kbd></dd></div>
-          <div><dt>互动 / 背包与工作台</dt><dd><kbd>E</kbd></dd></div>
-          <div><dt>使用药草</dt><dd><kbd>Q</kbd></dd></div>
-        </dl></div>
-        <div><h4>攀爬巨兽</h4><dl>
-          <div><dt>沿背脊移动</dt><dd><kbd>W / S</kbd></dd></div>
-          <div><dt>绕身体移动</dt><dd><kbd>A / D</kbd></dd></div>
-          <div><dt>割伤身体</dt><dd><kbd>鼠标左键</kbd></dd></div>
-          <div><dt>跃下巨兽</dt><dd><kbd>空格 / E</kbd></dd></div>
-        </dl><h4>界面</h4><dl>
-          <div><dt>切换第一 / 第三人称</dt><dd><kbd>V</kbd></dd></div>
-          <div><dt>缩放镜头</dt><dd><kbd>滚轮</kbd></dd></div>
-          <div><dt>地图</dt><dd><kbd>M</kbd></dd></div>
-          <div><dt>背包快捷键</dt><dd><kbd>I</kbd></dd></div>
-          <div><dt>自动化工厂</dt><dd><kbd>B</kbd></dd></div>
-          <div><dt>宠物与驯养</dt><dd><kbd>P</kbd></dd></div>
-          <div><dt>附近宠物主动技能</dt><dd><kbd>K</kbd></dd></div>
-          <div><dt>猎人指南</dt><dd><kbd>F1</kbd></dd></div>
-          <div><dt>暂停 / 继续</dt><dd><kbd>Esc</kbd></dd></div>
-        </dl></div>
-      </div>
+    <details class="bindings desktop-only compact-details" aria-label="操作键位"><summary>自定义键位</summary>
+      <div class="key-settings"><button id="resetBindings" class="secondary" type="button">恢复默认</button><span id="bindingStatus" aria-live="polite">点击键位修改 · Esc 预留暂停</span></div>
+      <div id="bindingRows" class="binding-columns key-bindings"></div>
+      <div id="mouseBindings" class="key-settings hidden"><button type="button" data-bind-mouse="Mouse0">鼠标左键</button><button type="button" data-bind-mouse="Mouse2">鼠标右键</button><button type="button" data-bind-mouse="Mouse1">鼠标中键</button></div>
     </details>
-    <section class="mobile-only touch-help" aria-label="触屏操作说明"><details class="compact-details"><summary>触屏说明</summary><p>左侧摇杆控制移动，拖动场景调整视角，双指捏合缩放。点按或按住挥刀、挖掘键持续操作。工具切换中可选择空手，靠近树干或地面缓慢采集。</p><p>互动键用于攀登、采集，空地可打开背包与工作台。洞内矿镐可切换向上和向下挖掘，竖井可使用上升和下降键。骑乘飞行或深水巨兽时，按住升空、下降或上浮、下潜键控制高度。视角切换、地图、物资和设置在屏幕右上角。</p></details><div class="orientation-settings"><button id="mobileFullscreen" class="secondary" type="button">横屏全屏</button><span id="orientationStatus" aria-live="polite">横转手机可自动切换横屏布局。</span></div></section>
+    <section class="mobile-only touch-help" aria-label="触屏操作说明"><details class="compact-details"><summary>触屏说明</summary><p>左侧摇杆控制移动，拖动场景调整视角，双指捏合缩放。点按或按住挥刀、挖掘键持续操作。工具切换中可选择空手，靠近树干或地面缓慢采集。</p><p>互动键用于攀登、采集，空地可打开背包与工作台。洞内矿镐可切换向上和向下挖掘，竖井可使用上升和下降键。在水中按住上浮或下潜，靠近水底即可挖掘。骑乘飞行或深水巨兽时，上升、下降键控制高度。视角切换、地图、物资和设置在屏幕右上角。</p></details><div class="orientation-settings"><button id="editTouchLayout" type="button" class="secondary">自定义虚拟按键</button><button id="mobileFullscreen" class="secondary" type="button">横屏全屏</button><span id="orientationStatus" aria-live="polite">横转手机可自动切换横屏布局。</span></div></section>
     <details class="compact-details credits-details"><summary>素材许可</summary><div class="note">工具素材：<a href="https://mint.gg/free-3d-models" target="_blank" rel="noopener">Mint（CC0）</a>；石斧、古式枪械和弩：<a href="https://vinish.dev/free-3d-models" target="_blank" rel="noopener">Vinish（CC BY 4.0）</a>，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">许可证</a>。已调整握点与比例。</div></details>
     <div class="save-settings"><span id="saveStatus" aria-live="polite">世界进度自动保存</span><button class="secondary" id="saveNow">保存</button><button class="secondary" id="pauseExport" type="button">导出</button></div>
     <div class="settings-actions"><button id="resume">继续</button><button class="secondary" id="openGuide">图鉴</button><button class="secondary" id="restart">重开</button></div>
@@ -89,7 +72,7 @@
     <span class="tablet-fastener tablet-fastener-tl" aria-hidden="true"></span><span class="tablet-fastener tablet-fastener-tr" aria-hidden="true"></span><span class="tablet-fastener tablet-fastener-bl" aria-hidden="true"></span><span class="tablet-fastener tablet-fastener-br" aria-hidden="true"></span>
     <div class="dialog panel workshop-dialog">
     <header class="workshop-header"><div class="simple-heading"><span id="workshopTitleIcon" class="ui-item-icon" aria-hidden="true"></span><h2 id="workshopTitle">背包</h2></div><div class="workshop-location" id="workshopLocation">营地</div></header>
-    <nav class="workshop-tabs" aria-label="工作台"><button type="button" data-workshop-tab="camp" aria-pressed="true">基础制作</button><button type="button" data-workshop-tab="tech" aria-pressed="false">科技树</button><button type="button" data-workshop-tab="copper" aria-pressed="false">铜锻炉</button><button type="button" data-workshop-tab="weapon" aria-pressed="false">武器工作台</button><button type="button" data-workshop-tab="gun" aria-pressed="false">枪械工作台</button><button type="button" data-workshop-tab="steam" aria-pressed="false">蒸汽工坊</button><button type="button" data-workshop-tab="industry" aria-pressed="false">工业工坊</button><button type="button" data-workshop-tab="petgear" aria-pressed="false">宠物装备</button><button type="button" id="openFactory">自动化</button><button type="button" id="openPets">宠物</button></nav>
+    <nav class="workshop-tabs" aria-label="工作台"><button type="button" data-workshop-tab="camp" aria-pressed="true">基础制作</button><button type="button" data-workshop-tab="repair" aria-pressed="false">维修</button><button type="button" data-workshop-tab="tech" aria-pressed="false">科技树</button><button type="button" data-workshop-tab="copper" aria-pressed="false">铜锻炉</button><button type="button" data-workshop-tab="weapon" aria-pressed="false">武器工作台</button><button type="button" data-workshop-tab="gun" aria-pressed="false">枪械工作台</button><button type="button" data-workshop-tab="steam" aria-pressed="false">蒸汽工坊</button><button type="button" data-workshop-tab="industry" aria-pressed="false">工业工坊</button><button type="button" data-workshop-tab="petgear" aria-pressed="false">宠物装备</button><button type="button" id="openFactory">自动化</button><button type="button" id="openPets">宠物</button></nav>
     <div class="workshop-layout"><aside class="workshop-sidebar" aria-label="背包">
     <section class="equipment-section"><div class="inventory-section-heading"><h3>工具</h3><span id="equippedToolLabel"></span></div><div id="ownedTools" class="owned-tools" aria-label="已获得工具"></div><div id="equipmentLoadout" class="equipment-loadout" aria-label="随身装备"></div></section>
     <section class="material-section" aria-label="全部材料"><div class="inventory-section-heading"><h3>材料</h3><span id="materialStackCount"></span></div>
@@ -146,9 +129,12 @@
     <section class="craft-section starter-section" data-workshop-panel="camp" aria-label="随身工作台">
       <h3>随身</h3>
       <div class="recipe-grid">
+        <article class="recipe"><h4>火把</h4><p>入水熄灭；木材可补燃并重新生火。可放置于地面或岩壁。</p><div class="recipe-cost">木材 ×2</div><button id="craftTorch">制作</button></article>
+        <article class="recipe"><h4>密封提灯</h4><p>防水晶石光源，可安装于矿洞岩壁与地面，使用晶矿补充燃料。</p><div class="recipe-cost">铜矿 ×2 · 晶矿 ×1</div><button id="craftLantern">制作</button></article>
         <article class="recipe"><h4>石制猎刃</h4><p>敲打出锋利石刃，制作初始狩猎武器。</p><div class="recipe-cost">木材 ×1 · 石块 ×1</div><button id="craftBasicBlade">制作并装备</button></article>
         <article class="recipe"><h4>石镐</h4><p>挖掘矿石及岩壁，比徒手快得多。</p><div class="recipe-cost">木材 ×1 · 石块 ×2</div><button id="craftBasicPick">制作并装备</button></article>
         <article class="recipe"><h4>石斧</h4><p>加快砍伐树木，倒下后互动采集原木。</p><div class="recipe-cost">木材 ×1 · 石块 ×2</div><button id="craftStoneAxe">制作并装备</button></article>
+        <article class="recipe"><h4>建筑锤</h4><p>打开建造界面布置营地设施。瞄准已建设施挥锤拆除，返还半数建材和全部库存。</p><div class="recipe-cost">木材 ×2 · 石块 ×2</div><button id="craftBuildHammer">制作并装备</button></article>
       </div>
     </section>
     <section class="craft-section" data-workshop-panel="camp" aria-label="营地工作台"><h3>营地</h3>
@@ -167,6 +153,7 @@
         <article class="recipe"><span class="eyebrow">骑乘装备</span><h4>巨兽鞍具</h4><p>安装于已驯服的成年巨兽，可骑乘并指挥攻击。</p><div class="recipe-cost">岩脊尾筋 ×1 · 铜矿 ×1</div><button id="craftSaddle">制作</button></article>
       </div>
     </section>
+    <section class="craft-section hidden" data-workshop-panel="repair" aria-label="装备维修"><div class="repair-heading"><span id="repairLocation"></span><small>消耗对应材料 · 恢复至 100%</small></div><div id="repairList" class="repair-list"></div><p id="repairEmpty" class="note hidden">暂无可维修装备</p></section>
     <section class="craft-section hidden" data-workshop-panel="tech" aria-label="科技树"><div id="techTree" class="tech-tree"></div></section>
     <section class="craft-section hidden" data-workshop-panel="copper" aria-label="铜锻炉"><div class="recipe-grid">
       <article class="recipe"><span class="eyebrow">冶炼</span><h4>铜锭 ×2</h4><p>将铜矿冶炼为铜锭。</p><div class="recipe-cost">铜矿 ×1</div><button id="craftCopperIngot">冶炼</button></article>
@@ -244,20 +231,20 @@
   <section id="guide" class="veil hidden"><div class="dialog panel guide"><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="guide" aria-hidden="true"></span>图鉴</h2><div class="species-guide"><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="plate" aria-hidden="true"></span>岩脊</h3><details class="compact-details"><summary>习性</summary><p>杂食，偏爱苔食点，重踏、正面突袭；尾部可断裂，重伤腿提供岩甲。</p></details></article><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="horn" aria-hidden="true"></span>峰角</h3><details class="compact-details"><summary>习性</summary><p>草食，常在草甸活动。直线冲锋、兽角横扫、甩头；左右峰角可以折断。</p></details></article><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="crocScale" aria-hidden="true"></span>棘背</h3><details class="compact-details"><summary>习性</summary><p>掠食，饥饿时寻找山羚。扑咬、尾扫、翻滚；肩棘与腰棘可破坏。</p></details></article><article id="regionalGiantArticle" class="hidden"><h3>区域巨兽</h3><div id="regionalGiantGuide"></div></article><article><h3>栖息与冲突</h3><details class="compact-details"><summary>习性</summary><p>巨兽疲惫时回栖息地休息，重伤时尝试逃走。不同种类可能因食物、领地或追逐猎人发生战斗。通过足迹、环境和动物活动寻找它们。地图记录到访过的栖息地。</p></details></article><article><h3>种群记录</h3><div id="populationGuide"></div><p>成年巨兽结群、护幼；安全且食物充足时繁殖。幼崽逐渐长大，个体死亡会减少种群。</p></article></div><details class="compact-details"><summary>操作</summary><p class="desktop-only">E 攀登与采集，W/S 沿躯体移动，A/D 绕身体，左键挥刀，空格跃下，右键闪避。I 查看材料，营地 E 制作装备。</p><p class="mobile-only">互动键攀登和采集，摇杆沿躯体移动或绕行，割伤键挥刀，跃下键脱离巨兽，闪避键躲避攻击。物资键查看材料，营地互动制作装备。</p></details><section class="fauna-guide"><h3>地表生物观察</h3><div id="faunaGuide"></div><div id="caveFaunaGuide"></div></section><button id="closeGuide">返回</button></div></section>
   <section id="map" class="veil hidden"><div class="dialog panel map-dialog"><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="map" aria-hidden="true"></span>地图</h2><label id="mapScaleLabel" class="map-depth hidden">比例 <select id="mapScale"><option value="local">附近 360 米</option><option value="region">区域 2 公里</option><option value="world">全域 40 公里</option></select></label><label class="map-depth">深度 <select id="mapDepth"><option value="all">全部</option><option value="0">0–25 米</option><option value="25">25–50 米</option><option value="50">50–75 米</option><option value="75">75–100 米</option></select></label><canvas id="mapCanvas" width="540" height="540"></canvas><div class="biome-legend" id="biomeLegend"><span><i style="background:#64805a"></i>松林</span><span><i style="background:#b4ad70"></i>草原</span><span><i style="background:#6c9077"></i>湿地</span><span><i style="background:#9d9a8e"></i>岩岭</span><span><i style="background:#52868c"></i>湖泊</span><span><i style="background:#715044"></i>火山</span><span><i style="background:#cce4ee"></i>严寒雪原</span></div><div class="note"><span id="mapSeed"></span>　北 ↑　<span class="gold">■ 营地/栖息地</span>　<span class="blue">■ 猎人</span><span id="factoryLegend" class="hidden" style="color:#eea46b">　■ 工厂</span><span id="tunnelLegend" class="gold hidden">　■ 隧道</span><span id="shaftLegend" class="gold hidden">　□ 竖井</span><span id="naturalLegend" class="natural-legend hidden">　<span style="color:#bda4ed">■ 水晶洞</span>　<span style="color:#58b5c2">■ 地下湖泊</span>　<span style="color:#f1814d">■ 熔岩洞</span>　<span style="color:#76d1a5">■ 荧菌森林</span>　<span style="color:#c4b18a">■ 石笋峡谷</span>　<span style="color:#5b92a3">■ 黑水沼泽</span></span></div><button id="closeMap">返回</button></div></section>
   <div id="failure" class="veil hidden"><div class="dialog panel"><h2>无法初始化三维场景</h2><p>请使用支持 WebGL 的现代浏览器打开本页面。</p><p id="error"></p></div></div>
-  <script src="vendor/three.min.js?v=35d75a22a381bd0b"></script>
-  <script src="visual-textures.js?v=35d75a22a381bd0b"></script>
-  <script src="visuals.js?v=35d75a22a381bd0b"></script>
-  <script src="world.js?v=35d75a22a381bd0b"></script>
-  <script src="weather.js?v=35d75a22a381bd0b"></script>
-  <script src="fauna.js?v=35d75a22a381bd0b"></script>
-  <script src="factory.js?v=35d75a22a381bd0b"></script>
-  <script src="hd-assets.js?v=35d75a22a381bd0b"></script>
-  <script src="hd-transfer.js?v=35d75a22a381bd0b"></script>
-  <script src="hd-downloads.js?v=35d75a22a381bd0b"></script>
-  <script src="tool-models.js?v=35d75a22a381bd0b"></script>
-  <script src="material-icons.js?v=35d75a22a381bd0b"></script>
-  <script src="navigation-icons.js?v=35d75a22a381bd0b"></script>
-  <script src="equipment-icons.js?v=35d75a22a381bd0b"></script>
+  <script src="vendor/three.min.js?v=708fe46bc24fbd9f"></script>
+  <script src="visual-textures.js?v=708fe46bc24fbd9f"></script>
+  <script src="visuals.js?v=708fe46bc24fbd9f"></script>
+  <script src="world.js?v=708fe46bc24fbd9f"></script>
+  <script src="weather.js?v=708fe46bc24fbd9f"></script>
+  <script src="fauna.js?v=708fe46bc24fbd9f"></script>
+  <script src="factory.js?v=708fe46bc24fbd9f"></script>
+  <script src="hd-assets.js?v=708fe46bc24fbd9f"></script>
+  <script src="hd-transfer.js?v=708fe46bc24fbd9f"></script>
+  <script src="hd-downloads.js?v=708fe46bc24fbd9f"></script>
+  <script src="tool-models.js?v=708fe46bc24fbd9f"></script>
+  <script src="material-icons.js?v=708fe46bc24fbd9f"></script>
+  <script src="navigation-icons.js?v=708fe46bc24fbd9f"></script>
+  <script src="equipment-icons.js?v=708fe46bc24fbd9f"></script>
   <script>
     // 图标文件下载异常时先保障启动，再绕过旧缓存重试，不改动世界存档。
     var WildvaleGearIcons=window.WildvaleGearIcons;
@@ -291,7 +278,7 @@
       setTimeout(retry,0);
     })();
   </script>
-  <script src="jump-audio.js?v=35d75a22a381bd0b"></script>
-  <script src="game.js?v=35d75a22a381bd0b"></script>
+  <script src="jump-audio.js?v=708fe46bc24fbd9f"></script>
+  <script src="game.js?v=708fe46bc24fbd9f"></script>
 </body>
 </html>

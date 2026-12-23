@@ -681,3 +681,81 @@ body[data-control-mode="mobile"][data-graphics-quality="high"] #mobileControls b
 /* 帧率紧凑地放在材质设置内，横竖屏均能直接选中。 */
 .fps-picker{margin-top:10px}
 .fps-options button,#pause .settings-dialog .fps-options button{min-height:44px;padding:6px 4px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* 键位与触屏布局编辑 */
+.key-settings{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:7px 0}
+#pause .key-settings button,#pause .key-row button{min-width:0;width:auto;margin:0;padding:6px 10px;font-size:12px;min-height:30px}
+.key-bindings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}
+.key-row{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;border-bottom:1px solid #a7b39825;padding:3px 0}
+.key-row button{min-width:86px!important;background:#2c3c33;color:var(--ink);border-color:#a7b39866}.key-row .binding-active{background:#c5a16a;color:#19251c}
+.touch-controls .touch-torch{position:absolute;left:var(--edge-left);bottom:calc(var(--edge-bottom) + var(--stick-size) + 9px);border-radius:50%}
+.touch-editor{position:absolute;z-index:5;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:8px;width:min(340px,96vw);font-size:12px;border-radius:8px}
+.touch-editor label{display:flex;align-items:center;gap:4px}.touch-editor input{width:94px;accent-color:#d5b575}.touch-editor button{min-width:0;width:auto;padding:5px 10px;font-size:12px}.touch-editor #layoutSelection{color:#deca9a}
+.touch-controls.layout-editing{z-index:4;background:#14232062}.touch-controls.layout-editing button.hidden{display:flex!important}.touch-controls.layout-editing button:disabled{pointer-events:auto;opacity:1}.touch-controls.layout-editing .layout-selected{outline:2px solid #f0c67c;outline-offset:2px;z-index:2}.touch-controls.layout-editing button:active{transform:none}
+@media(max-width:460px){.key-bindings{grid-template-columns:1fr}}
+#hud .reticle.melee-hit::after{content:'×';position:absolute;left:50%;top:50%;font-size:28px;font-weight:600;line-height:1;color:#ffe2a2;text-shadow:0 0 6px #d28144;pointer-events:none;animation:melee-confirm .24s ease-out both}
+@keyframes melee-confirm{0%{opacity:1;transform:translate(-50%,-50%) scale(.85)}55%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.23)}}
+
+.orientation-settings{flex-wrap:wrap}.orientation-settings span{flex:1 1 120px}
+
+.touch-controls .touch-lantern{position:absolute;left:var(--edge-left);bottom:calc(var(--edge-bottom) + var(--stick-size) + var(--touch-size) + 17px);border-radius:50%}
+body[data-control-mode="mobile"][data-orientation="landscape"] .touch-controls .touch-lantern{left:calc(var(--edge-left) + var(--touch-size) + 7px);bottom:calc(var(--edge-bottom) + var(--stick-size) + 9px)}
+
+/* 五格装备快捷栏与耐久条。 */
+#quickBar{position:absolute;z-index:6;right:max(16px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:grid;gap:6px;pointer-events:auto}
+#quickBar button{position:relative;width:58px;height:58px;padding:6px;display:grid;place-items:center;background:#1e292bd9;border:1px solid #879a835f;border-radius:5px;color:#eee4d1;overflow:hidden;cursor:pointer;touch-action:manipulation}
+#quickBar button.active{border-color:#edc989;box-shadow:0 0 0 1px #edc989,inset 0 0 13px #c7a16b3d}
+#quickBar kbd{position:absolute;top:3px;left:4px;font:600 11px system-ui;color:#eedbc0}
+#quickBar .ui-item-icon{width:34px;height:34px}
+#quickBar button i{position:absolute;bottom:4px;left:5px;right:5px;height:3px;background:linear-gradient(to right,#a7c285 0 var(--wear),#39423b var(--wear) 100%);border-radius:2px}
+#ownedTools button small{font-size:10px;color:#b5c998}
+@media(max-width:750px),(max-height:550px){#quickBar{right:max(9px,env(safe-area-inset-right));gap:4px}#quickBar button{width:40px;height:40px;padding:4px}#quickBar .ui-item-icon{width:25px;height:25px}#quickBar kbd{font-size:9px}#quickBar button i{bottom:2px;left:3px;right:3px;height:2px}}
+@media(max-height:450px) and (pointer:coarse){#quickBar{top:24%;transform:none;grid-template-columns:repeat(5,1fr)}}
+
+
+#quickBar button{min-width:0;max-width:58px;margin:0}
+body[data-control-mode="mobile"] #quickBar{z-index:7}
+@media(max-width:750px),(max-height:550px){#quickBar button{max-width:40px}}
+@media(max-height:450px){body[data-control-mode="mobile"] #quickBar{top:24%;transform:none;grid-template-columns:repeat(5,1fr)}}
+
+
+/* 工作台装备维修：耐久、材料数量和操作保持在同一行。 */
+#workshop .repair-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;font-size:12px;color:#e5d5b7}
+#workshop .repair-heading small{font-size:11px;color:#b4c1b8}
+#workshop .repair-list{display:grid;gap:6px}
+#workshop .repair-item{display:grid;grid-template-columns:44px minmax(90px,1fr) minmax(72px,auto) 68px;align-items:center;gap:8px;padding:7px;background:#172c29b5;border:1px solid #a9c9b445;border-radius:4px}
+#workshop .repair-item>.ui-item-icon{width:38px;height:38px}
+#workshop .repair-condition{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center;font-size:11px;color:#e9e1d1}
+#workshop .repair-condition strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#workshop .repair-condition>span{font-variant-numeric:tabular-nums;color:#dfbf83}
+#workshop .repair-meter{grid-column:1/-1;background:#111d1b;height:5px;border-radius:2px;overflow:hidden}
+#workshop .repair-meter i{display:block;background:#a9c38c;height:100%}
+#workshop .repair-item[data-repair-state="locked"] .repair-meter i{background:#dfab62}
+#workshop .repair-item[data-repair-state="full"]{opacity:.8}
+#workshop .repair-cost{display:flex;flex-wrap:wrap;align-items:center;gap:3px;justify-content:flex-end;font-size:10px}
+#workshop .repair-cost>span{display:flex;align-items:center;white-space:nowrap;gap:1px;padding:2px;background:#20342ead;color:#ebdebf;border-radius:2px}
+#workshop .repair-cost>span[data-enough="false"]{color:#f0a18f}
+#workshop .repair-cost .ui-item-icon{width:19px;height:19px}
+#workshop .repair-item button{min-width:0;max-width:68px;padding:6px 3px;margin:0;font-size:11px;min-height:32px;border-radius:3px;line-height:1.1}
+#workshop .repair-item button:disabled{color:#a9b3aa;background:#293d36;border-color:#a8b3a234}
+@media(max-width:650px){#workshop .repair-item{grid-template-columns:34px minmax(58px,1fr) minmax(52px,auto) 52px;gap:4px;padding:5px}#workshop .repair-item>.ui-item-icon{width:30px;height:30px}#workshop .repair-condition strong{font-size:11px}#workshop .repair-item button{max-width:52px}#workshop .repair-cost .ui-item-icon{width:15px;height:15px}#workshop .repair-heading small{font-size:10px}}
+
+
+.touch-controls .touch-place-light{position:absolute;left:var(--edge-left);bottom:calc(var(--edge-bottom) + var(--stick-size) + 2 * var(--touch-size) + 25px);border-radius:50%}
+body[data-control-mode="mobile"][data-orientation="landscape"] .touch-controls .touch-place-light{left:calc(var(--edge-left) + 2 * (var(--touch-size) + 7px));bottom:calc(var(--edge-bottom) + var(--stick-size) + 9px)}
+.survival-vitals{display:flex;justify-content:space-between;gap:8px;margin:4px 0 2px;color:#decda6;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.survival-vitals .danger{color:#ff7762;text-shadow:0 0 8px #cf4e30}
+.survival-actions .survival-buttons{display:flex;gap:5px;flex-wrap:wrap}
+.survival-actions button{flex:1;min-width:64px}
+.factory-cell.has-water{box-shadow:inset 0 -3px #8ed3e8}
+
+/* 耐久低于 35% 时在真实图标的透明轮廓内逐渐叠加红色。 */
+#quickBar .ui-item-icon{position:relative;isolation:isolate}
+#quickBar .ui-item-icon::after{content:"";position:absolute;inset:0;pointer-events:none;background:#ff3539;opacity:var(--wear-warning,0);mix-blend-mode:color;-webkit-mask:var(--item-art) center/contain no-repeat;mask:var(--item-art) center/contain no-repeat}
+#quickBar button i{background:linear-gradient(to right,var(--wear-color,#a7c285) 0 var(--wear),#39423b var(--wear) 100%)}
+#quickBar button.wear-critical:not(.active){border-color:#ec6156;box-shadow:inset 0 0 8px #e33e3638}
+#quickBar button.wear-critical kbd{color:#ff9b90}
+
+
+.touch-controls .touch-refuel-light{position:absolute;left:calc(var(--edge-left) + var(--touch-size) + 7px);bottom:calc(var(--edge-bottom) + var(--stick-size) + 2 * var(--touch-size) + 25px);border-radius:50%}
+body[data-control-mode="mobile"][data-orientation="landscape"] .touch-controls .touch-refuel-light{left:calc(var(--edge-left) + 3 * (var(--touch-size) + 7px));bottom:calc(var(--edge-bottom) + var(--stick-size) + 9px)}

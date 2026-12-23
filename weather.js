@@ -14,20 +14,26 @@
     ash:{name:'火山灰',color:0x887e76,cloud:.82,visibility:.49,wind:.72,move:.86,recovery:.80,particle:'ash',shelter:true}
   };
   for(const [id,profile] of Object.entries(profiles))profile.id=id;
-  const climates={
-    frost:['clear','cloudy','snow','snow','blizzard'],alpine:['clear','cloudy','fog','snow','blizzard','storm'],
-    volcano:['clear','cloudy','ash','ash','dust'],scrub:['clear','clear','cloudy','dust','dust','storm'],
-    wetland:['clear','cloudy','fog','rain','rain','storm'],riparian:['clear','cloudy','fog','rain','rain','storm'],
-    coast:['clear','cloudy','fog','rain','storm'],island:['clear','clear','rain','rain','storm'],
-    sea:['clear','clear','cloudy','fog','rain','storm'],temperate:['clear','clear','cloudy','fog','rain','storm']
-  };
-  const period=120,cellSize=420;
+  const period=120,cellSize=1800;
   const seasonLength=900,seasons=['春','夏','秋','冬'];
-  const climateTemperatures={forest:10,grass:13,wetland:11,rock:8,water:11,river:10,riparian:9,alpine:2,scrub:22,volcano:34,frost:-9,coast:15,island:20,shallowSea:19,reef:22,openSea:15,deepSea:5,trench:3};
   // 只有适合冬眠和低温休眠的物种参与，耐寒的鹿、狼、鸟类仍然活动。
   const winterThresholds={rock:3,croc:8,riverSail:7,lakeShell:8,sandScorpion:5,frostBear:-7,coneSquirrel:4,alpineMarmot:3,marshSnake:8,mudFrog:7,stoneLizard:7,lakeGator:8,bronzeFrog:7,roundTurtle:8,waterLizard:7,scrubLizard:5,saltLizard:5};
   function seasonAt(elapsed){const phase=(Math.max(0,elapsed)/seasonLength+2.65)%4;return {name:seasons[Math.floor(phase)],phase,offset:Math.cos((phase-1.5)*Math.PI/2)*13};}
-  function climate(pos,elapsed,clock=12){const season=seasonAt(elapsed),condition=sample(pos,elapsed),base=climateTemperatures[condition.biome]??11,day=Math.sin((clock-8)*Math.PI/12)*3.5,weatherCold={snow:3,blizzard:6,rain:2,storm:4}[condition.id]??0;return {season:season.name,phase:season.phase,temperature:base+season.offset+day-weatherCold};}
+  // 北方纬度渐冷，南方渐热；火山地热、地势与天气锋面仅作连续修正。
+  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const heatCache=new Map();let heatSeed=null;
+  function localHeat(x,z){const world=`${V.currentSeed()}/${V.currentTerrainVersion()}`;if(world!==heatSeed){heatCache.clear();heatSeed=world;}const key=`${x},${z}`;if(heatCache.has(key))return heatCache.get(key);const b=V.biomeAt(x,z),value=b==='volcano'?22:b==='frost'?-12:b==='desert'?5:0;if(heatCache.size>=4096)heatCache.delete(heatCache.keys().next().value);heatCache.set(key,value);return value;}
+  function temperatureAt(pos,elapsed,clock=12,seed=V.currentSeed()??19341){
+    const altitude=Math.max(0,V.baseHeight(pos.x,pos.z)),latitude=16-28*Math.tanh(pos.z/3600);
+    // 对固定采样格点插值，跨越群系和区块边界时温度保持连续。
+    const radius=40,x=Math.floor(pos.x/radius)*radius,z=Math.floor(pos.z/radius)*radius,u=smooth((pos.x-x)/radius),v=smooth((pos.z-z)/radius);
+    const geothermal=mix(mix(localHeat(x,z),localHeat(x+radius,z),u),mix(localHeat(x,z+radius),localHeat(x+radius,z+radius),u),v);
+    const slot=Math.floor(Math.max(0,elapsed)/period),blend=smooth((Math.max(0,elapsed)%period)/period);
+    const moisture=mix(field(seed,pos.x,pos.z,slot,0x1a51b006),field(seed,pos.x,pos.z,slot+1,0x1a51b006),blend);
+    return latitude+seasonAt(elapsed).offset+Math.sin((clock-8)*Math.PI/12)*4-altitude*.115+geothermal-moisture*3;
+  }
+  function climate(pos,elapsed,clock=12){const season=seasonAt(elapsed);return {season:season.name,phase:season.phase,temperature:temperatureAt(pos,elapsed,clock)};}
+  function iceAt(pos,elapsed,clock=12){if(V.seaBiomes.includes(V.biomeAt(pos.x,pos.z))||!V.wetGround(pos.x,pos.z))return 0;return smooth((-temperatureAt(pos,elapsed,clock)-.4)/4.6);}
   function winterAt(id,pos,elapsed,clock){const threshold=winterThresholds[id];if(threshold===undefined)return {enter:false,stay:false};const c=climate(pos,elapsed,clock);return {...c,enter:c.phase>=2.65&&c.temperature<=threshold,stay:(c.phase>=2.5||c.phase<.30)&&c.temperature<threshold+4};}
   function winterReady(animal,condition,dt){if(!animal.winter&&!condition.enter)return false;const winter=animal.winter||(animal.winter={cold:0,cooldown:0});winter.cooldown=Math.max(0,winter.cooldown-dt);winter.cold=clamp(winter.cold+(condition.enter&&winter.cooldown<=0?dt:-dt*2),0,12);return winter.cold>=12;}
   function wakeWinter(animal){animal.winter={cold:0,cooldown:45};}
@@ -38,9 +44,11 @@
   function random(seed,x,z,slot,salt=0){let n=(seed^Math.imul(x,374761393)^Math.imul(z,668265263)^Math.imul(slot,1274126177)^salt)>>>0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;}
   function field(seed,x,z,slot,salt){const ix=Math.floor(x/cellSize),iz=Math.floor(z/cellSize),u=x/cellSize-ix,v=z/cellSize-iz,a=u*u*(3-2*u),b=v*v*(3-2*v);return mix(mix(random(seed,ix,iz,slot,salt),random(seed,ix+1,iz,slot,salt),a),mix(random(seed,ix,iz+1,slot,salt),random(seed,ix+1,iz+1,slot,salt),a),b);}
   function sample(pos,elapsed,seed=V.currentSeed()??19341){
-    const biome=V.biomeAt(pos.x,pos.z),climate=V.seaBiomes.includes(biome)?'sea':Object.hasOwn(climates,biome)?biome:'temperate';
-    const slot=Math.floor(Math.max(0,elapsed)/period),options=climates[climate],value=field(seed,pos.x,pos.z,slot,0x1a51b006),choice=clamp(.5+(value-.5)*1.5,0,.9999);
-    let kind=options[Math.floor(choice*options.length)];const cold=seasonAt(elapsed).offset+(climateTemperatures[biome]??11)<=1&&!V.seaBiomes.includes(biome);if(cold&&kind==='rain')kind='snow';else if(cold&&kind==='storm')kind='blizzard';
+    const biome=V.biomeAt(pos.x,pos.z),slot=Math.floor(Math.max(0,elapsed)/period),blend=smooth((Math.max(0,elapsed)%period)/period);
+    const value=mix(field(seed,pos.x,pos.z,slot,0x1a51b006),field(seed,pos.x,pos.z,slot+1,0x1a51b006),blend),temp=temperatureAt(pos,elapsed,12,seed);
+    let kind=value<.34?'clear':value<.49?'cloudy':value<.59?'fog':value<.77?'rain':'storm';
+    if(temp<1&&kind==='rain')kind='snow';else if(temp<-2&&kind==='storm')kind='blizzard';
+    else if(temp>32&&['scrub','desert','volcano'].includes(biome)&&value>.66)kind=biome==='volcano'?'ash':'dust';
     const profile=profiles[kind],angle=field(seed,pos.x,pos.z,slot,0x62a1f3)*Math.PI*2;
     return {...profile,biome,slot,angle};
   }
@@ -72,5 +80,5 @@
       return this;
     }
   }
-  window.WildvaleWeather={profiles,period,sample,protectedAt,movement,WeatherVisuals,seasonLength,seasonAt,climate,winterAt,winterReady,wakeWinter,wintering,captureWinter,validWinter,winterThresholds};
+  window.WildvaleWeather={profiles,period,sample,protectedAt,movement,WeatherVisuals,seasonLength,seasonAt,climate,temperatureAt,iceAt,winterAt,winterReady,wakeWinter,wintering,captureWinter,validWinter,winterThresholds};
 })();

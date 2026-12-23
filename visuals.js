@@ -317,12 +317,17 @@ if(stratumBlend>.005&&stratumNormalStrength>.0){
         .replace('#include <color_fragment>',`#include <color_fragment>
           vec2 wp=wildvaleWaterPos.xz;
           float depthFactor=smoothstep(.2,5.0,wildvaleDepth);
-          vec3 shallow=vec3(.11,.40,.34),deep=vec3(.022,.126,.19);
-          float fresnel=pow(1.0-abs(dot(normalize(cameraPosition-wildvaleWaterPos),vec3(0.,1.,0.))),4.0);
-          float ripple=.5+.5*sin(wp.x*3.2+wp.y*1.3+sin(wp.y*1.7-wildvaleTime*.8)*1.4+wildvaleTime*1.8);
-          float foam=(1.-smoothstep(.15,.75,wildvaleDepth))*smoothstep(.76,.98,ripple)*.5;
-          diffuseColor.rgb=mix(mix(shallow,deep,depthFactor),vec3(.30,.48,.53),fresnel*.52)+foam*vec3(.42,.50,.45);
-          diffuseColor.a*=mix(.55,1.,max(fresnel,depthFactor));`)
+          vec3 shallow=vec3(.065,.29,.255),deep=vec3(.012,.078,.135);
+          vec2 surfaceSlope=waveSlope(wp);
+          vec3 surfaceNormal=normalize(vec3(-surfaceSlope.x,1.,-surfaceSlope.y));
+          float fresnel=pow(1.0-abs(dot(normalize(cameraPosition-wildvaleWaterPos),surfaceNormal)),4.0);
+          float waveBreak=.5+.5*sin(wp.x*5.7+wp.y*3.9+sin(wp.y*2.6-wildvaleTime)*1.9+wildvaleTime*2.0);
+          float choppy=.5+.5*cos(wp.y*11.4-wp.x*8.2+sin(wp.x*3.1+wildvaleTime*.7)*2.0);
+          float shore=1.-smoothstep(.035,.28,wildvaleDepth);
+          float foam=shore*smoothstep(.68,.98,waveBreak*choppy+.18)*.52;
+          vec3 reflectedSky=wildvaleWaterPos.y<-.3?vec3(.10,.22,.26):vec3(.31,.43,.49);
+          diffuseColor.rgb=mix(mix(shallow,deep,depthFactor),reflectedSky,fresnel*.68)+foam*vec3(.52,.58,.54);
+          diffuseColor.a*=mix(.42,1.,max(fresnel,depthFactor));`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
           vec2 wave=waveSlope(wildvaleWaterPos.xz);
           vec2 rainCell=wildvaleWaterPos.xz*2.75;vec2 local=fract(rainCell)-.5;float dropDistance=length(local);float age=fract(wildvaleTime*1.4+fract(sin(dot(floor(rainCell),vec2(127.1,311.7)))*43758.5453));
@@ -337,7 +342,7 @@ if(stratumBlend>.005&&stratumNormalStrength>.0){
           outgoingLight=mix(outgoingLight,texture2D(wildvaleReflection,clamp(q,0.,1.)).rgb,wildvaleReflectionAmount*(.13+.82*grazing)*valid);
         }\n#include <opaque_fragment>`);
     };
-    m.customProgramCacheKey=()=> 'wildvale-water-reflection-3';return m;
+    m.customProgramCacheKey=()=> 'wildvale-water-reflection-4';return m;
   }
   function setWaterDepth(geometry,sample){
     const pos=geometry.attributes.position,depths=new Float32Array(pos.count);
@@ -511,5 +516,34 @@ if(stratumBlend>.005&&stratumNormalStrength>.0){
       pass(postMaterial,null);
     }};return pipeline;
   }
-  window.WildvaleVisuals={touchDevice,tabletDevice,fitMobileTexture,material,terrainMaterial,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,createVisibility,SceneVisibility,cullChunkInstances,cullOccludedMeshes,releaseVisibility,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline,windMaterial,updateWind,windSnapshot:()=>({time:windUniforms.windTime.value,strength:windUniforms.windStrength.value})};
+  // 倒伏动画只记录瞬时表现；生命、碰撞与战利品继续使用原有规则。
+  function startDeathPose(animal,model,roll,duration=.9,verticalOffset=0,targetY=0,legs=[]){
+    animal.deathMotion={age:0,duration,roll,fromRoll:model?.rotation.z||0,fromPitch:model?.rotation.x||0,fromY:(model?.position.y||0)+verticalOffset,targetY,legs:legs.map(leg=>leg.rotation.x)};
+  }
+  function advanceDeathPose(animal,dt){const motion=animal.deathMotion;if(motion)motion.age=Math.min(motion.duration,motion.age+dt);}
+  function deathProgress(animal){const motion=animal.deathMotion;if(!motion)return 1;const t=clamp(motion.age/motion.duration,0,1);return t*t*(3-2*t);}
+  function poseDeath(animal,model,roll,targetY=0,legs=[]){
+    const motion=animal.deathMotion,t=deathProgress(animal),mix=T.MathUtils.lerp;
+    model.rotation.z=mix(motion?.fromRoll??roll,motion?.roll??roll,t);
+    model.rotation.x=mix(motion?.fromPitch??0,.08,t)+Math.sin(t*Math.PI)*.11;
+    model.position.y=mix(motion?.fromY??targetY,motion?.targetY??targetY,t);
+    legs.forEach((leg,i)=>leg.rotation.x=mix(motion?.legs[i]??0,i%2?-.52:.52,t));return t;
+  }
+  const hitReactions=new Map();
+  function hitReaction(animal,amount,source){
+    if(!animal?.root||amount<=0)return;
+    const root=animal.root,away=source?root.position.clone().sub(source):new T.Vector3(0,0,-1).applyQuaternion(root.quaternion);
+    away.y=0;if(away.lengthSq()<.0001)away.set(0,0,-1);away.normalize();
+    hitReactions.set(root,{age:0,away,strength:clamp(amount/26,.4,1.35),duration:animal.species ? .42 : .32});
+  }
+  function advanceReactions(dt){for(const [root,hit] of hitReactions){hit.age+=dt;if(hit.age>=hit.duration)hitReactions.delete(root);}}
+  function applyHitReactions(){
+    const restored=[];
+    for(const [root,hit] of hitReactions){if(!root.visible||!root.parent)continue;const t=clamp(hit.age/hit.duration,0,1),pulse=(Math.sin(t*Math.PI)+.24*Math.sin(t*Math.PI*3))*(1-t)*hit.strength;
+      restored.push([root,root.position.clone(),root.quaternion.clone()]);root.position.addScaledVector(hit.away,pulse*.21);root.position.y-=Math.abs(pulse)*.035;
+      root.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(hit.away.z,0,-hit.away.x),pulse*.17));root.updateMatrixWorld(true);
+    }
+    return ()=>{for(const [root,position,rotation] of restored){root.position.copy(position);root.quaternion.copy(rotation);root.updateMatrixWorld(true);}};
+  }
+  window.WildvaleVisuals={touchDevice,tabletDevice,fitMobileTexture,material,terrainMaterial,planarUV,softenNormals,pineGeometry,rockGeometry,buildCover,refreshCover,applyCoverFactor,setCoverFactor,createVisibility,SceneVisibility,cullChunkInstances,cullOccludedMeshes,releaseVisibility,waterMaterial,setWaterDepth,shadow,effectSprite,createPipeline,windMaterial,updateWind,startDeathPose,advanceDeathPose,deathProgress,poseDeath,hitReaction,advanceReactions,applyHitReactions,clearReactions:()=>hitReactions.clear(),windSnapshot:()=>({time:windUniforms.windTime.value,strength:windUniforms.windStrength.value})};
 })();
