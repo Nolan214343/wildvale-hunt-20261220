@@ -475,6 +475,8 @@ body[data-control-mode="mobile"][data-orientation="landscape"] #workshop .worksh
 #workshop .tech-stage li[data-state="locked"] .tech-node>.ui-item-icon{opacity:.75}
 #workshop .tech-stage>button{min-height:29px;padding:4px;font-size:11px}
 #workshop[data-active-tab="tech"] .workshop-layout{grid-template-columns:minmax(0,1fr)}
+#workshop[data-active-tab="tech"] #workshopLocation{display:none}
+#workshop[data-active-tab="tech"] .workshop-header h2{margin:0;font-size:clamp(18px,2.2vw,24px);letter-spacing:0}
 #workshop[data-active-tab="tech"] .workshop-sidebar{display:none}
 #workshop[data-active-tab="tech"] .tech-tree{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
 #workshop[data-active-tab="tech"] .tech-stage{padding:13px;min-height:330px;border-radius:5px}
