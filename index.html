@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>荒脊 · 北岚山谷</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%2323372d'/%3E%3Cpath d='M6 36 19 12l7 13 5-9 11 20z' fill='%23dfbf7b'/%3E%3Cpath d='m16 19 3-7 7 13-7-4z' fill='%23f7ebc8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=e018065f8fd2f465">
+  <link rel="stylesheet" href="style.css?v=89fd7b9c2ed75565">
 </head>
 <body>
   <main id="game" aria-label="荒脊三维山谷"></main>
@@ -244,20 +244,20 @@
   <section id="guide" class="veil hidden"><div class="dialog panel guide"><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="guide" aria-hidden="true"></span>图鉴</h2><div class="species-guide"><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="plate" aria-hidden="true"></span>岩脊</h3><details class="compact-details"><summary>习性</summary><p>杂食，偏爱苔食点，重踏、正面突袭；尾部可断裂，重伤腿提供岩甲。</p></details></article><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="horn" aria-hidden="true"></span>峰角</h3><details class="compact-details"><summary>习性</summary><p>草食，常在草甸活动。直线冲锋、兽角横扫、甩头；左右峰角可以折断。</p></details></article><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="crocScale" aria-hidden="true"></span>棘背</h3><details class="compact-details"><summary>习性</summary><p>掠食，饥饿时寻找山羚。扑咬、尾扫、翻滚；肩棘与腰棘可破坏。</p></details></article><article id="regionalGiantArticle" class="hidden"><h3>区域巨兽</h3><div id="regionalGiantGuide"></div></article><article><h3>栖息与冲突</h3><details class="compact-details"><summary>习性</summary><p>巨兽疲惫时回栖息地休息，重伤时尝试逃走。不同种类可能因食物、领地或追逐猎人发生战斗。通过足迹、环境和动物活动寻找它们。地图记录到访过的栖息地。</p></details></article><article><h3>种群记录</h3><div id="populationGuide"></div><p>成年巨兽结群、护幼；安全且食物充足时繁殖。幼崽逐渐长大，个体死亡会减少种群。</p></article></div><details class="compact-details"><summary>操作</summary><p class="desktop-only">E 攀登与采集，W/S 沿躯体移动，A/D 绕身体，左键挥刀，空格跃下，右键闪避。I 查看材料，营地 E 制作装备。</p><p class="mobile-only">互动键攀登和采集，摇杆沿躯体移动或绕行，割伤键挥刀，跃下键脱离巨兽，闪避键躲避攻击。物资键查看材料，营地互动制作装备。</p></details><section class="fauna-guide"><h3>地表生物观察</h3><div id="faunaGuide"></div><div id="caveFaunaGuide"></div></section><button id="closeGuide">返回</button></div></section>
   <section id="map" class="veil hidden"><div class="dialog panel map-dialog"><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="map" aria-hidden="true"></span>地图</h2><label id="mapScaleLabel" class="map-depth hidden">比例 <select id="mapScale"><option value="local">附近 360 米</option><option value="region">区域 2 公里</option><option value="world">全域 40 公里</option></select></label><label class="map-depth">深度 <select id="mapDepth"><option value="all">全部</option><option value="0">0–25 米</option><option value="25">25–50 米</option><option value="50">50–75 米</option><option value="75">75–100 米</option></select></label><canvas id="mapCanvas" width="540" height="540"></canvas><div class="biome-legend" id="biomeLegend"><span><i style="background:#64805a"></i>松林</span><span><i style="background:#b4ad70"></i>草原</span><span><i style="background:#6c9077"></i>湿地</span><span><i style="background:#9d9a8e"></i>岩岭</span><span><i style="background:#52868c"></i>湖泊</span><span><i style="background:#715044"></i>火山</span><span><i style="background:#cce4ee"></i>严寒雪原</span></div><div class="note"><span id="mapSeed"></span>　北 ↑　<span class="gold">■ 营地/栖息地</span>　<span class="blue">■ 猎人</span><span id="factoryLegend" class="hidden" style="color:#eea46b">　■ 工厂</span><span id="tunnelLegend" class="gold hidden">　■ 隧道</span><span id="shaftLegend" class="gold hidden">　□ 竖井</span><span id="naturalLegend" class="natural-legend hidden">　<span style="color:#bda4ed">■ 水晶洞</span>　<span style="color:#58b5c2">■ 地下湖泊</span>　<span style="color:#f1814d">■ 熔岩洞</span>　<span style="color:#76d1a5">■ 荧菌森林</span>　<span style="color:#c4b18a">■ 石笋峡谷</span>　<span style="color:#5b92a3">■ 黑水沼泽</span></span></div><button id="closeMap">返回</button></div></section>
   <div id="failure" class="veil hidden"><div class="dialog panel"><h2>无法初始化三维场景</h2><p>请使用支持 WebGL 的现代浏览器打开本页面。</p><p id="error"></p></div></div>
-  <script src="vendor/three.min.js?v=e018065f8fd2f465"></script>
-  <script src="visual-textures.js?v=e018065f8fd2f465"></script>
-  <script src="visuals.js?v=e018065f8fd2f465"></script>
-  <script src="world.js?v=e018065f8fd2f465"></script>
-  <script src="weather.js?v=e018065f8fd2f465"></script>
-  <script src="fauna.js?v=e018065f8fd2f465"></script>
-  <script src="factory.js?v=e018065f8fd2f465"></script>
-  <script src="hd-assets.js?v=e018065f8fd2f465"></script>
-  <script src="hd-transfer.js?v=e018065f8fd2f465"></script>
-  <script src="hd-downloads.js?v=e018065f8fd2f465"></script>
-  <script src="tool-models.js?v=e018065f8fd2f465"></script>
-  <script src="material-icons.js?v=e018065f8fd2f465"></script>
-  <script src="navigation-icons.js?v=e018065f8fd2f465"></script>
-  <script src="equipment-icons.js?v=e018065f8fd2f465"></script>
+  <script src="vendor/three.min.js?v=89fd7b9c2ed75565"></script>
+  <script src="visual-textures.js?v=89fd7b9c2ed75565"></script>
+  <script src="visuals.js?v=89fd7b9c2ed75565"></script>
+  <script src="world.js?v=89fd7b9c2ed75565"></script>
+  <script src="weather.js?v=89fd7b9c2ed75565"></script>
+  <script src="fauna.js?v=89fd7b9c2ed75565"></script>
+  <script src="factory.js?v=89fd7b9c2ed75565"></script>
+  <script src="hd-assets.js?v=89fd7b9c2ed75565"></script>
+  <script src="hd-transfer.js?v=89fd7b9c2ed75565"></script>
+  <script src="hd-downloads.js?v=89fd7b9c2ed75565"></script>
+  <script src="tool-models.js?v=89fd7b9c2ed75565"></script>
+  <script src="material-icons.js?v=89fd7b9c2ed75565"></script>
+  <script src="navigation-icons.js?v=89fd7b9c2ed75565"></script>
+  <script src="equipment-icons.js?v=89fd7b9c2ed75565"></script>
   <script>
     // 图标文件下载异常时先保障启动，再绕过旧缓存重试，不改动世界存档。
     var WildvaleGearIcons=window.WildvaleGearIcons;
@@ -291,6 +291,7 @@
       setTimeout(retry,0);
     })();
   </script>
-  <script src="game.js?v=e018065f8fd2f465"></script>
+  <script src="jump-audio.js?v=89fd7b9c2ed75565"></script>
+  <script src="game.js?v=89fd7b9c2ed75565"></script>
 </body>
 </html>

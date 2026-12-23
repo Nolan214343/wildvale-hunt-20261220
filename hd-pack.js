@@ -13,7 +13,7 @@
   function setPerformance(tier){if(performanceTier!==tier){performanceTier=tier;lastReflectionAt=-Infinity;}}
   let wet=0,waterCount=0,treeCount=0,treeLodCounts=[0,0,0,0],treeTriangles=0,treeFullTriangles=0,treeCullMs=0;
   const version=new URL(document.currentScript.src).search,clips=new Map(),audioSources=new Map();
-  const audioRng=random(97182),voices=new Set(),audioRetry=new Map(),decodedClips=new Set();let ambienceToken=0,voiceToken=0,currentAmbience='',lastPosition=null,stepDistance=0,stepIndex=0;
+  const audioRng=random(97182),voices=new Set(),audioRetry=new Map(),decodedClips=new Set();let ambienceToken=0,voiceToken=0,currentAmbience='',lastPosition=null,stepDistance=0,stepIndex=0,stepToken=0,footstepStarts=0;
   async function decodeClip(context,name){
     // MP3 在较旧的苹果浏览器也可解码，保留原 OGG 作为备用线路。
     for(const ext of ['mp3','ogg']){const file='hd-audio/'+name+'.'+ext;if(!WildvaleHDManifest.files[file])continue;try{return await context.decodeAudioData(await WildvaleDownloads.arrayBuffer(file));}catch(_){}}
@@ -29,20 +29,21 @@
   function disconnectVoice(voice){voice.source.disconnect();voice.gain.disconnect();voices.delete(voice);}
   async function playClip(context,name,volume,rate=1,loop=false,token=ambienceToken,onFailure){
     if(!enabled||context?.state!=='running')return;
-    const requestedAt=performance.now(),session=voiceToken,buffer=await clip(context,name);
-    if(!enabled||document.hidden||context.state!=='running'||session!==voiceToken||loop&&token!==ambienceToken)return;
+    const requestedAt=performance.now(),session=voiceToken,footstep=name.startsWith('footstep_'),stepSession=stepToken,buffer=await clip(context,name);
+    if(!enabled||document.hidden||context.state!=='running'||session!==voiceToken||loop&&token!==ambienceToken||footstep&&stepSession!==stepToken)return;
     if(!buffer){if(loop)currentAmbience='';else if(performance.now()-requestedAt<500)onFailure?.();return;}
     if(!loop&&(performance.now()-requestedAt>450||voices.size>=12))return;
-    let voice;try{const source=context.createBufferSource(),gain=context.createGain();voice={source,gain};source.buffer=buffer;source.playbackRate.value=rate;source.loop=loop;gain.gain.value=volume;source.connect(gain).connect(context.destination);source.onended=()=>{disconnectVoice(voice);if(audioSources.get(name)===voice)audioSources.delete(name);};
-      source.start();voices.add(voice);if(loop)audioSources.set(name,voice);
+    let voice;try{const source=context.createBufferSource(),gain=context.createGain();voice={source,gain,footstep};source.buffer=buffer;source.playbackRate.value=rate;source.loop=loop;gain.gain.value=volume;source.connect(gain).connect(context.destination);source.onended=()=>{disconnectVoice(voice);if(audioSources.get(name)===voice)audioSources.delete(name);};
+      source.start();voices.add(voice);if(footstep)footstepStarts++;if(loop)audioSources.set(name,voice);
     }catch(_){if(voice)disconnectVoice(voice);if(loop)currentAmbience='';else onFailure?.();}
   }
+  function cancelFootsteps(){stepToken++;lastPosition=null;stepDistance=0;for(const voice of voices)if(voice.footstep){try{voice.source.stop();}catch(_){}disconnectVoice(voice);}}
   function stopAmbience(all=true){ambienceToken++;if(all)voiceToken++;for(const voice of all?[...voices]:[...audioSources.values()]){try{voice.source.stop();}catch(_){}disconnectVoice(voice);}audioSources.clear();currentAmbience='';lastPosition=null;stepDistance=0;}
   function audioTick(context,pos,playing,condition,covered,inWater,walking){
     if(!enabled||!playing||context?.state!=='running'){if(currentAmbience||lastPosition)stopAmbience();return;}
     const region=V.biomeAt(pos.x,pos.z),desired=covered?'cave':condition.id==='rain'||condition.id==='storm'?'rain':inWater||V.seaBiomes.includes(region)||region==='coast'?'waves':region==='forest'||region==='riparian'?'forest':'';
     if(desired!==currentAmbience){if(currentAmbience)stopAmbience(false);if(desired&&(audioRetry.get(desired)||0)<=performance.now()){currentAmbience=desired;playClip(context,desired,desired==='rain'?.15:.095,1,true,ambienceToken);}}
-    if(!walking){lastPosition=null;stepDistance=0;return;}if(lastPosition){const distance=Math.hypot(pos.x-lastPosition.x,pos.z-lastPosition.z);if(distance<3)stepDistance+=distance;else stepDistance=0;}
+    if(!walking||inWater){cancelFootsteps();return;}if(lastPosition){const distance=Math.hypot(pos.x-lastPosition.x,pos.z-lastPosition.z);if(distance<3)stepDistance+=distance;else stepDistance=0;}
     lastPosition=pos.clone();if(stepDistance<1.75||inWater)return;stepDistance%=1.75;
     const surface=covered||['rock','volcano'].includes(region)?'concrete':region==='frost'?'snow':'grass',name='footstep_'+surface+'_'+(surface==='snow'?'000':stepIndex++%2?'001':'000');playClip(context,name,.21,.92+audioRng()*.13);
   }
@@ -557,7 +558,7 @@ diffuseColor.rgb=mix(motherRock,coloredCrystal,crystalMask);`);
       else if(['tidalPulse','trenchFlash','reefClap'].includes(attack))animal.torso.position.y+=pulse*.13;
     }else {animal.head.rotation.y=Math.sin(phase*.24)*.035;for(let i=0;i<animal.legs.length;i++){const leg=animal.legs[i],limp=injury.legs[i]||0;leg.foot.rotation.x=walking?Math.sin(animal.gait+(i===1||i===2?Math.PI:0))*.12*(1-limp)*speed:0;}}
   }
-  window.WildvaleHD={preload,setEnabled,setPerformance,draw,finishFrame,animate,updateChunk,releaseChunk,setAnimal,audioTick,cue,stopAmbience,bakeForestAtlas,treeScarPoint,snapshot:()=>({enabled,treeCount,treeLodCounts:[...treeLodCounts],treeTriangles,treeFullTriangles,treeCullMs,billboardNormals:!!billboardMaterial?.normalMap,leafNormals:leafNormals.size,waterCount,wet,beam:!!spotlight?.visible,reflection:!!reflectionTarget,reflectionVisible,reflectionFrames:reflectionFrame,models:treeModels.size,audio:currentAmbience,leafTextures:leafTextures.size,splashes:!!rainEffects?.ripples.visible,rainImpacts:rainEffects?.statistics||null})};
+  window.WildvaleHD={preload,setEnabled,setPerformance,draw,finishFrame,animate,updateChunk,releaseChunk,setAnimal,audioTick,cue,stopAmbience,cancelFootsteps,bakeForestAtlas,treeScarPoint,snapshot:()=>({enabled,treeCount,treeLodCounts:[...treeLodCounts],treeTriangles,treeFullTriangles,treeCullMs,billboardNormals:!!billboardMaterial?.normalMap,leafNormals:leafNormals.size,waterCount,wet,beam:!!spotlight?.visible,reflection:!!reflectionTarget,reflectionVisible,reflectionFrames:reflectionFrame,models:treeModels.size,audio:currentAmbience,footstepStarts,leafTextures:leafTextures.size,splashes:!!rainEffects?.ripples.visible,rainImpacts:rainEffects?.statistics||null})};
   window.WildvaleHD.preloadMiningAssets=()=>Promise.all([loadCliffMaps(),...[...new Set(Object.values(mineralSources))].map(loadDepositSource)]);
   window.WildvaleHD.miningDetails=()=>({textures:Boolean(cliffMaps),surfaces:mineSurfaceBindings.size,sources:Object.fromEntries([...depositSources].map(([id,source])=>[id,source.geometry.index.count/3])),deposits:[...depositInstances.values()].filter(data=>data.active).map(data=>({type:data.type,surface:data.surface,source:data.mesh.userData.mineAsset,triangles:data.mesh.geometry.index.count/3,normal:Boolean(data.mesh.material.normalMap),hiddenOriginals:data.hidden.every(node=>!node.visible)}))});
 })();
