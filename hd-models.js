@@ -553,7 +553,7 @@
     }
   }
 
-  window.WildvaleLibrary={preload:async()=>{const model=await load('hunter',true);if(location.protocol!=='file:'&&!model)throw new Error('猎人高清模型未下载完成');return [model];},loadAll:()=>Promise.all(ids.map(id=>load(id,true))),set,prune,hunterSnapshot,faunaSnapshot,preloadFauna:def=>{const id=faunaSource(def);return id?load(id,true):Promise.resolve(null);},
+  window.WildvaleLibrary={preload:async()=>{const model=await load('hunter',true);if(location.protocol!=='file:'&&!model)throw new Error('猎人高清模型未下载完成');return [model];},loadAll:()=>Promise.all(ids.map(id=>load(id,true))),set,prune,hunterSnapshot,faunaSnapshot,preloadFauna:def=>{const id=faunaSource(def);return id?load(id,true):Promise.resolve(null);},loadStaticModel:id=>readSource(id),
     snapshot:()=>({loaded:[...sources.keys()].filter(id=>ids.includes(id)),available:ids.length,faunaLoaded:[...sources.keys()].filter(id=>Object.hasOwn(faunaProfiles,id)),faunaAvailable:Object.keys(faunaProfiles).length,triangles:Object.fromEntries([...sources].map(([id,s])=>[id,s.triangles]))})};
 })();
 

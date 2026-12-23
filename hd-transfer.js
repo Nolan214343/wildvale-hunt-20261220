@@ -4,7 +4,7 @@
   const manifest={...globalThis.WildvaleHDManifest.core,...globalThis.WildvaleHDManifest.files};
   const isPublished=root=>['nolan214343.github.io','wildvale-hunt-20261220.jimmyc8888.chatgpt.site'].includes(new URL(root).hostname);
   function mirrorUrl(file,root){const entry=manifest[file];return entry?.mirror&&isPublished(root)&&globalThis.crypto?.subtle?`https://cdn.jsdelivr.net/gh/Nolan214343/wildvale-hunt-20261220@${entry.mirror}/${file}`:null;}
-  function typeFor(file){return file.endsWith('.png')?'image/png':file.endsWith('.ogg')?'audio/ogg':file.endsWith('.mp3')?'audio/mpeg':file.endsWith('.glb')?'model/gltf-binary':file.endsWith('.css')?'text/css':file.endsWith('.txt')?'text/plain':'application/javascript';}
+  function typeFor(file){return file.endsWith('.png')?'image/png':file.endsWith('.jpg')?'image/jpeg':file.endsWith('.ogg')?'audio/ogg':file.endsWith('.mp3')?'audio/mpeg':file.endsWith('.glb')?'model/gltf-binary':file.endsWith('.css')?'text/css':file.endsWith('.txt')?'text/plain':'application/javascript';}
   async function verify(file,blob){const expected=manifest[file];if(blob.size!==expected.bytes)throw new Error('文件长度不符');if(globalThis.crypto?.subtle){const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()),hash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');if(hash!==expected.hash)throw new Error('文件内容校验失败');}}
   function responseFor(file,blob){return new Response(blob,{headers:{'Content-Type':typeFor(file),'Content-Length':String(blob.size)}});}
   function routes(file,{root,url,version,throughWorker=false}){

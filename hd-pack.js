@@ -206,9 +206,160 @@
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
   }
   const eyes=[eyeGeometry(-1),eyeGeometry(1)],eyeMaterial=new T.MeshStandardMaterial({vertexColors:true,color:0xffffff,roughness:.31,side:T.DoubleSide});
-  const crystalGeometry=(()=>{const b=new MeshBuilder(),vertices=[];for(let i=0;i<6;i++){const a=i*TAU/6;vertices.push([Math.cos(a)*.5,-.48,Math.sin(a)*.5],[Math.cos(a)*.49,.20,Math.sin(a)*.49]);}for(let i=0;i<6;i++){const j=(i+1)%6,c=[.80+i%2*.16,.88+i%2*.10,.93];b.triangle(vertices[i*2],vertices[j*2],vertices[i*2+1],c);b.triangle(vertices[j*2],vertices[j*2+1],vertices[i*2+1],c);b.triangle(vertices[i*2+1],vertices[j*2+1],[.045,.55,.025],c);}return b.geometry();})();
+  const crystalGeometry=(()=>{const b=new MeshBuilder(),rings=[[],[],[],[]],levels=[[-.50,.38],[-.28,.49],[.16,.47],[.28,.38]];for(const [level,[y,radius]] of levels.entries())for(let i=0;i<6;i++){const a=i*TAU/6;const fracture=1+.055*Math.cos(i*2.4+level*.8);rings[level].push([Math.cos(a)*radius*fracture,y+.025*Math.sin(i*2.3+level),Math.sin(a)*radius*fracture]);}for(let i=0;i<6;i++){const j=(i+1)%6,c=[.72+i%2*.21,.82+i%2*.14,.92];for(let l=0;l<3;l++){const lo=rings[l],hi=rings[l+1],a=[i/6,l/4],d=[j/6,(l+1)/4];b.triangle(lo[i],hi[i],lo[j],c,c,c,a,[i/6,(l+1)/4],[j/6,l/4]);b.triangle(lo[j],hi[i],hi[j],c,c,c,[j/6,l/4],[i/6,(l+1)/4],d);}b.triangle(rings[3][i],[.045,.53,.025],rings[3][j],c,[1,1,1],c);b.triangle(rings[0][i],rings[0][j],[0,-.5,0],c);}return b.geometry();})();
   const oreGeometry=new WeakMap(),oreMaterials=new WeakMap();
   function setOre(ore,active){ore.visual.traverse(mesh=>{if(!mesh.isMesh||!mesh.userData.hdCrystal)return;if(active){if(!oreGeometry.has(mesh)){oreGeometry.set(mesh,mesh.geometry);const original=mesh.material;const material=original.clone();material.vertexColors=true;material.bumpScale=.095;material.roughness=.30;oreMaterials.set(mesh,{original,material});}mesh.geometry=crystalGeometry;mesh.material=oreMaterials.get(mesh).material;}else if(oreGeometry.has(mesh)){mesh.geometry=oreGeometry.get(mesh);mesh.material=oreMaterials.get(mesh).original;}});}
+  const depositSources=new Map(),depositTasks=new Map(),depositRetry=new Map(),depositInstances=new Map();
+  const mineralSources={copper:'ore-rock-scan',iron:'ore-rock-scan',silver:'ore-rock-scan',sulfur:'ore-rock-scan',coal:'ore-volcanic',obsidian:'ore-rock-scan',crystal:'ore-quartz',amethyst:'ore-geode',starCrystal:'ore-quartz',aquamarine:'ore-quartz',firestone:'ore-quartz'};
+  const mineralVeins={copper:[0xbe774a,.82,.37],iron:[0x85888c,.78,.47],silver:[0xd6dce4,.94,.23],sulfur:[0xe3c940,.025,.66]};
+  const crystalTints={crystal:0x9ad7e6,amethyst:0xa986df,starCrystal:0xd4c7ff,aquamarine:0x7bdbd6,firestone:0xff9b48,coal:0x494743,obsidian:0x55465d};
+  // 真实扫描网格已经离线降面，保持轮廓和贴图，在靠近矿石时按需读取。
+  function loadDepositSource(id){
+    if(depositSources.has(id))return Promise.resolve(depositSources.get(id));
+    if(location.protocol==='file:'||!window.WildvaleLibrary||(depositRetry.get(id)||0)>performance.now())return Promise.resolve(null);
+    if(!depositTasks.has(id)){
+      const task=window.WildvaleLibrary.loadStaticModel(id).then(source=>{
+        const geometry=source.geometry,box=geometry.boundingBox,size=box.getSize(point()),center=box.getCenter(point()),scale=1.44/Math.max(size.x,size.z);
+        geometry.translate(-center.x,-box.min.y,-center.z);geometry.scale(scale,scale,scale);geometry.computeBoundingBox();geometry.computeBoundingSphere();
+        if(id==='ore-quartz'){
+          // 晶簇原标本的圆形底座由真实母岩替代，只保留上面的自然晶体和交界碎晶。
+          source.crystalCut=geometry.boundingBox.max.y*.36;const position=geometry.attributes.position,index=geometry.index.array,keep=[];
+          for(let i=0;i<index.length;i+=3)if(Math.max(position.getY(index[i]),position.getY(index[i+1]),position.getY(index[i+2]))>source.crystalCut)keep.push(index[i],index[i+1],index[i+2]);
+          geometry.setIndex(keep);
+        }
+        source.materials=new Map();depositSources.set(id,source);depositRetry.delete(id);return source;
+      }).catch(error=>{console.warn('矿石高清模型 '+id+' '+error.message);depositRetry.set(id,performance.now()+20000);return null;}).finally(()=>depositTasks.delete(id));depositTasks.set(id,task);
+    }
+    return depositTasks.get(id);
+  }
+  function veinMaterial(source,type){
+    const material=source.material.clone(),[color,metal,rough]=mineralVeins[type],uniforms={oreTint:{value:new T.Color(color)},oreMetal:{value:metal},oreRoughness:{value:rough}};
+    // 在同一块原岩表面形成交错矿脉、晶粒和亮斑，并分别处理金属度及粗糙度。
+    material.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,uniforms);
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vOrePosition;').replace('#include <begin_vertex>','#include <begin_vertex>\nvOrePosition=position;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vOrePosition;
+uniform vec3 oreTint;
+uniform float oreMetal,oreRoughness;
+float mineralGrain(vec3 p){return .5+.5*sin(p.x*79.+cos(p.z*54.+p.y*68.)*1.4)*sin(p.y*91.+p.z*66.);}
+float mineralSeam(vec3 p){
+  float branch=sin(dot(p,vec3(7.8,12.4,5.6))+sin(p.z*19.+p.x*8.)*.8+cos(p.y*18.)*.45);
+  float vein=1.-abs(sin(dot(p,vec3(6.7,3.2,-8.4))+branch*1.12));
+  float patches=.5+.5*sin(p.x*22.+p.y*17.)*sin(p.z*21.-p.y*9.);
+  float grit=mineralGrain(p*.9);
+  return clamp(smoothstep(.76,.98,vein+(grit-.5)*.23)*(.38+.62*patches)+smoothstep(.86,.98,grit)*patches*.48,0.,1.);
+}`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+float oreGrain=mineralGrain(vOrePosition);
+float oreMask=mineralSeam(vOrePosition);
+vec3 mineral=oreTint*(.53+.66*oreGrain)+vec3(.09)*smoothstep(.88,1.,oreGrain);
+diffuseColor.rgb=mix(diffuseColor.rgb,mineral,oreMask*.94);`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,oreRoughness,oreMask);');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,oreMetal,oreMask);');
+    };
+    material.customProgramCacheKey=()=> '荒脊天然金属矿脉';return material;
+  }
+  function depositMaterial(source,type){
+    if(source.materials.has(type))return source.materials.get(type);
+    let material;
+    if(mineralVeins[type])material=veinMaterial(source,type);
+    else{
+      material=source.material.clone();
+      if(type==='coal'){material.color.setHex(crystalTints[type]);material.roughness=.94;material.metalness=0;}
+      else if(type==='obsidian'){material.color.setHex(crystalTints[type]);material.roughnessMap=null;material.roughness=.19;material.metalness=.08;material.normalScale.setScalar(.45);}
+      else{
+        // 仅晶体部分着色，保留真实母岩外壳与晶簇底座的灰褐岩石纹理。
+        material.envMapIntensity=1.15;const uniforms={crystalTint:{value:new T.Color(crystalTints[type]||0xffffff)},crystalHeight:{value:source.geometry.boundingBox.max.y},crystalGeode:{value:type==='amethyst'?1:0},crystalGlow:{value:type==='firestone'?.075:type==='starCrystal'?.035:0}};
+        material.onBeforeCompile=shader=>{
+          Object.assign(shader.uniforms,uniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying float vCrystalElevation;').replace('#include <begin_vertex>','#include <begin_vertex>\nvCrystalElevation=position.y;');
+          shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vCrystalElevation;\nuniform vec3 crystalTint;\nuniform float crystalHeight,crystalGeode,crystalGlow;');
+          shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+float crystalLuma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+float crystalSpread=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b)-min(min(diffuseColor.r,diffuseColor.g),diffuseColor.b);
+float crystalMask=mix(smoothstep(.18,.39,vCrystalElevation/max(crystalHeight,.001)),smoothstep(.09,.27,crystalLuma)*(1.-smoothstep(.12,.36,crystalSpread)),crystalGeode);
+vec3 coloredCrystal=diffuseColor.rgb*mix(vec3(1.),crystalTint, .86)*1.17+crystalTint*.04;
+vec3 motherRock=mix(diffuseColor.rgb,vec3(crystalLuma)*vec3(.85,.82,.76),.88*(1.-crystalGeode));
+diffuseColor.rgb=mix(motherRock,coloredCrystal,crystalMask);`);
+          shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.28+crystalLuma*.12,crystalMask);').replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.045,crystalMask);').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=crystalTint*crystalGlow*crystalMask;');
+        };material.customProgramCacheKey=()=> '荒脊晶体与母岩材质';
+      }
+    }
+    source.materials.set(type,material);return material;
+  }
+  function showDeposit(visual,type,seed,surface){
+    const id=mineralSources[type];if(!id)return null;
+    const source=depositSources.get(id);if(!source){loadDepositSource(id);return null;}if(id==='ore-quartz'&&!depositSources.has('ore-rock-scan')){loadDepositSource('ore-rock-scan');return null;}
+    let data=depositInstances.get(visual);
+    if(!data){const originals=visual.children.slice(),mesh=new T.Mesh(source.geometry,depositMaterial(source,type)),rng=random(Math.imul(seed+1,7919));mesh.name='写实矿物 '+type;mesh.userData.mineAsset=id;mesh.position.y=surface?-.075:-.17;mesh.rotation.y=rng()*TAU;mesh.scale.setScalar((surface?.79:1)*(.90+rng()*.20));mesh.castShadow=true;mesh.receiveShadow=true;mesh.visible=false;visual.add(mesh);data={mesh,type,surface,originals,hidden:[],active:false,lastUsed:0};depositInstances.set(visual,data);}
+    if(id==='ore-quartz'&&!data.matrix){const rock=depositSources.get('ore-rock-scan');if(rock){const matrix=new T.Mesh(rock.geometry,rock.material);matrix.name='晶簇母岩';matrix.position.set(0,-.025,0);matrix.scale.set(1.28,(source.crystalCut+.14)/rock.geometry.boundingBox.max.y,1.28);matrix.rotation.y=.6;matrix.castShadow=true;matrix.receiveShadow=true;data.mesh.add(matrix);data.matrix=matrix;}else loadDepositSource('ore-rock-scan');}
+    if(!data.active){data.hidden=data.originals.filter(node=>node.visible);for(const node of data.hidden)node.visible=false;data.mesh.visible=true;data.active=true;}
+    data.lastUsed=performance.now();return data;
+  }
+  function hideDeposit(data){if(!data.active)return;for(const node of data.hidden)node.visible=true;data.hidden=[];data.mesh.visible=false;data.active=false;}
+  function clearDeposits(){for(const data of depositInstances.values()){hideDeposit(data);data.mesh.removeFromParent();}depositInstances.clear();}
+  function updateDeposits(world,camera,amount){
+    const range=G.touchDevice?15:25,rangeSq=range*range,targets=[],shown=new Set(),wetMaterials=new Set(),now=performance.now();
+    for(const ore of world.mining.ores)if(ore.visual.visible){const distance=ore.visual.position.distanceToSquared(camera.position);if(distance<rangeSq)targets.push({visual:ore.visual,type:ore.type,id:ore.id,surface:false,distance,ore});}
+    for(const vein of world.mining.veins)if(vein.marker.visible&&vein.ores.length){const distance=vein.marker.position.distanceToSquared(camera.position);if(distance<rangeSq)targets.push({visual:vein.marker,type:vein.ores[0].type,id:vein.id,surface:true,distance});}
+    targets.sort((a,b)=>a.distance-b.distance);
+    for(const target of targets.slice(0,G.touchDevice?14:32)){
+      const data=showDeposit(target.visual,target.type,target.id,target.surface);
+      if(data){shown.add(target.visual);wetMaterials.add(data.mesh.material);if(data.matrix)wetMaterials.add(data.matrix.material);}
+      else if(target.ore){setOre(target.ore,true);target.visual.traverse(mesh=>{if(mesh.isMesh)wetMaterials.add(mesh.material);});}
+    }
+    for(const [visual,data] of depositInstances)if(!shown.has(visual)){hideDeposit(data);if(now-data.lastUsed>15000){data.mesh.removeFromParent();depositInstances.delete(visual);}}
+    for(const material of wetMaterials)wetMaterial(material,amount*.75);
+  }
+  let cliffMaps=null,cliffTask=null,cliffRetry=0;
+  const mineSurfaceBindings=new Map();
+  function loadCliffMaps(){
+    if(cliffMaps)return Promise.resolve(cliffMaps);if(cliffTask)return cliffTask;if(performance.now()<cliffRetry)return Promise.resolve(null);
+    cliffTask=Promise.all(['color','normal','rough'].map(async(kind,index)=>{const texture=await loadTexture('hd-textures/mine_cliff_'+kind+'.jpg');texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=4;if(!index)texture.colorSpace=T.SRGBColorSpace;return G.fitMobileTexture(texture,index===0);})).then(([color,normal,rough])=>{cliffMaps={color,normal,rough};return cliffMaps;}).catch(error=>{console.warn('岩面材质 '+error.message);cliffRetry=performance.now()+20000;return null;}).finally(()=>{cliffTask=null;});return cliffTask;
+  }
+  // 地表陡坡与洞穴按世界坐标三向投影摄影材质，避免百米井壁把原来的平面纹理拉成长条。
+  function installMineSurface(material,cave){
+    if(!cliffMaps||mineSurfaceBindings.has(material))return;
+    const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey;
+    mineSurfaceBindings.set(material,{previous,cacheKey});
+    material.onBeforeCompile=shader=>{
+      previous.call(material,shader);
+      Object.assign(shader.uniforms,{mineCliffColor:{value:cliffMaps.color},mineCliffNormal:{value:cliffMaps.normal},mineCliffRough:{value:cliffMaps.rough},mineCaveSurface:{value:cave?1:0}});
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vMinePosition,vMineNormal;').replace('#include <project_vertex>','#include <project_vertex>\nvMinePosition=(modelMatrix*vec4(transformed,1.)).xyz;vMineNormal=normalize(mat3(modelMatrix)*normal);');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vMinePosition,vMineNormal;
+uniform sampler2D mineCliffColor,mineCliffNormal,mineCliffRough;
+uniform float mineCaveSurface;
+vec3 mineWeights(vec3 n){
+  vec3 w=pow(abs(n),vec3(5.));
+  ${G.touchDevice?'if(w.x>=w.y&&w.x>=w.z)return vec3(1.,0.,0.);if(w.y>=w.z)return vec3(0.,1.,0.);return vec3(0.,0.,1.);':'return w/max(w.x+w.y+w.z,.0001);'}
+}
+vec3 mineTriSample(sampler2D tex,vec3 p,vec3 w){
+  vec3 value=vec3(0.);if(w.x>.005)value+=texture2D(tex,p.zy).rgb*w.x;if(w.y>.005)value+=texture2D(tex,p.xz).rgb*w.y;if(w.z>.005)value+=texture2D(tex,p.xy).rgb*w.z;return value;
+}`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+vec3 mineBaseNormal=normalize(vMineNormal);
+vec3 mineProjection=mineWeights(mineBaseNormal),minePosition=vMinePosition*.55;
+float mineRockBlend=max(mineCaveSurface,1.-smoothstep(.26,.79,abs(mineBaseNormal.y)));
+if(mineRockBlend>.005)diffuseColor.rgb=mix(diffuseColor.rgb,mineTriSample(mineCliffColor,minePosition,mineProjection)*1.18,mineRockBlend);`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+if(mineRockBlend>.005)roughnessFactor=mix(roughnessFactor,clamp(mineTriSample(mineCliffRough,minePosition,mineProjection).r*roughnessFactor+.065,.16,1.),mineRockBlend);`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+if(mineRockBlend>.005){
+  vec3 delta=vec3(0.);
+  if(mineProjection.x>.005){vec3 n=texture2D(mineCliffNormal,minePosition.zy).xyz*2.-1.;delta+=vec3(0.,n.y,n.x)*mineProjection.x;}
+  if(mineProjection.y>.005){vec3 n=texture2D(mineCliffNormal,minePosition.xz).xyz*2.-1.;delta+=vec3(n.x,0.,n.y)*mineProjection.y;}
+  if(mineProjection.z>.005){vec3 n=texture2D(mineCliffNormal,minePosition.xy).xyz*2.-1.;delta+=vec3(n.x,n.y,0.)*mineProjection.z;}
+  delta-=mineBaseNormal*dot(delta,mineBaseNormal);
+  vec3 mineDetail=normalize(mat3(viewMatrix)*normalize(mineBaseNormal+delta*1.05));
+  if(dot(normal,normalize(mat3(viewMatrix)*mineBaseNormal))<0.)mineDetail=-mineDetail;
+  normal=normalize(mix(normal,mineDetail,mineRockBlend));
+}`);
+    };
+    material.customProgramCacheKey=()=>`荒脊岩面投影-${cave?'洞内':'陡坡'}-${G.touchDevice?'移动端':'电脑'}`;material.needsUpdate=true;
+  }
+  function installMineSurfaces(world){if(!cliffMaps){loadCliffMaps();return;}installMineSurface(world.stream.terrainMaterial,false);installMineSurface(world.mining.caveMaterial,true);}
+  function clearMineSurfaces(){for(const [material,state] of mineSurfaceBindings){material.onBeforeCompile=state.previous;material.customProgramCacheKey=state.cacheKey;material.needsUpdate=true;}mineSurfaceBindings.clear();}
   const sculpted=new Map();
   function detailedGeometry(original){
     if(sculpted.has(original))return sculpted.get(original);
@@ -408,15 +559,15 @@
     }
   }
   function rainSplashes(scene,camera,active,time,world,condition){if(!active){rainEffects?.stop();return;}rainEffects ||= new RainImpacts(scene);rainEffects.update(world,camera,time,condition);}
-  function setEnabled(active,scene,world,animals){enabled=active;activeWorld=world;if(active){scene.environment=skyEnvironment();barkMaterial.map=V.p.bark.map;barkMaterial.normalMap=V.p.bark.normalMap;barkMaterial.needsUpdate=true;}else{stopAmbience();scene.environment=null;restoreMaterials();caveLight(scene,null,false,0);rainSplashes(scene,null,false,0);const reflect=world.stream.water.material.userData.reflection;if(reflect){reflect.amount.value=0;reflect.rain.value=0;}}
+  function setEnabled(active,scene,world,animals){if(activeWorld!==world){clearDeposits();clearMineSurfaces();}enabled=active;activeWorld=world;if(active){scene.environment=skyEnvironment();barkMaterial.map=V.p.bark.map;barkMaterial.normalMap=V.p.bark.normalMap;barkMaterial.needsUpdate=true;loadCliffMaps();}else{stopAmbience();scene.environment=null;restoreMaterials();clearDeposits();clearMineSurfaces();caveLight(scene,null,false,0);rainSplashes(scene,null,false,0);const reflect=world.stream.water.material.userData.reflection;if(reflect){reflect.amount.value=0;reflect.rain.value=0;}}
     for(const chunk of world.stream.active.values()){setChunk(chunk,active&&forestReady());stoneChunk(chunk,active);}if(!active){finishFrame();for(const animal of animals)if(animal.head){animal.head.rotation.y=0;for(const leg of animal.legs)leg.foot.rotation.x=0;}for(const ore of world.mining.ores)setOre(ore,false);}
   }
   function draw(renderer,scene,camera,world,sky,animals,condition,covered,time,raymarch,visibility=G.createVisibility(camera,world)){
-    if(!enabled)return;retryMissingAssets();if(world!==activeWorld){restoreMaterials();activeWorld=world;reflectionFrame=0;lastReflectionAt=-Infinity;reflectionVisible=false;}treeCount=0;const forest=Boolean(forestReady());for(const chunk of world.stream.active.values()){setChunk(chunk,forest);stoneChunk(chunk,true,camera);treeCount+=chunk.hd?.treeCount||chunk.trees.length;}
+    if(!enabled)return;retryMissingAssets();if(world!==activeWorld){restoreMaterials();clearDeposits();clearMineSurfaces();activeWorld=world;reflectionFrame=0;lastReflectionAt=-Infinity;reflectionVisible=false;}installMineSurfaces(world);treeCount=0;const forest=Boolean(forestReady());for(const chunk of world.stream.active.values()){setChunk(chunk,forest);stoneChunk(chunk,true,camera);treeCount+=chunk.hd?.treeCount||chunk.trees.length;}
     for(const animal of animals){const range=animalDistance[performanceTier]+(animal.species?9:0),nearBody=animal.root.visible&&animal.root.position.distanceTo(camera.position)<range,nearDrop=animal.tailSevered&&animal.tail.visible&&animal.tail.position.distanceTo(camera.position)<range||animal.parts?.some(part=>part.broken&&part.node.visible&&part.node.position.distanceTo(camera.position)<range);if(nearBody||nearDrop){setAnimal(animal,true);displayedAnimals.push(animal);}}
     const target=condition.id==='rain'||condition.id==='storm'?1:0;wet=T.MathUtils.lerp(wet,target,.045);const amount=covered?0:wet;
     for(const material of [V.p.rock,V.p.lightRock,V.p.basalt,V.p.bark,V.p.ice,world.stream.terrainMaterial,barkMaterial])wetMaterial(material,amount);
-    for(const ore of world.mining.ores)if(ore.visual.visible&&ore.visual.position.distanceTo(camera.position)<25){setOre(ore,true);ore.visual.traverse(o=>{if(o.isMesh)wetMaterial(o.material,amount*.75);});}
+    updateDeposits(world,camera,amount);
     const reflectionUniforms=world.stream.water.material.userData.reflection;if(reflectionUniforms)reflectionUniforms.rain.value=amount;
     reflection(renderer,scene,camera,world,sky);const cullStart=performance.now();treeLodCounts=[0,0,0,0];treeTriangles=treeFullTriangles=0;for(const chunk of world.stream.active.values())if(chunk.hd?.active)treeLod(chunk,camera,visibility,renderer.shadowMap.enabled);treeCullMs=performance.now()-cullStart;caveLight(scene,camera,covered,time,raymarch);rainSplashes(scene,camera,!covered&&target===1,time,world,condition);
   }
@@ -443,4 +594,6 @@
     }else {animal.head.rotation.y=Math.sin(phase*.24)*.035;for(let i=0;i<animal.legs.length;i++){const leg=animal.legs[i],limp=injury.legs[i]||0;leg.foot.rotation.x=walking?Math.sin(animal.gait+(i===1||i===2?Math.PI:0))*.12*(1-limp)*speed:0;}}
   }
   window.WildvaleHD={preload,setEnabled,setPerformance,draw,finishFrame,animate,updateChunk,releaseChunk,setAnimal,audioTick,cue,stopAmbience,bakeForestAtlas,treeScarPoint,snapshot:()=>({enabled,treeCount,treeLodCounts:[...treeLodCounts],treeTriangles,treeFullTriangles,treeCullMs,billboardNormals:!!billboardMaterial?.normalMap,leafNormals:leafNormals.size,waterCount,wet,beam:!!spotlight?.visible,reflection:!!reflectionTarget,reflectionVisible,reflectionFrames:reflectionFrame,models:treeModels.size,audio:currentAmbience,leafTextures:leafTextures.size,splashes:!!rainEffects?.ripples.visible,rainImpacts:rainEffects?.statistics||null})};
+  window.WildvaleHD.preloadMiningAssets=()=>Promise.all([loadCliffMaps(),...[...new Set(Object.values(mineralSources))].map(loadDepositSource)]);
+  window.WildvaleHD.miningDetails=()=>({textures:Boolean(cliffMaps),surfaces:mineSurfaceBindings.size,sources:Object.fromEntries([...depositSources].map(([id,source])=>[id,source.geometry.index.count/3])),deposits:[...depositInstances.values()].filter(data=>data.active).map(data=>({type:data.type,surface:data.surface,source:data.mesh.userData.mineAsset,triangles:data.mesh.geometry.index.count/3,normal:Boolean(data.mesh.material.normalMap),hiddenOriginals:data.hidden.every(node=>!node.visible)}))});
 })();

@@ -12,7 +12,7 @@
   const beasts=[],regionalAttackEffects=[];
   const speciesById=id=>giantSpecies.find(s=>s.id===id);
   const petRole=id=>speciesById(id)?.role||id;
-  const regionalMaterials=new Set([...regionalGiants.flatMap(s=>[s.partMaterial,s.lootMaterial]),...Object.keys(V.marineResources)]);
+  const regionalMaterials=new Set([...regionalGiants.flatMap(s=>[s.partMaterial,s.lootMaterial]),...Object.keys(V.marineResources),...V.caveBosses.map(s=>s.loot)]);
   const partKeysFor=id=>speciesById(id)?.partKeys||(id==='horn'?['hornRight','hornLeft']:id==='croc'?['frontSpine','rearSpine']:[]);
 
   const observedSpecies=new Set();
@@ -132,6 +132,7 @@
     preyTool:{species:'prey',slot:'tool',name:'快拆驮筐',description:'单批搬运量提高 40%，装卸间隔缩短 35%。',cost:{copperIngot:2,iron:1},station:'weaponBench',shipment:1.4,handoffDelay:.65}
   };
   for(const id of Object.keys(V.marineResources))materials[id]=0;
+  for(const species of V.caveBosses)materials[species.loot]=0;
   for(const species of regionalGiants){
     petSpeciesNames[species.id]=species.name;materials[species.partMaterial]=materials[species.lootMaterial]=0;
     const role=species.role;
@@ -172,7 +173,7 @@
   function inheritNewborn(child,plan){const previousMax=child.species?child.maxHp:petHealthLimit(child);Object.assign(child.tame,{owned:true,bond:100,command:'stay',name:`${child.species?.name||'山羚'}幼崽`,genes:{...plan.genes},family:structuredClone(plan.family)});applyPetHealth(child,previousMax);refreshPetVisual(child);}
   function gainPetXP(animal,amount){if(!owned(animal)||!petAlive(animal)||amount<=0)return;const previous=petLevel(animal);animal.tame.xp=Math.min(PET_MAX_XP,animal.tame.xp+amount);const level=petLevel(animal);if(level>previous&&petDistance(animal)<45){const book=petSkillState(animal).book,unlocks=[...book.passive,{...book.active,level:PET_ACTIVE_LEVEL},...(animal.tame.family?.special?[{...book.special,level:PET_SPECIAL_LEVEL}]:[])].filter(skill=>skill.level>previous&&skill.level<=level).map(skill=>skill.name);say(`${animalName(animal)}升至 ${level} 级${unlocks.length?' · 解锁 '+unlocks.join('、'):''}`,3);}}
   const petCargoNames={bone:'尾骨',sinew:'尾筋',leg:'腿甲',plate:'岩甲片',horn:'峰角角片',hornHide:'峰角厚皮',spine:'棘板',crocScale:'棘背鳞甲',copper:'铜矿',iron:'铁矿',crystal:'晶矿',silver:'银矿',amethyst:'紫晶矿',glowShell:'荧甲',caveClaw:'洞爪',starCrystal:'星辉晶',aquamarine:'水蓝晶矿',obsidian:'黑曜石',firestone:'赤焰矿',batMembrane:'晶翼膜',fishScale:'盲鱼鳞',lavaScale:'熔蜥甲',sulfur:'硫磺',powder:'火药',ammo:'子弹',coal:'煤矿',copperIngot:'铜锭',ironIngot:'铁锭',steam:'蒸汽动力',steel:'钢材',power:'电能',beltKit:'传送带件',pipeKit:'管道件',cableKit:'线缆件',plantFeed:'草饲料',meatFeed:'肉食',sleepHerb:'眠羽草',sleepDart:'眠羽矢',saddle:'鞍具',wood:'木材',stone:'石块',medicine:'夕霞草'};
-  for(const species of regionalGiants){petCargoNames[species.partMaterial]=species.partName;petCargoNames[species.lootMaterial]=species.lootName;}for(const [id,def] of Object.entries(V.marineResources))petCargoNames[id]=def.name;
+  for(const species of regionalGiants){petCargoNames[species.partMaterial]=species.partName;petCargoNames[species.lootMaterial]=species.lootName;}for(const [id,def] of Object.entries(V.marineResources))petCargoNames[id]=def.name;for(const species of V.caveBosses)petCargoNames[species.loot]=species.lootName;
   const cargoCount=animal=>Object.values(animal.tame.cargo||{}).reduce((sum,n)=>sum+n,0);
   const cargoAmount=(animal,item)=>animal.tame.cargo[item]||0;
   function cargoAdd(animal,item,amount){if(amount>0)animal.tame.cargo[item]=cargoAmount(animal,item)+amount;}
@@ -468,7 +469,7 @@
     motion.finished.then(()=>{if(tabletMotion!==motion)return;tabletMotion=null;layer.classList.remove('tablet-opening','tablet-closing');if(!opening){show('workshop',false);if(menu==='play'){tabletStowedTool=false;updateCamera(0,true);}}motion.cancel();},()=>{});
   }
   function setMenu(name){if(name!=='play'&&firstPersonAction?.pending)firstPersonAction=null;const previous=menu;if(name==="pause"&&previous!==name)refreshProbe={start:null,last:null,samples:[]};if(menu==='factory')factory.close();if(name!=='play')window.WildvaleHD?.stopAmbience();menu=name;for(const id of ['start','pause','guide','map','factory','pets'])show(id,id===name);updateBackpackTablet(previous,name);show('hud',started&&name==='play');show('mobileControls',started&&name==='play'&&controlMode==='mobile');keys.clear();clearTouchInput();if(name==='play'){if(tabletStowedTool&&!$('workshop').classList.contains('tablet-closing')){tabletStowedTool=false;updateCamera(0,true);}if(controlMode==='desktop'&&document.pointerLockElement!==renderer.domElement){const request=renderer.domElement.requestPointerLock?.();request?.catch?.(()=>{});}updateTouchHud();}else{world.mining.marker.visible=world.mining.wallMarker.visible=false;if(document.pointerLockElement)document.exitPointerLock();}if(name==='map')drawMap();if(name==='workshop')refreshWorkshop();if(name==='factory')factory.open();if(name==='pets')refreshPetPanel(true);if(name==='guide')refreshPopulationGuide();if(name!=='play'&&started)saveWorld();}
-  function enterWorld(){world.mining.addMegaCaves();started=true;applyEquipment();refreshCameraMode();updateCamera(1,true);setMenu('play');sound(220,.18,.09);saveWorld();}
+  function enterWorld(){world.mining.addMegaCaves();world.mining.addCaveBosses();started=true;applyEquipment();refreshCameraMode();updateCamera(1,true);setMenu('play');sound(220,.18,.09);saveWorld();}
   function begin(){if(saveBlocked||preferredQuality==='high'&&graphicsQuality!=='high')return;if(pendingSave){try{restoreWorld(pendingSave);}catch(error){console.warn('读取世界存档失败',error);resetWorld();saveBlocked=true;setSaveStatus('存档无法恢复，请选择新建世界。');$('startBtn').disabled=true;show('newWorld',true);return;}}else{const seed=requestedSeed(V.currentSeed());if(seed===undefined)return;if(seed!==V.currentSeed())resetWorld(seed);yaw=.35;pitch=.05;zoom=7.6;cameraMode='first';}enterWorld();}
   function teleport(x,z,y=height(x,z)+.04){hunter.root.position.set(x,y,z);vertical=0;}
   function preserveTailDrop(){if(!beast.activeTailDrop)return;
@@ -517,16 +518,17 @@
     wildlife:world.wildlife.map(prey=>({...pick(prey,[...preyNumbers,...preyFlags,'sex','maturity','breedCooldown','gestation']),home:prey.home.toArray(),tame:captureTame(prey),root:capturePose(prey.root),model:capturePose(prey.model),legs:prey.legs.map(capturePose),target:prey.target.toArray(),foodOwner:entityId(prey.foodOwner)})),
     plants:world.foodSites.map(site=>site.richness),herbs:world.herbs.map(herb=>herb.taken),habitats:world.habitats.map(habitat=>habitat.discovered),ruinsDiscovered:Boolean(world.ruinsDiscovered),observed:[...observedSpecies]};}
   function prepareWideSave(data){
-    const mega=data?.mining?.megaRemoteIndex;
+    const mega=data?.mining?.megaRemoteIndex,boss=data?.mining?.bossRemoteIndex;
     if(mega!==undefined&&(!Number.isInteger(mega)||mega<0))throw new Error('大型洞穴版本无效');
-    if(V.currentTerrainVersion()<3){if(mega!==undefined){if(mega!==0)throw new Error('大型洞穴版本无效');world.mining.addMegaCaves(0);}return;}
+    if(boss!==undefined&&(!Number.isInteger(boss)||mega===undefined||boss<mega))throw new Error('地下巨兽版本无效');
+    if(V.currentTerrainVersion()<3){if(mega!==undefined){if(mega!==0||boss!==undefined&&boss!==0)throw new Error('大型洞穴版本无效');world.mining.addMegaCaves(0);if(boss===0)world.mining.addCaveBosses(0);}return;}
     const ids=data?.remoteChunks;
-    if(!Array.isArray(ids)||new Set(ids).size!==ids.length||!ids.every(V.remoteChunk)||mega!==undefined&&mega>ids.length)throw new Error('探索区块记录无效');
+    if(!Array.isArray(ids)||new Set(ids).size!==ids.length||!ids.every(V.remoteChunk)||mega!==undefined&&mega>ids.length||boss!==undefined&&boss>ids.length)throw new Error('探索区块记录无效');
     const legacy=data.legacyRemoteCount??ids.length;if(!Number.isInteger(legacy)||legacy<0||legacy>ids.length)throw new Error('巨兽生态版本无效');
     const mobility=data.mobilityRemoteCount??ids.length;if(!Number.isInteger(mobility)||mobility<0||mobility>ids.length)throw new Error('坐骑生态版本无效');
     world.legacyRemoteCount=legacy;world.mobilityRemoteCount=mobility;world.rebuildingRemote=true;
     // 旧存档先按原顺序生成远处区块，大洞穴从保存的插入点追加，矿物和生物编号不变。
-    try{for(let i=0;i<=ids.length;i++){if(mega===i)world.mining.addMegaCaves(i);if(i<ids.length)V.ensureRemoteChunk(world,ids[i]);}}finally{world.rebuildingRemote=false;}
+    try{for(let i=0;i<=ids.length;i++){if(mega===i)world.mining.addMegaCaves(i);if(boss===i)world.mining.addCaveBosses(i);if(i<ids.length)V.ensureRemoteChunk(world,ids[i]);}}finally{world.rebuildingRemote=false;}
   }
   function validateSave(data){const require=condition=>{if(!condition)throw new Error('世界存档格式无效或已损坏');};const explored=[...world.stream.remote];
     const numbers=(record,fields)=>fields.every(name=>Number.isFinite(record?.[name])),flags=(record,fields)=>fields.every(name=>typeof record?.[name]==='boolean');
@@ -921,7 +923,8 @@
     }
   }
   function buildRegionalMaterialUI(){const grid=$('regionalMaterials');for(const species of regionalGiants)for(const [id,name,tip] of [[species.partMaterial,species.partName,'破坏专属部位'],[species.lootMaterial,species.lootName,'采集巨兽遗体']]){const row=document.createElement('div');row.innerHTML=`<span class="material-symbol scale-symbol"></span><span>${name}</span><b id="regionalMat-${id}">0</b><small>${tip}</small>`;grid.append(row);}
-    for(const [id,def] of Object.entries(V.marineResources)){const row=document.createElement('div');row.innerHTML=`<span class="material-symbol crystal-symbol"></span><span>${def.name}</span><b id="regionalMat-${id}">0</b><small>海洋采集</small>`;row.dataset.marineMaterial=id;grid.append(row);}}
+    for(const [id,def] of Object.entries(V.marineResources)){const row=document.createElement('div');row.innerHTML=`<span class="material-symbol crystal-symbol"></span><span>${def.name}</span><b id="regionalMat-${id}">0</b><small>海洋采集</small>`;row.dataset.marineMaterial=id;grid.append(row);}
+    for(const species of V.caveBosses){const row=document.createElement('div');row.innerHTML=`<span class="material-symbol bone-symbol"></span><span>${species.lootName}</span><b id="regionalMat-${species.loot}">0</b><small>${species.name}战利品</small>`;grid.append(row);}}
   function refreshWorkshop(message=''){
     $('workshop').dataset.activeTab=workshopTab;const [title,,icon]=workshopViews[workshopTab];$('workshopTitle').textContent=title;WildvaleGearIcons.apply($('workshopTitleIcon'),icon);
     show('regionalMaterials',V.currentTerrainVersion()>=3||[...regionalMaterials].some(id=>materials[id]>0));for(const id of regionalMaterials)$('regionalMat-'+id).textContent=materials[id];for(const row of $('regionalMaterials').querySelectorAll('[data-marine-material]'))row.classList.toggle('hidden',V.currentTerrainVersion()!==4&&!materials[row.dataset.marineMaterial]);
@@ -1155,9 +1158,11 @@
     if(world.mining.caverns.filter(c=>c.discovered).length>knownBefore){mapImage=null;say('岩壁后方出现了天然洞穴！',3.6);sound(360,.42,.1);}if(stats.fuel)materials[stats.fuel]--;attackCooldown=stats.cooldown;attackAnimation=.34;playToolMotion(digMode);stamina=Math.max(0,stamina-stats.cost);shake=.15;return true;
   }
   function caveLine(a,b){for(let t=0;t<=1;t+=.1){const x=mix(a.x,b.x,t),z=mix(a.z,b.z,t);if(!V.tunnelAt(x,z,mix(a.y,b.y,t)))return false;}return true;}
-  function nearbyCaveAnimal(range=4,alive=true){const pos=hunter.root.position;return world.mining.caveAnimals.filter(animal=>animal.alive===alive&&!animal.looted&&animal.root.visible&&distance(pos,animal.root.position)<=range&&Math.abs(pos.y-animal.root.position.y)<2.6&&caveLine(pos,animal.root.position)).sort((a,b)=>distance(pos,a.root.position)-distance(pos,b.root.position))[0];}
-  function damageCaveAnimal(animal,amount,consumed=false){if(!animal.alive)return;animal.hp=Math.max(0,animal.hp-amount);if(animal.hp<=0){animal.alive=false;animal.state='dead';animal.route.length=0;animal.looted=consumed;animal.root.visible=!consumed;animal.model.rotation.z=1.12;}else{animal.state=cavePredator(animal)?'recovery':'fleeing';animal.timer=.65;animal.attackVictim=null;}}
-  function attackCaveAnimal(bonus){const pos=hunter.root.position,forward=v3(Math.sin(yaw),0,Math.cos(yaw));const animal=world.mining.caveAnimals.filter(a=>a.alive&&a.root.visible&&distance(pos,a.root.position)<(tool==='spear'?4.1:tool==='steamHammer'?3.35:2.65)&&Math.abs(pos.y-a.root.position.y)<2.2&&caveLine(pos,a.root.position)&&a.root.position.clone().sub(pos).dot(forward)>-.3).sort((a,b)=>distance(pos,a.root.position)-distance(pos,b.root.position))[0];if(!animal)return;const amount=18+bonus;damageCaveAnimal(animal,amount);say(animal.alive?`${animal.name} −${amount}`:`${animal.name}倒下了，可采集`,1.8);sound(190,.12,.09);}
+  const caveAnimalDistance=(animal,pos)=>Math.max(0,distance(pos,animal.root.position)-(animal.boss?.radius||0));
+  function nearbyCaveAnimal(range=4,alive=true){const pos=hunter.root.position;return world.mining.caveAnimals.filter(animal=>animal.alive===alive&&!animal.looted&&animal.root.visible&&caveAnimalDistance(animal,pos)<=range&&Math.abs(pos.y-animal.root.position.y)<2.6&&caveLine(pos,animal.root.position)).sort((a,b)=>caveAnimalDistance(a,pos)-caveAnimalDistance(b,pos))[0];}
+  function nearbyCaveBoss(){const cell=playerCave(),pos=hunter.root.position;return world.mining.caveAnimals.find(a=>a.boss&&a.alive&&a.root.visible&&cell?.natural===a.cavern&&caveAnimalDistance(a,pos)<14);}
+  function damageCaveAnimal(animal,amount,consumed=false){if(!animal.alive)return;animal.hp=Math.max(0,animal.hp-amount);if(animal.hp<=0){animal.alive=false;animal.state='dead';animal.route.length=0;animal.looted=consumed;animal.root.visible=!consumed;animal.model.rotation.z=animal.boss?.74:1.12;if(animal.warning)animal.warning.visible=false;}else if(!animal.boss){animal.state=cavePredator(animal)?'recovery':'fleeing';animal.timer=.65;animal.attackVictim=null;}}
+  function attackCaveAnimal(bonus){const pos=hunter.root.position,forward=v3(Math.sin(yaw),0,Math.cos(yaw));const animal=world.mining.caveAnimals.filter(a=>a.alive&&a.root.visible&&caveAnimalDistance(a,pos)<(tool==='spear'?4.1:tool==='steamHammer'?3.35:2.65)&&Math.abs(pos.y-a.root.position.y)<2.2&&caveLine(pos,a.root.position)&&a.root.position.clone().sub(pos).dot(forward)>-.3).sort((a,b)=>caveAnimalDistance(a,pos)-caveAnimalDistance(b,pos))[0];if(!animal)return;const amount=18+bonus;damageCaveAnimal(animal,amount);say(animal.alive?`${animal.name} −${amount}`:`${animal.name}倒下了，可采集`,1.8);sound(190,.12,.09);}
   function stopShot(origin,target){
     const direction=target.clone().sub(origin),length=direction.length();direction.normalize();
     // 采样真实地形及洞穴通道，枪弹碰到山体、岩壁或树石时停止。
@@ -1740,6 +1745,7 @@
   function assert(condition,label){if(!condition)throw new Error('检查失败：'+label);return label;}
   // 通过显式 review 查询参数开放隔离检查入口，调用正常玩家逻辑。
   function installReview(){if(!new URLSearchParams(location.search).has('review'))return;
+    let mineralPreview=null;
     // 旧版动作回归使用独立的三只成年巨兽，正式游戏始终保留完整种群。
     function legacyFixture(){for(const creature of beasts.slice(3)){creature.state='dead';creature.hp=0;creature.trophy=false;creature.delivered=true;creature.root.visible=false;creature.ring.visible=creature.zone.visible=false;}}
     function resetFounders(){legacyFixture();for(const creature of beasts.slice(0,3)){beast=creature;resetBeast();}}
@@ -1880,6 +1886,7 @@
     miningStep:(steps=24,render=true)=>{if(!reviewParams.has('miningReview'))throw new Error('采矿检查需要隔离入口');for(let i=0;i<steps;i++){updateHunter(.05);updateMiningDebris(.05);}attackCooldown=attackAnimation=0;beast=selectBeast();updateCamera(1,true);updateMiningAim();updateHud();updateLight();if(render)renderScene();},
     miningCamp:()=>{if(!reviewParams.has('miningReview'))throw new Error('采矿检查需要隔离入口');teleport(camp.x+1,camp.z+5);beast=selectBeast();updateCamera(1,true);updateHud();},
     miningHighlightSnapshot:()=>{if(!reviewParams.has('miningReview'))throw new Error('采矿检查需要隔离入口');updateMiningAim();const {marker,wallMarker}=world.mining,visible=wallMarker.visible?wallMarker:marker,mode=effectiveMiningMode();visible.updateWorldMatrix(true,false);const {rim,corners}=visible.userData.highlight,p=rim.geometry.attributes.position;const points=corners.map((corner,i)=>visible.localToWorld(v3().fromBufferAttribute(p,i*6)).toArray());return {mode,visible:visible.visible,wall:visible===wallMarker,color:visible.material.color.getHex(),fill:visible.material.opacity,center:visible.position.toArray(),points,terrain:points.map(([x,y,z])=>y-height(x,z)),target:pickTarget().toArray()};},
+    mineralPreview:type=>{if(!reviewParams.has('mineralReview'))throw new Error('矿物模型检查需要隔离入口');if(mineralPreview){mineralPreview.ore.visual.position.copy(mineralPreview.position);mineralPreview.ore.visual.visible=mineralPreview.visible;mineralPreview=null;}if(!type)return null;const ore=world.mining.ores.find(o=>o.type===type);if(!ore)throw new Error('未找到实际矿物 '+type);mineralPreview={ore,position:ore.visual.position.clone(),visible:ore.visual.visible};const center=ground(camp.x+5,camp.z+9,.06);teleport(center.x+3,center.z+3);V.updateChunks(world,hunter.root.position);ore.visual.position.copy(center);ore.visual.visible=true;world.mining.marker.visible=world.mining.wallMarker.visible=false;hunter.model.visible=viewTools.visible=false;camera.position.copy(center.clone().add(v3(2,1.55,2.25)));camera.lookAt(center.clone().add(v3(0,.45,0)));updateLight();renderScene();return window.WildvaleHD?.miningDetails();},
     roofFixture:()=>{if(!reviewParams.has('roofReview'))throw new Error('覆土检查需要隔离入口');const vein=world.mining.veins[0],[x,z]=V.snapTerrain(vein.x,vein.z);V.digTerrain(world,x,z,10);const lip=()=>[4,6,8].flatMap(r=>[[x+r,z],[x-r,z],[x,z+r],[x,z-r]]).map(([x,z])=>({x,z,height:height(x,z)}));const before=lip();for(let i=0;i<3;i++)V.digTerrain(world,x,z,10);const after=lip();teleport(x,z);tool='pick';equipment.basicPick=true;applyEquipment();stamina=100;miningMode='down';cameraMode='first';pitch=.15;for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2]){yaw=angle;if(V.tunnelPlan(hunter.root.position,yaw))break;}updateCamera(1,true);updateMiningAim();updateHud();updateLight();renderScene();return {before,after,depth:V.excavatedDepth(x,z),mode:effectiveMiningMode(),plan:V.tunnelPlan(hunter.root.position,yaw),cuts:V.captureMining(world).cuts};},
     roofInspect:({ids,floor})=>{if(!reviewParams.has('roofReview'))throw new Error('覆土检查需要隔离入口');const offsets=[.02,.1,.2,.6,1,1.4,1.8,1.9,1.98];return {cuts:V.captureMining(world).cuts,mode:effectiveMiningMode(),cells:ids.map(id=>{const b=V.cellBounds(id),cell=V.tunnelAt(b.cx,b.cz,floor+.05);return {id,openTop:cell?.openTop,partialTop:cell?.partialTop,samples:offsets.flatMap(dx=>offsets.map(dz=>({x:b.x+dx,z:b.z+dz,surface:height(b.x+dx,b.z+dz),ceiling:Number.isFinite(V.tunnelCeiling(b.x+dx,b.z+dz,floor+.05))?V.tunnelCeiling(b.x+dx,b.z+dz,floor+.05):null})))};})};},
     wideTravel:(x,z)=>{if(!reviewParams.has('wideReview'))throw new Error('大地图检查入口无效');cancelAnimationFrame(animationId);teleport(clamp(x,-V.EXTENT+3,V.EXTENT-3),clamp(z,-V.EXTENT+3,V.EXTENT-3));updateCamera(1,true);updateHud();renderScene();return {position:hunter.root.position.toArray(),chunks:V.chunkSnapshot(world),biome:V.biomeAt(hunter.root.position.x,hunter.root.position.z)};},
