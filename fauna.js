@@ -85,13 +85,30 @@
   function rod(parent,material,a,b,r,taper=false){const start=v3(...a),end=v3(...b),delta=end.clone().sub(start),o=mesh(parent,taper?'cone':'cyl',material,start.clone().lerp(end,.5).toArray(),[r,delta.length(),r]);o.quaternion.setFromUnitVectors(v3(0,1,0),delta.normalize());return o;}
   const mammalForms={deer:[.58,.70,1.25,.78,.28],reindeer:[.72,.90,1.58,.68,.36],horse:[.65,.86,1.70,.95,.40],bison:[1.06,1.08,1.75,.62,.54],goat:[.52,.74,1.1,.55,.34],cat:[.68,.60,1.32,.53,.32],wolf:[.63,.64,1.36,.67,.39],boar:[.85,.73,1.33,.42,.43],squirrel:[.46,.46,.73,.30,.30],otter:[.52,.44,1.42,.23,.28],weasel:[.38,.37,1.26,.24,.24],rhino:[1.08,.98,1.75,.55,.58]};
   const birdForms={eagle:[.47,.57,.96,.18,1.28],kite:[.34,.41,.75,.12,1.48],gull:[.35,.41,.93,.16,1.18],owl:[.56,.68,.79,.13,.92],duck:[.52,.51,1.05,.24,.68],heron:[.38,.56,.91,.86,.95],ostrich:[.64,.79,1.17,1.10,.55]};
+  // 轻量鸭体仅用于普通画质及高清模型下载期间。真实羽毛片有渐尖轮廓、弧度与摄影纹理。
+  const duckSmooth=new T.SphereGeometry(.5,18,12),duckFeather=new T.SphereGeometry(.5,10,8);
+  const featherVertices=duckFeather.attributes.position;for(let i=0;i<featherVertices.count;i++){const z=featherVertices.getZ(i),t=(z+.5);featherVertices.setX(i,featherVertices.getX(i)*(.52+t*.48));featherVertices.setY(i,featherVertices.getY(i)+.09*(1-4*z*z));}duckFeather.computeVertexNormals();
   const material=(color,kind)=>window.WildvaleVisuals?window.WildvaleVisuals.material({color,roughness:.87,flatShading:false},kind):new T.MeshStandardMaterial({color,roughness:.87,flatShading:true});
   // 低多边形骨架按身体类型构建，再按物种改变比例、角、翼、尾、甲壳和四肢。
   function modelFor(def,parent,palette){const model=group(parent),{skin,accent,dark}=palette,legs=[],wings=[],tails=[],form=def.form;model.scale.setScalar(def.size);
     const B=(pos,scale,m=skin)=>mesh(model,'body',m,pos,scale),R=(pos,scale,m=accent,rot)=>mesh(model,'rock',m,pos,scale,rot),eye=(x,y,z)=>{const eyeMesh=mesh(model,'ball',p.leather,[x,y,z],[.085,.085,.085]);eyeMesh.userData.hdEye=true;return eyeMesh;};
     const limb=(x,y,z,length,width,toe=.12)=>{const joint=group(model,[x,y,z]);rod(joint,skin,[0,0,0],[0,-length*.64,.04],width);rod(joint,dark,[0,-length*.60,.04],[0,-length,.11],width*.72);mesh(joint,'box',dark,[0,-length,.15],[width*1.45,toe,width*1.8]);legs.push(joint);return joint;};
     const tail=(pos,points,width,m=skin)=>{const joint=group(model,pos);for(let i=1;i<points.length;i++)rod(joint,m,points[i-1],points[i],width*(1-i/points.length*.7),true);tails.push(joint);return joint;};
-    if(mammalForms[form]){const [w,h,l,leg,head]=mammalForms[form],y=leg+h*.48;B([0,y,0],[w,h,l]);B([0,y+.04,l*.34],[w*.84,h*.85,l*.54]);
+    if(form==='duck'){
+      const {bill,feet,breast,wing,ring,stripe}=palette,rounded=(parent,m,pos,scale,rot=[0,0,0])=>shape(parent,duckSmooth,m,pos,scale,rot),feather=(parent,m,pos,scale,rot=[0,0,0])=>shape(parent,duckFeather,m,pos,scale,rot);
+      rounded(model,skin,[0,.39,-.035],[.63,.43,1.04]);rounded(model,breast,[0,.43,.28],[.44,.39,.46]);
+      rounded(model,accent,[0,.64,.34],[.22,.37,.23],[.22,0,0]);rounded(model,ring,[0,.555,.32],[.235,.065,.25]);rounded(model,accent,[0,.84,.43],[.31,.29,.33]);
+      rounded(model,bill,[0,.795,.625],[.205,.095,.27],[.07,0,0]);
+      for(const side of [-1,1]){
+        rounded(model,p.leather,[side*.147,.87,.46],[.016,.043,.051]);
+        const folded=group(model,[side*.275,.445,-.10]);rounded(folded,wing,[0,0,0],[.115,.305,.74]);
+        for(let row=0;row<2;row++)for(let i=0;i<5;i++)feather(folded,row?wing:dark,[side*(.038+row*.012),.065-row*.105,-.27+i*.10],[.10,.035,.34],[0,0,side*PI/2]);
+        for(let i=0;i<2;i++)feather(folded,stripe,[side*.075,-.045,-.14+i*.09],[.072,.025,.18],[0,0,side*PI/2]);
+        const leg=group(model,[side*.145,.225,.055]);rod(leg,feet,[0,0,0],[0,-.145,-.025],.055);rod(leg,feet,[0,-.145,-.025],[0,-.195,.035],.037);
+        rounded(leg,feet,[0,-.207,.095],[.145,.039,.19]);for(let i=-1;i<=1;i++)feather(leg,feet,[i*.033,-.212,.155],[.048,.023,.115],[0,i*.25,0]);legs.push(leg);
+      }
+      const tuft=group(model,[0,.43,-.46]);for(let i=-2;i<=2;i++)feather(tuft,i===-2||i===2?ring:dark,[i*.05,.02,-.12],[.135,.045,.29],[-.13,i*.11,0]);tails.push(tuft);
+    }else if(mammalForms[form]){const [w,h,l,leg,head]=mammalForms[form],y=leg+h*.48;B([0,y,0],[w,h,l]);B([0,y+.04,l*.34],[w*.84,h*.85,l*.54]);
       for(const side of [-1,1])for(const z of [-l*.35,l*.34])limb(side*w*.32,leg,z,leg,w*.19);
       const hy=y+(form==='horse'||form==='deer'||form==='reindeer'||form==='goat'?h*.48:h*.08),hz=l*.63;rod(model,skin,[0,y,l*.32],[0,hy,hz],head*.79);B([0,hy,hz],[head*.88,head*.87,head*1.24]);B([0,hy-head*.13,hz+head*.46],[head*.67,head*.55,head*.82],form==='boar'||form==='rhino'?dark:accent);
       for(const side of [-1,1]){eye(side*head*.40,hy+head*.10,hz+head*.17);mesh(model,'wedge',skin,[side*head*.40,hy+head*.47,hz-.1],[head*.38,head*.70,head*.35],[0,0,-side*.32]);}
@@ -139,7 +156,7 @@
         root.rotation.y=random()*PI*2;this.world.world.remove(root);this.animals.push({id:this.animals.length,def,region,home,target:home.clone(),root,rig:null,hp:def.hp,alive:true,looted:false,state:'roaming',timer:1+random()*5,hunger:20+random()*32,phase:random()*PI*2,attackDelay:0,victim:null,remote:id});
       }
     }
-    palette(def){if(!this.palettes.has(def.id)){const kind=def.form in mammalForms||def.form in birdForms?'fur':'skin';this.palettes.set(def.id,{skin:material(def.color,kind),accent:material(def.accent,kind),dark:material(new T.Color(def.color).multiplyScalar(.60).getHex(),kind)});}return this.palettes.get(def.id);}
+    palette(def){if(!this.palettes.has(def.id)){const kind=def.form in birdForms?'feather':def.form in mammalForms?'fur':'skin',palette={skin:material(def.color,kind),accent:material(def.accent,kind),dark:material(new T.Color(def.color).multiplyScalar(.60).getHex(),kind)};if(def.form==='duck')Object.assign(palette,{bill:material(0xd6ae39,'organic'),feet:material(0xc88031,'organic'),breast:material(0x703b2a,'feather'),wing:material(0x92928a,'feather'),ring:material(0xe4dfd1,'feather'),stripe:material(0x304982,'feather')});this.palettes.set(def.id,palette);}return this.palettes.get(def.id);}
     sync(){for(const animal of this.animals){const visible=!animal.looted&&V.isChunkActive(this.world,animal.root.position.x,animal.root.position.z);animal.root.visible=!animal.looted;if(animal.remote!==undefined){if(visible&&!animal.root.parent)this.world.world.add(animal.root);else if(!visible&&animal.root.parent)this.world.world.remove(animal.root);}if(visible&&!animal.rig)animal.rig=modelFor(animal.def,animal.root,this.palette(animal.def));else if(!visible&&animal.rig){animal.root.remove(animal.rig.model);animal.rig=null;}animateAnimal(animal);}}
     release(){for(const animal of this.animals)if(animal.rig){animal.root.remove(animal.rig.model);animal.rig=null;}for(const item of this.palettes.values())for(const m of Object.values(item))m.dispose();this.palettes.clear();}
     observe(player,underground){if(underground)return;for(const a of this.animals)if(a.alive&&distance(a.root.position,player)<18&&(!a.def.depth||Math.abs(a.root.position.y-player.y)<8))this.observed.add(a.def.id);}

@@ -96,7 +96,7 @@
   function sinFraction(value){return .5+.5*Math.sin(value*Math.PI*2);}
   function surfaces(){
     if(textures)return textures;
-    textures={ground:surfacePair('ground'),stone:surfacePair('stone'),wood:surfacePair('wood'),skin:surfacePair('skin'),fur:surfacePair('fur'),organic:surfacePair('organic')};textures.bark={...textures.wood};textures.strata={...textures.stone};
+    textures={ground:surfacePair('ground'),stone:surfacePair('stone'),wood:surfacePair('wood'),skin:surfacePair('skin'),fur:surfacePair('fur'),organic:surfacePair('organic')};textures.bark={...textures.wood};textures.strata={...textures.stone};textures.feather={...textures.skin};
     for(const [kind,asset] of Object.entries(window.WildvalePhotoTextures||{})){
       const pair=textures[kind];if(!pair)continue;pair.waiting=[];
       const loader=new T.TextureLoader();let available=0;
@@ -108,7 +108,7 @@
     }
     return textures;
   }
-  function applyPhoto(m,pair,kind){m.map=pair.photo;m.bumpMap=null;m.normalMap=pair.normal;m.normalScale.setScalar(kind==='ground'?.85:kind==='stone'?.75:.60);m.needsUpdate=true;}
+  function applyPhoto(m,pair,kind){m.map=pair.photo;m.bumpMap=null;m.normalMap=pair.normal;m.normalScale.setScalar(kind==='ground'||kind==='feather'?.85:kind==='stone'?.75:.60);m.needsUpdate=true;}
   function material(options,kind='organic'){
     const m=new T.MeshStandardMaterial(options);
     // 瞬时特效、透明物和自发光指示仍采用原先的材质规则。

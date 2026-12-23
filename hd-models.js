@@ -5,7 +5,7 @@
   const ids=['hunter','rock','horn','croc','groveApe','tuskBoar','riverSail','lakeShell','ridgeIbex','sandScorpion','emberDrake','frostBear','skywing','abyssFin','reefCrab','tideRay','deepWhale','trenchLamp'];
   const sources=new Map(),pending=new Map(),retryAfter=new Map(),templates=new Map(),instances=new Map(),sourceUsedAt=new Map();
   const faunaTemplates=new Map(),faunaInstances=new Map();
-  const faunaSources={bison:'american-bison',horse:'przewalskis-horse',rhino:'white-rhinoceros',wolf:'gray-wolf',cat:'leopard',squirrel:'red-squirrel',otter:'river-otter',weasel:'pine-marten',reindeer:'reindeer',deer:'horn',goat:'ridgeIbex',boar:'tuskBoar',gator:'croc',lizard:'emberDrake',fireLizard:'emberDrake',waterLizard:'emberDrake',turtle:'lakeShell'};
+  const faunaSources={bison:'american-bison',horse:'przewalskis-horse',rhino:'white-rhinoceros',wolf:'gray-wolf',cat:'leopard',squirrel:'red-squirrel',otter:'river-otter',weasel:'pine-marten',reindeer:'reindeer',deer:'horn',goat:'ridgeIbex',boar:'tuskBoar',gator:'croc',lizard:'emberDrake',fireLizard:'emberDrake',waterLizard:'emberDrake',turtle:'lakeShell',duck:'mallard-duck'};
   const faunaSource=def=>def?.id==='scrubFox'?'red-fox':def?.id==='alpineMarmot'?'yellow-bellied-marmot':faunaSources[def?.form]||null;
   const faunaTints={magmaRhino:0x9e8072,emberLizard:0xe38e6e,scrubAntelope:0xdcc19b,scrubLizard:0xe0c6a6,saltLizard:0xd4c6a9,waterLizard:0x99bd9b,valleyDeer:0xe5cbb6,isleDeer:0xd9bc9d,seaTurtle:0x97bfac};
   // 根据真实网格的侧面和正面轮廓标注解剖关节。
@@ -27,7 +27,9 @@
     'yellow-bellied-marmot':{height:.73,center:.58,spread:.23,back:[[.59,.28],[.67,.13],[.73,.04]],front:[[.78,.61],[.80,.48],[.86,.44]],neck:[[.75,.64],[.87,.82]],tail:[[.52,.22,.28],[.40,.16,.10],[.31,.19,.025]],upright:true},
     croc:{height:.51,center:.5,spread:.31,back:[[.36,.29],[.36,.14],[.39,.04]],front:[[.62,.30],[.65,.13],[.69,.04]],neck:[[.70,.52],[.81,.45]],tail:[[.5,.24,.36],[.5,.17,.16],[.5,.12,.025]]},
     emberDrake:{height:.56,center:.5,spread:.34,back:[[.50,.39],[.46,.17],[.52,.04]],front:[[.71,.43],[.72,.18],[.78,.04]],neck:[[.75,.52],[.88,.81]],tail:[[.5,.36,.45],[.5,.25,.22],[.5,.20,.025]]},
-    lakeShell:{height:.65,center:.5,spread:.29,back:[[.27,.26],[.25,.13],[.30,.04]],front:[[.65,.30],[.62,.17],[.64,.04]],neck:[[.72,.36],[.89,.34]],tail:[[.5,.26,.10],[.5,.18,.045],[.5,.15,.018]]}
+    lakeShell:{height:.65,center:.5,spread:.29,back:[[.27,.26],[.25,.13],[.30,.04]],front:[[.65,.30],[.62,.17],[.64,.04]],neck:[[.72,.36],[.89,.34]],tail:[[.5,.26,.10],[.5,.18,.045],[.5,.15,.018]]},
+    // 绿头鸭的双足、真实颈部、折叠翅膀和尾羽按资源网格的正侧面定位。
+    'mallard-duck':{height:1.08,center:.5,centerZ:.46,spread:.25,back:[[.45,.265],[.43,.145],[.46,.055]],neck:[[.67,.58],[.755,.755]],tail:[[.5,.415,.27],[.5,.365,.13],[.5,.345,.018]],bird:true}
   };
   let nextPrune=0;
   const point=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -404,45 +406,52 @@
   function faunaTemplate(id,source){
     if(faunaTemplates.has(id))return faunaTemplates.get(id);
     const profile=faunaProfiles[id],geometry=source.geometry.clone(),box=geometry.boundingBox,size=box.getSize(point()),scale=profile.height/size.y;
-    const centerZ=(profile.front[0][0]+profile.back[0][0])*.5;
+    const centerZ=profile.centerZ??(profile.front[0][0]+profile.back[0][0])*.5;
     const origin=point(box.min.x+size.x*profile.center,box.min.y,box.min.z+size.z*centerZ);
     geometry.translate(-origin.x,-origin.y,-origin.z);geometry.scale(scale,scale,scale);
     const width=size.x*scale,height=profile.height,length=size.z*scale;
     const location=(x,y,z)=>point((x-profile.center)*width,y*height,(z-centerZ)*length);
-    const definitions=[],legs=[];
+    const definitions=[],legs=[],wings=[];
     const add=(name,parent,position)=>{definitions.push({name,parent,position});return definitions.length-1;};
     const body=add('body',-1,point());
     const neck=add('neck',body,location(profile.center,profile.neck[0][1],profile.neck[0][0]));
     const head=add('head',neck,location(profile.center,profile.neck[1][1],profile.neck[1][0]));
     const tail=add('tail',body,location(...profile.tail[0])),tailTip=add('tailTip',tail,location(...profile.tail[1]));
     const tailEnd=location(...profile.tail[2]);
-    for(const [end,joints] of [['back',profile.back],['front',profile.front]])for(const side of [-1,1]){
+    for(const [end,joints] of profile.bird?[['back',profile.back]]:[['back',profile.back],['front',profile.front]])for(const side of [-1,1]){
       const name=(side<0?'left':'right')+(end==='back'?'Hind':'Fore'),positions=joints.map(([z,y])=>location(profile.center+side*profile.spread,y,z));
       const upper=add(name+'Upper',body,positions[0]),lower=add(name+'Lower',upper,positions[1]),foot=add(name+'Foot',lower,positions[2]);
       legs.push({name,upper,lower,foot,positions,side,end});
     }
+    if(profile.bird){
+      for(const side of [-1,1]){const name=side<0?'left':'right',wing=add(name+'Wing',body,location(.5+side*.31,.535,.59)),tip=add(name+'WingTip',wing,location(.5+side*.33,.45,.27));wings.push({side,wing,tip});}
+      // 羽毛法线比原始简洁贴图更明显，保留裸喙、眼睛和蹼的原始轮廓。
+      source.material.normalScale.set(1.15,1.15);
+    }
     const positions=geometry.attributes.position,skinIndex=new Uint16Array(positions.count*4),skinWeight=new Float32Array(positions.count*4),p=point();
     const lineDistance=(p,a,b)=>{const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,dx=p.x-a.x,dy=p.y-a.y,dz=p.z-a.z,t=T.MathUtils.clamp((dx*x+dy*y+dz*z)/Math.max(.000001,x*x+y*y+z*z),0,1);return Math.hypot(dx-x*t,dy-y*t,dz-z*t);};
-    const radius=Math.max(height*.055,width*.36),tailRadius=Math.max(width*.25,height*.055),neckStart=definitions[neck].position,headStart=definitions[head].position,tailStart=definitions[tail].position,tailMiddle=definitions[tailTip].position;
+    const radius=Math.max(height*.055,width*(profile.bird?.16:.36)),tailRadius=Math.max(width*.25,height*.055),neckStart=definitions[neck].position,headStart=definitions[head].position,tailStart=definitions[tail].position,tailMiddle=definitions[tailTip].position;
     for(let i=0;i<positions.count;i++){
       p.fromBufferAttribute(positions,i);let closest=null,best=Infinity;
       for(const leg of legs){const [a,b,c]=leg.positions,d=Math.min(lineDistance(p,a,b),lineDistance(p,b,c));if(d<best){best=d;closest=leg;}}
       const [hip,knee,ankle]=closest.positions;
-      const limb=(1-smooth(hip.y-height*.15,hip.y+height*.07,p.y))*(1-smooth(radius*.85,radius*1.7,best));
+      const limb=profile.bird?Math.max(1-smooth(height*.13,height*.19,p.y),(1-smooth(height*.21,height*.31,p.y))*(1-smooth(radius,radius*1.6,best))):(1-smooth(hip.y-height*.15,hip.y+height*.07,p.y))*(1-smooth(radius*.85,radius*1.7,best));
       const lower=1-smooth(knee.y-height*.055,knee.y+height*.07,p.y),foot=1-smooth(ankle.y-height*.025,ankle.y+height*.065,p.y);
       const tailDistance=Math.min(lineDistance(p,tailStart,tailMiddle),lineDistance(p,tailMiddle,tailEnd));
       const rear=1-smooth(tailStart.z-length*.08,tailStart.z+length*.035,p.z),tailBlend=rear*(1-smooth(tailRadius,tailRadius*2.3,tailDistance));
       const endBlend=1-smooth(tailMiddle.z-length*.06,tailMiddle.z+length*.065,p.z);
-      const neckBlend=smooth(neckStart.z-length*.11,neckStart.z+length*.12,p.z)*smooth(neckStart.y-height*.30,neckStart.y-height*.04,p.y);
+      const neckBlend=profile.bird?smooth(height*.56,height*.74,p.y)*smooth((.58-centerZ)*length,(.72-centerZ)*length,p.z):smooth(neckStart.z-length*.11,neckStart.z+length*.12,p.z)*smooth(neckStart.y-height*.30,neckStart.y-height*.04,p.y);
       const antler=smooth(headStart.y+height*.10,headStart.y+height*.25,p.y)*smooth(neckStart.z-length*.14,neckStart.z,p.z);
-      const headBlend=Math.max(smooth(headStart.z-length*.11,headStart.z+length*.09,p.z),antler);
-      const unbound=1-limb,withoutTail=unbound*(1-tailBlend),front=Math.max(neckBlend,antler);
-      const candidates=[[closest.upper,limb*(1-lower)],[closest.lower,limb*lower*(1-foot)],[closest.foot,limb*lower*foot],[tail,unbound*tailBlend*(1-endBlend)],[tailTip,unbound*tailBlend*endBlend],[neck,withoutTail*front*(1-headBlend)],[head,withoutTail*front*headBlend],[body,withoutTail*(1-front)]].sort((a,b)=>b[1]-a[1]).slice(0,4);
+      const headBlend=profile.bird?Math.max(smooth(height*.74,height*.86,p.y),smooth((.80-centerZ)*length,(.87-centerZ)*length,p.z)*smooth(height*.68,height*.76,p.y)):Math.max(smooth(headStart.z-length*.11,headStart.z+length*.09,p.z),antler);
+      const unbound=1-limb,withoutTail=unbound*(1-tailBlend),front=profile.bird?neckBlend:Math.max(neckBlend,antler);
+      const wing=wings.find(w=>w.side===(p.x<0?-1:1)),wingBlend=wing?smooth(width*.22,width*.40,Math.abs(p.x))*smooth(height*.31,height*.42,p.y)*(1-smooth(height*.60,height*.70,p.y))*(1-smooth((.60-centerZ)*length,(.73-centerZ)*length,p.z))*.92:0,wingTip=wing?1-smooth((.27-centerZ)*length,(.37-centerZ)*length,p.z):0;
+      const torso=withoutTail*(1-front),candidates=[[closest.upper,limb*(1-lower)],[closest.lower,limb*lower*(1-foot)],[closest.foot,limb*lower*foot],[tail,unbound*tailBlend*(1-endBlend)],[tailTip,unbound*tailBlend*endBlend],[neck,withoutTail*front*(1-headBlend)],[head,withoutTail*front*headBlend],[body,torso*(1-wingBlend)]];
+      if(wing)candidates.push([wing.wing,torso*wingBlend*(1-wingTip)],[wing.tip,torso*wingBlend*wingTip]);candidates.sort((a,b)=>b[1]-a[1]);candidates.length=4;
       const sum=candidates.reduce((total,pair)=>total+pair[1],0)||1;
       for(let j=0;j<candidates.length;j++){skinIndex[i*4+j]=candidates[j][0];skinWeight[i*4+j]=candidates[j][1]/sum;}
     }
     geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(skinIndex,4));geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(skinWeight,4));geometry.computeBoundingBox();geometry.computeBoundingSphere();
-    const template={id,geometry,material:source.material,variants:new Map(),definitions,legs,height,length,profile,neck,head,tail,tailTip,triangles:source.triangles};faunaTemplates.set(id,template);return template;
+    const template={id,geometry,material:source.material,variants:new Map(),definitions,legs,wings,height,length,profile,neck,head,tail,tailTip,triangles:source.triangles};faunaTemplates.set(id,template);return template;
   }
   function prepareFauna(animal,id){
     const root=animal.rig.model;if(faunaInstances.has(root))return faunaInstances.get(root);
@@ -470,19 +479,21 @@
   }
   function poseFauna(animal,data){
     const {template:t,bones}=data,phase=animal.phase||0,walking=animal.alive&&['roaming','fleeing','hunting','wintering'].includes(animal.state),running=['fleeing','hunting'].includes(animal.state),feeding=animal.state==='feeding',sleeping=animal.state==='hibernating',attacking=animal.state==='telegraph';
-    const stride=t.height*(running?.14:.09),lift=t.height*(running?.085:.055),model=animal.rig.model;
+    const swimming=t.profile.bird&&V.wetGround(animal.root.position.x,animal.root.position.z),stride=t.height*(t.profile.bird?(swimming?.095:running?.085:.065):running?.14:.09),lift=t.height*(t.profile.bird?.035:running?.085:.055),model=animal.rig.model;
+    if(t.profile.bird)bones[0].position.y=swimming?-t.height*.19:0;
     model.updateWorldMatrix(true,false);
     for(const leg of t.legs){
       const cycle=phase+(leg.side<0?0:Math.PI)+(leg.end==='front'?Math.PI*.8:0),uprightFore=t.profile.upright&&leg.end==='front';
       const step=walking?Math.cos(cycle)*stride:0,ankle=leg.positions[2];let groundOffset=0;
-      if(animal.alive&&animal.def.motion==='land'&&!uprightFore&&!sleeping){const worldFoot=model.localToWorld(ankle.clone().add(point(0,0,step))),size=animal.def.size;groundOffset=T.MathUtils.clamp((V.height(worldFoot.x,worldFoot.z)+.04+ankle.y*size-worldFoot.y)/size,-t.height*.13,t.height*.13);}
+      if(animal.alive&&(animal.def.motion==='land'||t.profile.bird&&!swimming)&&!uprightFore&&!sleeping){const worldFoot=model.localToWorld(ankle.clone().add(point(0,0,step))),size=animal.def.size;groundOffset=T.MathUtils.clamp((V.height(worldFoot.x,worldFoot.z)+.04+ankle.y*size-worldFoot.y)/size,-t.height*.13,t.height*.13);}
       if(walking&&!uprightFore)poseFaunaLeg(data,leg,step,Math.max(0,Math.sin(cycle))*lift+groundOffset);
       else if(sleeping&&!uprightFore)poseFaunaLeg(data,leg,leg.end==='front'?t.height*.05:-t.height*.045,t.height*.12);
       else if(Math.abs(groundOffset)>.012)poseFaunaLeg(data,leg,0,groundOffset);
       else{bones[leg.upper].rotation.x=uprightFore&&walking?Math.sin(cycle)*.25:0;bones[leg.lower].rotation.x=uprightFore&&feeding?-.25:0;bones[leg.foot].rotation.x=0;}
     }
-    bones[t.neck].rotation.set(feeding?.39+Math.sin(phase*.55)*.045:attacking?.18:walking?Math.sin(phase*2)*.04:0,walking?Math.sin(phase*.5)*.035:0,0);
-    bones[t.head].rotation.set(feeding?.24+Math.sin(phase*1.6)*.055:attacking?-.13:walking?Math.sin(phase*2+.8)*.055:0,feeding?Math.sin(phase*.4)*.075:0,0);
+    bones[t.neck].rotation.set(feeding?t.profile.bird?.96+Math.sin(phase*.55)*.09:.39+Math.sin(phase*.55)*.045:attacking?.18:walking?Math.sin(phase*2)*.04:0,walking?Math.sin(phase*.5)*.035:0,0);
+    bones[t.head].rotation.set(feeding?t.profile.bird?.44+Math.sin(phase*1.6)*.08:.24+Math.sin(phase*1.6)*.055:attacking?-.13:walking?Math.sin(phase*2+.8)*.055:0,feeding?Math.sin(phase*.4)*.075:0,0);
+    for(const wing of t.wings){const flex=animal.alive&&!sleeping?walking?.045+Math.sin(phase+wing.side*.5)*.025:.018:0;bones[wing.wing].rotation.set(flex,0,wing.side*flex);bones[wing.tip].rotation.z=wing.side*flex*.65;}
     bones[t.tail].rotation.y=animal.alive&&!sleeping?Math.sin(phase*.72)*(walking?.23:.06):.05;bones[t.tailTip].rotation.y=animal.alive&&!sleeping?Math.sin(phase*.72-.6)*.18:0;
   }
   function setFauna(animal,active,id){
@@ -498,7 +509,7 @@
     const data=animal.rig&&faunaInstances.get(animal.rig.model);if(!data)return null;
     const weights=data.mesh.geometry.attributes.skinWeight,indices=data.mesh.geometry.attributes.skinIndex,counts={};let error=0;
     for(let i=0;i<weights.count;i++){let strongest=0,sum=0;for(let j=0;j<4;j++){const weight=weights.getComponent(i,j);sum+=weight;if(weight>weights.getComponent(i,strongest))strongest=j;}error=Math.max(error,Math.abs(1-sum));const name=data.bones[indices.getComponent(i,strongest)].name;counts[name]=(counts[name]||0)+1;}
-    return {source:data.id,triangles:data.template.triangles,joints:data.bones.map(bone=>({name:bone.name,rotation:bone.rotation.toArray().slice(0,3)})),weights:counts,weightError:error};
+    return {source:data.id,triangles:data.template.triangles,joints:data.bones.map(bone=>({name:bone.name,rotation:bone.rotation.toArray().slice(0,3)})),weights:counts,weightError:error,bird:Boolean(data.template.profile.bird),bodyOffset:data.bones[0].position.y,normalMap:Boolean(data.mesh.material.normalMap),textureSize:data.mesh.material.map?.image?.width||0};
   }
   function set(animal,active){
     const faunaId=faunaSource(animal.def);if(faunaId&&animal.rig)return setFauna(animal,active,faunaId);
@@ -553,7 +564,7 @@
     }
   }
 
-  window.WildvaleLibrary={preload:async()=>{const model=await load('hunter',true);if(location.protocol!=='file:'&&!model)throw new Error('猎人高清模型未下载完成');return [model];},loadAll:()=>Promise.all(ids.map(id=>load(id,true))),set,prune,hunterSnapshot,faunaSnapshot,preloadFauna:def=>{const id=faunaSource(def);return id?load(id,true):Promise.resolve(null);},loadStaticModel:id=>readSource(id),
+  window.WildvaleLibrary={preload:async()=>{const model=await load('hunter',true);if(location.protocol!=='file:'&&!model)throw new Error('猎人高清模型未下载完成');load("mallard-duck");return [model];},loadAll:()=>Promise.all(ids.map(id=>load(id,true))),set,prune,hunterSnapshot,faunaSnapshot,preloadFauna:def=>{const id=faunaSource(def);return id?load(id,true):Promise.resolve(null);},loadStaticModel:id=>readSource(id),
     snapshot:()=>({loaded:[...sources.keys()].filter(id=>ids.includes(id)),available:ids.length,faunaLoaded:[...sources.keys()].filter(id=>Object.hasOwn(faunaProfiles,id)),faunaAvailable:Object.keys(faunaProfiles).length,triangles:Object.fromEntries([...sources].map(([id,s])=>[id,s.triangles]))})};
 })();
 
