@@ -1,5 +1,5 @@
 /* 程序按发布版本缓存，高清大文件按内容指纹缓存，避免每次修改游戏都重复下载。 */
-const CACHE_VERSION='9fd34050dcea352a';
+const CACHE_VERSION='e018065f8fd2f465';
 const CACHE_PREFIX='wildvale-web-';
 const CACHE_NAME=CACHE_PREFIX+CACHE_VERSION;
 const HD_CACHE='wildvale-hd-content-v1';
