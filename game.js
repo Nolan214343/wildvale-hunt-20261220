@@ -1133,19 +1133,19 @@
   function digPick(target=pickTarget()){
     const stats=miningStats(),pos=hunter.root.position,digMode=effectiveMiningMode();if(!stats||ropeClimb||attached||attackCooldown>0||dodge>0||stamina<stats.cost||distance(pos,target)>(stats.range||6))return false;
     if(stats.fuel&&materials[stats.fuel]<=0){say(stats.fuel==='steam'?'蒸汽动力不足，返回蒸汽机补充':'电能不足，返回发电机补充',1.7);return false;}
-    const ore=verticalMode()?null:exposedOre(target),knownBefore=world.mining.caverns.filter(c=>c.discovered).length,cavity=playerCave();let impact=target.clone(),normal=v3(0,1,0),stone=0;
+    const ore=verticalMode()?null:exposedOre(target),knownBefore=world.mining.caverns.filter(c=>c.discovered).length,cavity=playerCave(),strike={x:pos.x,y:pos.y,z:pos.z,yaw,pitch,tool:tool==='pick'&&equipment.pick?'reinforcedPick':tool};let impact=target.clone(),normal=v3(0,1,0),stone=0;
     if(!ore&&(V.protectedGround(target.x,target.z)||V.wetGround(target.x,target.z))){say(stats.hand?'这里无法徒手挖掘':'这里无法下镐',1.2);return false;}
     if(verticalMode()){
       const direction=miningMode==='verticalUp'?1:-1,plan=V.shaftPlan(pos,direction);
-      if(!plan||!V.digVertical(world,pos,direction,stats.fast,stats.shaftStep??(stats.fast?4.5:3))){say('本方向已到达可挖边界',1.4);return false;}
+      if(!plan||!V.digVertical(world,pos,direction,stats.fast,stats.shaftStep??(stats.fast?4.5:3),strike)){say('本方向已到达可挖边界',1.4);return false;}
       const step=stats.shaftStep??(stats.fast?4.5:3),remaining=direction<0?plan.range.low-plan.bottom:plan.top-plan.range.high;
       stone=Math.max(0,Math.floor((remaining+.001)/.6)-Math.floor((Math.max(0,remaining-step)+.001)/.6));impact.set(plan.x,direction>0?cavity.floor+(cavity.ceilingHeight||V.TUNNEL_HEIGHT)-.15:cavity.floor+.12,plan.z);normal.set(0,direction>0?-1:1,0);mapImage=null;say('竖井继续延伸',1.2);sound(125,.14,.12);
     }else if(ore){
       impact.set(ore.x,ore.y+.32,ore.z);normal.copy(pos).sub(impact);normal.y=.28;normal.normalize();
       ore.hits++;const required=stats.oreHits??(stats.fast?1:2);if(ore.hits>=required){ore.mined=true;ore.visual.visible=false;const amount=['crystal','amethyst'].includes(ore.type)?1:2;materials[ore.type]+=amount;if(ore.type==='copper')equipment.copperAge=true;if(ore.type==='iron'){equipment.ironAge=true;equipment.copperAge=true;}V.refreshMining(world);say(`${V.minerals[ore.type].name} +${amount}`,1.8);sound(570,.2,.1);}else{say(`${V.minerals[ore.type].name} · ${ore.hits}/${required}`,1.2);sound(285,.12,.1);}
     }else if(sideMode()){
-      const plan=V.tunnelPlan(pos,yaw),result=V.digTunnel(world,plan,stats.fast,stats.tunnelHits??(stats.fast?1:2));if(!result){say('靠近岩壁并朝向掘进方向',1.4);return false;}
-      impact.set(plan.x-plan.dx*.98,plan.floor+1.35,plan.z-plan.dz*.98);normal.set(-plan.dx,.12,-plan.dz).normalize();
+      const plan=V.tunnelPlan(pos,yaw),mark=plan&&V.tunnelStrikePoint(plan,strike),result=V.digTunnel(world,plan,stats.fast,stats.tunnelHits??(stats.fast?1:2),strike);if(!result){say('靠近岩壁并朝向掘进方向',1.4);return false;}
+      impact.set(mark?.x??plan.x-plan.dx*.98,mark?.y??plan.floor+1.35,mark?.z??plan.z-plan.dz*.98);normal.set(-plan.dx,.12,-plan.dz).normalize();
       if(result==='carved'){mapImage=null;settleExcavatedEntities();stone=2;say('岩壁凿通',1.2);}else say(stats.hand?'徒手凿岩 · 继续敲击':'岩壁 · 再敲击一次',1.15);sound(125,.14,.12);
     }else{
       if(deepMine()&&target.y>pos.y+1.4){say('朝脚下挖掘，或对准岩壁横向掘进',1.4);return false;}
@@ -1928,6 +1928,7 @@
     craftSnapshot:()=>{if(!reviewParams.has('craftReview'))throw new Error('制作检查入口无效');return {materials:{...materials},equipment:{...equipment},tool,stations:[world.weaponBench.visible,world.gunBench.visible],sulfur:world.mining.ores.filter(o=>o.type==='sulfur').map(o=>({id:o.id,x:o.x,z:o.z,depth:o.depth,visible:o.visual.visible,mined:o.mined})),beastHp:beasts[0].hp,wounds:beasts[0].wounds.length,shot:shotTrace.visible};},
     craftFixture:()=>{if(!reviewParams.has('craftReview'))throw new Error('制作检查入口无效');materials.iron+=24;materials.copper+=20;refreshWorkshop();},
     starterFixture:(name='blade')=>{equipment.basicBlade=equipment.basicPick=true;tool=name;firstPersonAction=null;attackCooldown=attackAnimation=0;applyEquipment();updateCamera(0,true);updateHud();return {tool,available:Object.keys(toolNames).filter(name=>toolAvailable(name))};},
+    rockScarTool:name=>{if(!reviewParams.has('rockReview')||!['hand','pick','copperPick','steamDrill','electricDrill'].includes(name))throw new Error('岩壁凿痕检查入口无效');equipment.basicPick=true;if(name!=='hand'&&name!=='pick')equipment[name]=true;materials.steam=materials.power=20;stamina=100;tool=name;firstPersonAction=null;attackCooldown=attackAnimation=0;applyEquipment();updateCamera(0,true);updateHud();},
     starterSnapshot:()=>({tool,available:Object.keys(toolNames).filter(name=>toolAvailable(name)),visible:Object.keys(toolNames).filter(name=>hunter[modelKey(name)].visible),basicBlade:equipment.basicBlade,basicPick:equipment.basicPick,stoneAxe:equipment.stoneAxe,materials:{wood:materials.wood,stone:materials.stone},menu,atWorkshop:atWorkshop()}),
     gatherSnapshot:()=>{if(!reviewParams.has('gatherReview'))throw new Error('采集特效检查入口无效');return {tool,stone:materials.stone,spawned:miningDebris.spawned,visible:miningDebris.mesh.count,chips:miningDebris.items.map(c=>({position:c.pos.toArray(),velocity:c.vel.toArray(),settled:c.settled,life:c.life})),pending:firstPersonAction?.pending||false};},
     gatherStep:steps=>{if(!reviewParams.has('gatherReview'))throw new Error('采集特效检查入口无效');for(let i=0;i<steps;i++){attackCooldown=Math.max(0,attackCooldown-.05);attackAnimation=Math.max(0,attackAnimation-.05);time+=.05;V.advanceForest(world,.05);updateHunter(.05);updateMiningDebris(.05);}updateCamera(0,true);updateHud();updateLight();renderScene();},
