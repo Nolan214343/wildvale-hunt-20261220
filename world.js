@@ -42,7 +42,7 @@
   const trail=[[0,-48],[4,-22],[15,5],[27,31],[57,64],[74,101]],forest={x:0,z:85};
   const TERRAIN_STEP=2,MAX_DIG_DEPTH=100,TUNNEL_HEIGHT=2.8,CAVE_OPEN_MARGIN=.5;
   const CHUNK_CELLS=18,CHUNK_SIZE=CHUNK_CELLS*TERRAIN_STEP,CHUNK_RADIUS=1;
-  const terrainCuts=new Map(),tunnelCells=new Map(),tunnelProgress=new Map(),shafts=new Map(),rockScars=new Map();
+  const terrainCuts=new Map(),tunnelCells=new Map(),tunnelProgress=new Map(),shafts=new Map();
   let worldSeed=null,lakeRadius=19,terrainVersion=1,oceanAngle=0;
   const river=[];
   const biomes={forest:{name:'松林',color:0x496d50,light:0x76905c},grass:{name:'草原',color:0x9fa45d,light:0xc7bd80},wetland:{name:'湿地',color:0x527c68,light:0x83a08a},rock:{name:'岩岭',color:0x878878,light:0xb4ada0},water:{name:'湖泊',color:0x52868c,light:0x52868c},volcano:{name:'火山',color:0x493933,light:0x856049},frost:{name:'严寒雪原',color:0x9cb9c4,light:0xe2eeeb}};
@@ -927,72 +927,21 @@
     const changedOpen=new Set(),previousPartial=mining.partialCells||new Set();for(const id of mining.openCells)if(!nextOpen.has(id))changedOpen.add(cellChunk(id));for(const id of nextOpen)if(!mining.openCells.has(id))changedOpen.add(cellChunk(id));for(const id of previousPartial)if(!nextPartial.has(id))changedOpen.add(cellChunk(id));for(const id of nextPartial)if(!previousPartial.has(id))changedOpen.add(cellChunk(id));mining.openCells=nextOpen;mining.partialCells=nextPartial;
     for(const chunk of world.stream.active.values()){if(changedOpen.has(chunk.id))updateChunkTerrain(world,chunk);refreshCaveChunk(world,chunk);}
   }
-  const rockScarTypes={hand:{length:.23,width:.17,depth:.055},pick:{length:.39,width:.14,depth:.17},drill:{length:.26,width:.26,depth:.25},hammer:{length:.38,width:.31,depth:.23}};
-  const rockScarKey=(id,side,y)=>`${id}:${side}:${Math.floor(y/2)}`;
-  function scarTool(tool){return tool==='hand'?'hand':tool==='electricDrill'||tool==='steamDrill'?'drill':tool==='steamHammer'?'hammer':'pick';}
-  function recordRockScar(id,side,x,y,z,tool){
-    const kind=scarTool(tool),b=cellBounds(id),round=n=>Math.round(n*100)/100;
-    x=round(clamp(x,b.x,b.x+TERRAIN_STEP));z=round(clamp(z,b.z,b.z+TERRAIN_STEP));y=round(y);
-    const key=rockScarKey(id,side,y),list=rockScars.get(key)||[];
-    const near=list.find(s=>s.kind===kind&&Math.hypot(s.x-x,s.y-y,s.z-z)<.10);
-    if(near){near.level=Math.min(5,near.level+1);}
-    else{const seed=Math.floor(hash(id*11+side,Math.round((x+y*17+z*43)*100)+list.length*971)*2147483647);if(list.length>=4)list.shift();list.push({id,side,x,y,z,kind,seed,level:1});}
-    rockScars.set(key,list);
-  }
-  function captureRockScars(){return [...rockScars.entries()].sort((a,b)=>a[0].localeCompare(b[0])).flatMap(([,list])=>list.map(mark=>({...mark})));}
-  function surfaceScars(surface,corners){
-    if(!surface)return [];
-    const bottom=Math.min(...corners.map(c=>c.y)),top=Math.max(...corners.map(c=>c.y)),marks=[];
-    for(let band=Math.floor((bottom-.01)/2);band<=Math.floor((top+.01)/2);band++)for(const mark of rockScars.get(`${surface.id}:${surface.side}:${band}`)||[])if(mark.y>=bottom-.02&&mark.y<=top+.02)marks.push(mark);
-    return marks;
-  }
   function refreshCaveChunk(world,chunk){const mining=world.mining;
-    const vertices=[],colors=[],uv=[],relief={protrusions:0,recesses:0,maxProtrusion:0,maxRecess:0,scars:0,scarVertices:0,maxScarDepth:0};
-    // 岩壁以分层岩块和断裂面生成三角网格；高墙按约两米分段，保持洞顶、地板和相邻岩壁接缝闭合。
-    function face(points,color,roughness=.24,surface=null){
-      const corners=points.map(point=>new T.Vector3(...point)),height=Math.max(corners[3].y-corners[0].y,corners[2].y-corners[1].y);
-      if(roughness>=.2&&height>2.55){const panels=Math.ceil(height/2.55);for(let i=0;i<panels;i++){const a=i/panels,b=(i+1)/panels;face([corners[0].clone().lerp(corners[3],a).toArray(),corners[1].clone().lerp(corners[2],a).toArray(),corners[1].clone().lerp(corners[2],b).toArray(),corners[0].clone().lerp(corners[3],b).toArray()],color,roughness,surface);}return;}
-      const aAxis=corners[1].clone().sub(corners[0]),bAxis=corners[3].clone().sub(corners[0]),width=aAxis.length(),length=bAxis.length();if(width<.001||length<.001)return;
-      const normal=aAxis.clone().cross(bAxis).normalize(),along=aAxis.clone().normalize(),up=bAxis.clone().normalize(),grid=[];
-      const marks=surfaceScars(surface,corners).map(mark=>{const delta=new T.Vector3(mark.x,mark.y,mark.z).sub(corners[0]),style=rockScarTypes[mark.kind];return {...mark,style,u:delta.dot(along)/width,v:delta.dot(up)/length};}).filter(m=>m.u>=-.02&&m.u<=1.02&&m.v>=-.02&&m.v<=1.02);
-      const natural=surface?.natural,baseSegments=roughness>=.2?5:4,uSamples=[],vSamples=[];
-      for(let i=0;i<=baseSegments;i++){uSamples.push(i/baseSegments);vSamples.push(i/baseSegments);}
-      // 命中区域额外细分，把凿痕的凹面、裂边和钻孔直接写进岩壁的三角形顶点。
-      for(const m of marks.slice(-5)){const radius=Math.max(m.style.length,m.style.width);for(const s of [-1,0,1]){uSamples.push(clamp(m.u+s*radius/width,.017,.983));vSamples.push(clamp(m.v+s*radius/length,.017,.983));}}
-      const samples=list=>list.sort((a,b)=>a-b).filter((v,i)=>i===0||v===1||v-list[i-1]>.008);
-      const us=samples(uSamples),vs=samples(vSamples);relief.scars+=marks.length;
-      for(let j=0;j<vs.length;j++)for(let i=0;i<us.length;i++){
-        let u=us[i],v=vs[j];const interior=i>0&&i<us.length-1&&j>0&&j<vs.length-1;
-        if(interior&&!marks.length){u+=(noise(points[0][0]+i*.81,points[0][2]+j*.79)-.5)*.07;v+=(noise(points[0][2]+i*.67,points[0][1]+j*.87)-.5)*.07;}
-        const vertex=corners[0].clone().lerp(corners[1],u).lerp(corners[3].clone().lerp(corners[2],u),v);
-        let trace=1,displacement=0,scarDepth=0;
-        if(interior){
-          const x=vertex.x,y=vertex.y,z=vertex.z,coarse=2*noise(x*.85+y*.27+13,z*.88-y*.31+37)-1,fracture=Math.sin(y*3.7+noise(x*.74+12,z*.83+15)*4.8),facet=2*hash(Math.round(x*23+y*17),Math.round(z*23-y*19))-1;
-          const amplitude=roughness*(natural?1.16:1);displacement=amplitude*(coarse*.66+fracture*.35+facet*.32);
-          for(const m of marks){
-            const dx=(u-m.u)*width,dy=(v-m.v)*length,angle=(m.seed%6283)*.001,cos=Math.cos(angle),sin=Math.sin(angle),qx=dx*cos+dy*sin,qy=-dx*sin+dy*cos;
-            let radius=Math.hypot(qx/m.style.length,qy/m.style.width);
-            if(m.kind==='hammer')radius*=1+.18*Math.sin(Math.atan2(qy,qx)*5+(m.seed%7));
-            if(radius>1.24)continue;
-            const strength=1+(m.level-1)*.18,cut=Math.pow(Math.max(0,1-radius),m.kind==='drill'?.48:1.1)*m.style.depth*strength;
-            const rim=Math.max(0,1-Math.abs(radius-.81)/.35)*m.style.depth*.22,crack=m.kind==='hammer'&&Math.abs(Math.sin(Math.atan2(qy,qx)*3+angle))<.22?.15:0;
-            displacement+=rim-cut;scarDepth=Math.max(scarDepth,cut);trace=Math.min(trace,1-cut*1.9-crack);if(radius>.64&&radius<1.02)trace=Math.max(trace,1+rim*.8);
-          }
-          displacement=clamp(displacement,-.65,.31);vertex.addScaledVector(normal,displacement);
-          if(roughness>=.2){if(displacement>0){relief.protrusions++;relief.maxProtrusion=Math.max(relief.maxProtrusion,displacement);}else if(displacement<0){relief.recesses++;relief.maxRecess=Math.max(relief.maxRecess,-displacement);}}
-          if(scarDepth>.004){relief.scarVertices++;relief.maxScarDepth=Math.max(relief.maxScarDepth,scarDepth);}
-        }
-        grid.push({point:vertex.toArray(),trace});
-      }
-      function triangle(a,b,c){const shade=.78+noise(a.point[0]*1.57+b.point[1]*.43,a.point[2]*1.39+c.point[1]*.83)*.34;for(const entry of [a,b,c]){const point=entry.point;vertices.push(...point);const strata=.92+.08*Math.sin(point[1]*3.8+noise(point[0]*.9,point[2]*.8)*2.4),variation=shade*strata*entry.trace;colors.push(color.r*variation,color.g*variation,color.b*variation);uv.push((Math.abs(normal.x)>Math.abs(normal.z)?point[2]:point[0])*.65,(Math.abs(normal.y)>.5?point[2]:point[1])*.65);}}
-      for(let j=0;j<vs.length-1;j++)for(let i=0;i<us.length-1;i++){const k=j*us.length+i,a=grid[k],b=grid[k+1],c=grid[k+us.length+1],d=grid[k+us.length];if((i+j)%2){triangle(a,b,d);triangle(b,c,d);}else{triangle(a,b,c);triangle(a,c,d);}}
-    }
+    const vertices=[],colors=[],uv=[],relief={protrusions:0,recesses:0,maxProtrusion:0,maxRecess:0};
+    // 每一块岩壁由真正的三角形网格构成。边界顶点固定，内部顶点沿法线凸起或凹陷。
+    // 这样相邻洞段不会产生裂缝，岩面也不是单纯的平面贴图。
+    function face(points,color,roughness=.24){const corners=points.map(point=>new T.Vector3(...point)),normal=corners[1].clone().sub(corners[0]).cross(corners[2].clone().sub(corners[0])).normalize(),segments=4,grid=[];
+      for(let j=0;j<=segments;j++)for(let i=0;i<=segments;i++){let u=i/segments,v=j/segments;const interior=i>0&&i<segments&&j>0&&j<segments;if(interior){u+=(noise(points[0][0]+i*.81,points[0][2]+j*.79)-.5)*.09;v+=(noise(points[0][2]+i*.67,points[0][1]+j*.87)-.5)*.09;}const vertex=corners[0].clone().lerp(corners[1],u).lerp(corners[3].clone().lerp(corners[2],u),v);
+        if(interior){const random=hash(Math.round(vertex.x*19+vertex.y*13),Math.round(vertex.z*23+vertex.y*17))*2-1,displacement=Math.sign(random)*roughness*(.2+.8*Math.abs(random))*(.65+.35*noise(vertex.x*2.4+31,vertex.z*2.3+vertex.y*.91));vertex.addScaledVector(normal,displacement);if(roughness>=.2){if(displacement>0){relief.protrusions++;relief.maxProtrusion=Math.max(relief.maxProtrusion,displacement);}else{relief.recesses++;relief.maxRecess=Math.max(relief.maxRecess,-displacement);}}}grid.push(vertex.toArray());}
+      function triangle(a,b,c){const shade=.78+noise(a[0]*1.57+b[1]*.43,a[2]*1.39+c[1]*.83)*.34;for(const point of [a,b,c]){vertices.push(...point);const strata=.92+.08*Math.sin(point[1]*3.8+noise(point[0]*.9,point[2]*.8)*2.4),variation=shade*strata;colors.push(color.r*variation,color.g*variation,color.b*variation);uv.push((Math.abs(normal.x)>Math.abs(normal.z)?point[2]:point[0])*.65,(Math.abs(normal.y)>.5?point[2]:point[1])*.65);}}
+      for(let j=0;j<segments;j++)for(let i=0;i<segments;i++){const k=j*(segments+1)+i,a=grid[k],b=grid[k+1],c=grid[k+segments+2],d=grid[k+segments+1];if((i+j)%2){triangle(a,b,d);triangle(b,c,d);}else{triangle(a,b,c);triangle(a,c,d);}}}
     const floorColor=new T.Color(0x74665a),wallColor=new T.Color(0x625a50),roofColor=new T.Color(0x524e47),themes=caveBiomes.map(b=>({wall:new T.Color(b.wall),floor:new T.Color(b.floor),roof:new T.Color(b.roof)}));
     const ladderColor=new T.Color(0xb69862),plankColor=new T.Color(0x83725a);
     for(const [id,cell] of cellsInChunk(chunk.bounds)){if(cell.eroded||!caveKnown(world,cell))continue;const natural=cell.natural!==undefined,theme=natural?themes[mining.caverns[cell.natural].kind]:null,wall=theme?.wall||wallColor,corners=cellCorners(id),y=cell.floor,top=y+cellHeight(cell),low=corners.map(([x,z])=>[x,y,z]),high=corners.map(([x,z])=>[x,top,z]);const shaftBelow=rangesAt(id).some(r=>r.low<y-.1&&r.high>y+.1),shaftAbove=rangesAt(id).some(r=>r.low<top-.1&&r.high>top+.1);
-      if(!shaftBelow)face([low[0],low[3],low[2],low[1]],theme?.floor||floorColor,.045,{id,side:4,natural});else platform(id,y);
+      if(!shaftBelow)face([low[0],low[3],low[2],low[1]],theme?.floor||floorColor,.035);else platform(id,y);
       if(!cell.openTop&&!shaftAbove){
-        if(!cell.partialTop)face(high,theme?.roof||roofColor,.18,{id,side:5,natural});
+        if(!cell.partialTop)face(high,theme?.roof||roofColor,.13);
         else{const surface=corners.map(([x,z])=>[x,terrainHeight(x,z),z]),limit=top+CAVE_OPEN_MARGIN,color=theme?.roof||roofColor;
           // 保留有覆土的局部洞顶，并封住洞顶与地表斜面的切口。
           for(const triangle of [[0,1,3],[1,2,3]]){const polygon=clipSurfaceTriangle(triangle.map(i=>surface[i]),limit);if(polygon.length<3)continue;
@@ -1002,20 +951,20 @@
         }
       }
       const ix=id%CELL_SIZE,iz=Math.floor(id/CELL_SIZE),neighbors=[iz>0?id-CELL_SIZE:-1,ix<CELL_SIZE-1?id+1:-1,iz<CELL_SIZE-1?id+CELL_SIZE:-1,ix>0?id-1:-1];
-      for(let i=0;i<4;i++){const j=(i+1)%4,neighbor=layersAt(neighbors[i]).find(other=>!other.eroded&&connectedCells(cell,other)),a=corners[i],b=corners[j],surface={id,side:i,natural},roughness=natural?.42:.29;
-        if(connectedCells(cell,neighbor)&&caveKnown(world,neighbor)){if(neighbor.floor>y+.02)face([low[i],low[j],[b[0],neighbor.floor,b[1]],[a[0],neighbor.floor,a[1]]],wall,roughness,surface);
-          if(!neighbor.openTop){const ceiling=neighbor.floor+cellHeight(neighbor);if(cell.openTop)face([[a[0],ceiling,a[1]],[b[0],ceiling,b[1]],[b[0],terrainHeight(...b),b[1]],[a[0],terrainHeight(...a),a[1]]],wall,roughness,surface);else if(top>ceiling+.02)face([[a[0],ceiling,a[1]],[b[0],ceiling,b[1]],high[j],high[i]],wall,roughness,surface);}continue;}
+      for(let i=0;i<4;i++){const j=(i+1)%4,neighbor=layersAt(neighbors[i]).find(other=>!other.eroded&&connectedCells(cell,other)),a=corners[i],b=corners[j];
+        if(connectedCells(cell,neighbor)&&caveKnown(world,neighbor)){if(neighbor.floor>y+.02)face([low[i],low[j],[b[0],neighbor.floor,b[1]],[a[0],neighbor.floor,a[1]]],wall);
+          if(!neighbor.openTop){const ceiling=neighbor.floor+cellHeight(neighbor);if(cell.openTop)face([[a[0],ceiling,a[1]],[b[0],ceiling,b[1]],[b[0],terrainHeight(...b),b[1]],[a[0],terrainHeight(...a),a[1]]],wall);else if(top>ceiling+.02)face([[a[0],ceiling,a[1]],[b[0],ceiling,b[1]],high[j],high[i]],wall);}continue;}
         const ha=cell.openTop?terrainHeight(...a):top,hb=cell.openTop?terrainHeight(...b):top;
-        if(Math.abs(ha-y)>.02||Math.abs(hb-y)>.02)face([low[i],low[j],[b[0],hb,b[1]],[a[0],ha,a[1]]],wall,roughness,surface);
+        if(Math.abs(ha-y)>.02||Math.abs(hb-y)>.02)face([low[i],low[j],[b[0],hb,b[1]],[a[0],ha,a[1]]],wall);
       }
     }
     // 竖井的空心岩壁仅生成在原洞层之间，洞室地面改为可踏的格栅，保留上下通口。
     function flatRect(x,z,y,w,d,color){face([[x,y,z],[x,y,z+d],[x+w,y,z+d],[x+w,y,z]],color,0);}
     function platform(id,y){const {x,z}=cellBounds(id);for(let i=0;i<5;i++)flatRect(x,z+i*.4,y,2,.16,plankColor);}
     for(const [id,ranges] of shafts){if(cellChunk(id)!==chunk.id)continue;const corners=cellCorners(id);for(const range of ranges){const layers=layersAt(id).filter(c=>!c.eroded&&caveKnown(world,c)&&c.floor<range.high&&cellTop(c)>range.low);const boundaries=[range.low,range.high,...layers.flatMap(c=>[Math.max(range.low,c.floor),Math.min(range.high,cellTop(c))])].sort((a,b)=>a-b);
-      for(let k=1;k<boundaries.length;k++){const lo=boundaries[k-1],hi=boundaries[k];if(hi-lo<.01||layers.some(c=>c.floor<=(lo+hi)/2&&cellTop(c)>=(lo+hi)/2))continue;for(let i=0;i<4;i++){const a=corners[i],b=corners[(i+1)%4];face([[a[0],lo,a[1]],[b[0],lo,b[1]],[b[0],hi,b[1]],[a[0],hi,a[1]]],wallColor,.31,{id,side:i});}}
-      if(!layers.some(c=>c.floor<=range.low+.1&&cellTop(c)>range.low)){const low=corners.map(([x,z])=>[x,range.low,z]);face([low[0],low[3],low[2],low[1]],floorColor,.045,{id,side:4});}
-      if(!layers.some(c=>c.floor<range.high&&cellTop(c)>=range.high-.1)){const high=corners.map(([x,z])=>[x,range.high,z]);face(high,roofColor,.18,{id,side:5});}
+      for(let k=1;k<boundaries.length;k++){const lo=boundaries[k-1],hi=boundaries[k];if(hi-lo<.01||layers.some(c=>c.floor<=(lo+hi)/2&&cellTop(c)>=(lo+hi)/2))continue;for(let i=0;i<4;i++){const a=corners[i],b=corners[(i+1)%4];face([[a[0],lo,a[1]],[b[0],lo,b[1]],[b[0],hi,b[1]],[a[0],hi,a[1]]],wallColor);}}
+      if(!layers.some(c=>c.floor<=range.low+.1&&cellTop(c)>range.low)){const low=corners.map(([x,z])=>[x,range.low,z]);face([low[0],low[3],low[2],low[1]],floorColor,.035);}
+      if(!layers.some(c=>c.floor<range.high&&cellTop(c)>=range.high-.1)){const high=corners.map(([x,z])=>[x,range.high,z]);face(high,roofColor,.13);}
       const {x,z}=cellBounds(id);for(const dx of [.48,1.52])face([[x+dx-.04,range.low,z+.08],[x+dx+.04,range.low,z+.08],[x+dx+.04,range.high,z+.08],[x+dx-.04,range.high,z+.08]],ladderColor,0);
       for(let y=range.low+.4;y<range.high;y+=.65)face([[x+.42,y-.035,z+.09],[x+1.58,y-.035,z+.09],[x+1.58,y+.035,z+.09],[x+.42,y+.035,z+.09]],ladderColor,0);
     }}
