@@ -115,7 +115,7 @@
   const aliases = {"belt": "beltKit", "steamPipe": "pipeKit", "powerPipe": "cableKit", "generator": "industrialGenerator"};
   function get(key){
     if(!key)return undefined;
-    const item=aliases[key]||key;return icons[item]||globalThis.WildvaleMaterialIcons.get(item);
+    const item=aliases[key]||key;return icons[item]||globalThis.WildvaleMaterialIcons.get(item)||globalThis.WildvaleNavigationIcons?.[item];
   }
   function apply(element,key){
     const id=key||"";if(element.dataset.iconKey===id)return element.dataset.iconReady==="true";
@@ -124,5 +124,18 @@
     else{element.style.removeProperty("--item-art");delete element.dataset.iconReady;}
     return Boolean(image);
   }
-  globalThis.WildvaleGearIcons={get,apply};
+  // 工厂与宠物物资使用同一套图标和数量，内容变化时才重建节点。
+  function stock(element,values,labels={},note=''){
+    const signature=JSON.stringify([values,note]);if(element.dataset.stockSignature===signature)return;
+    element.dataset.stockSignature=signature;element.replaceChildren();
+    for(const [key,quantity] of Object.entries(values)){
+      const chip=document.createElement('span'),icon=document.createElement('span'),amount=document.createElement('b');
+      chip.className='ui-stock-chip';chip.title=`${labels[key]||key} ×${quantity}`;chip.setAttribute('aria-label',chip.title);
+      icon.className='ui-item-icon';icon.setAttribute('aria-hidden','true');if(!apply(icon,key)){icon.classList.remove('ui-item-icon');icon.textContent=labels[key]||key;}
+      amount.textContent=quantity;chip.append(icon,amount);element.append(chip);
+    }
+    if(!Object.keys(values).length){element.textContent='—';element.title='空';}else element.title='';
+    if(note){const message=document.createElement('span');message.className='stock-note';message.textContent=note;element.append(message);}
+  }
+  globalThis.WildvaleGearIcons={get,apply,stock};
 })();
