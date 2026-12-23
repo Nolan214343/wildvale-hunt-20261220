@@ -625,6 +625,28 @@
     try{for(const node of world.world.children)if(node!==world.stream.root&&node!==world.mining.caveLight)visit(node);world.stream.culledObjects=hidden.length;draw();}finally{for(const node of hidden)node.visible=true;}
   }
   function protectedGround(x,z){return distance({x,z},camp)<12||distance({x,z},ruins)<6||Math.abs(x)>EXTENT-8||Math.abs(z)>EXTENT-8;}
+  // 六边岩块选区由半透明面和六段窄边组成，地面选区的每个顶点贴合实际地形。
+  function makeMiningHighlight(parent,halfWidth,halfHeight){
+    const corners=[[0,halfHeight],[-halfWidth,halfHeight*.5],[-halfWidth,-halfHeight*.5],[0,-halfHeight],[halfWidth,-halfHeight*.5],[halfWidth,halfHeight*.5]];
+    const fill=new T.BufferGeometry(),border=new T.BufferGeometry();
+    fill.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(6*9),3));border.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(6*18),3));
+    const marker=new T.Mesh(fill,new T.MeshBasicMaterial({color:0xe7c38a,side:T.DoubleSide,transparent:true,opacity:.20,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    const rim=new T.Mesh(border,new T.MeshBasicMaterial({color:0xe7c38a,side:T.DoubleSide,transparent:true,opacity:.92,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));rim.material.color=marker.material.color;
+    marker.name='六边形采矿高亮';rim.name='岩块选区描边';marker.frustumCulled=rim.frustumCulled=false;marker.renderOrder=8;rim.renderOrder=9;marker.add(rim);marker.userData.highlight={corners,rim};marker.visible=false;parent.add(marker);return marker;
+  }
+  function placeMiningHighlight(marker,position,rotation,color,followGround=false,revision=0){
+    marker.position.copy(position);marker.rotation.set(...rotation);marker.material.color.set(color);marker.visible=true;
+    const {corners,rim}=marker.userData.highlight;
+    // 选中同一块且地表未改变时直接复用网格，避免每帧重复采样和上传顶点。
+    const cached=marker.userData.highlightPose;if(cached&&cached.followGround===followGround&&(!followGround||cached.revision===revision&&cached.position.equals(position)))return;
+    const project=([x,y])=>[x,y,followGround?height(position.x+x,position.z-y)+.065-position.y:0];
+    const outer=corners.map(project),inner=corners.map(([x,y])=>project([x*.955,y*.955])),center=project([0,0]);
+    const face=marker.geometry.attributes.position,edge=rim.geometry.attributes.position;
+    for(let i=0;i<6;i++){
+      const j=(i+1)%6;face.array.set([...center,...inner[i],...inner[j]],i*9);edge.array.set([...outer[i],...outer[j],...inner[j],...outer[i],...inner[j],...inner[i]],i*18);
+    }
+    face.needsUpdate=edge.needsUpdate=true;marker.userData.highlightPose={followGround,revision,position:position.clone()};
+  }
   function buildMining(world){const rng=rand((worldSeed??19341)^0x6d2b79f5),r=(a,b)=>mix(a,b,rng()),ores=[],veins=[],materials=Object.fromEntries(Object.entries(minerals).map(([id,ore])=>[id,mat(ore.color,{metalness:['crystal','amethyst','starCrystal','aquamarine','firestone'].includes(id)?.12:.45,roughness:['crystal','amethyst','starCrystal','aquamarine','firestone'].includes(id)?.36:.57,...(id==='amethyst'?{emissive:0x412071,emissiveIntensity:.7}:{})})]));
     const valid=(x,z)=>!protectedGround(x,z)&&baseHeight(x,z)>3&&!wetGround(x,z,2)&&veins.every(vein=>distance(vein,{x,z})>12)&&world.obstacles.every(o=>Math.hypot(x-o.x,z-o.z)>o.r+2.2);
     function addOre(x,z,type,depth,vein=null){const y=baseHeight(x,z)-depth+.14,visual=group(world.world,[x,y,z]),ore={id:ores.length,vein,type,x,z,y,depth,hits:0,mined:false,visual};
@@ -644,8 +666,7 @@
     // 新矿石只追加编号，旧世界中的原有矿脉和洞穴采掘状态仍能逐一恢复。
     const legacyLayerOreCount=ores.length;for(const vein of veins)addOre(vein.x,vein.z,'sulfur',minerals.sulfur.depth);
     const legacyTechOreCount=ores.length;for(const vein of veins)addOre(vein.x,vein.z,'coal',minerals.coal.depth);
-    const marker=new T.Mesh(new T.RingGeometry(.79,1,40),new T.MeshBasicMaterial({color:0xe7c38a,side:T.DoubleSide,transparent:true,opacity:.82,depthWrite:false}));marker.rotation.x=-PI/2;marker.visible=false;world.world.add(marker);
-    const wallMarker=new T.LineLoop(new T.BufferGeometry().setFromPoints([new T.Vector3(-.91,-1.32,0),new T.Vector3(.91,-1.32,0),new T.Vector3(.91,1.32,0),new T.Vector3(-.91,1.32,0)]),new T.LineBasicMaterial({color:0xe7c38a,transparent:true,opacity:.58,depthWrite:false}));wallMarker.visible=false;world.world.add(wallMarker);
+    const marker=makeMiningHighlight(world.world,.94,1.04),wallMarker=makeMiningHighlight(world.world,.94,1.32);
     const caveMaterial=G?G.material({color:0xffffff,vertexColors:true,roughness:.96,flatShading:true,side:T.DoubleSide},'stone'):new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true,side:T.DoubleSide});
     const caveLight=new T.PointLight(0xffd5a0,9,8,2);caveLight.visible=false;world.world.add(caveLight);
     function addRemoteVein(x,z,chunk,random){
@@ -729,7 +750,7 @@
   const caveKnown=(world,cell)=>cell?.natural===undefined||Boolean(world.mining.caverns[cell.natural]?.discovered);
   const connectedCells=(a,b)=>Boolean(a&&b&&Math.abs(a.floor-b.floor)<1.05);
   function discoverCaverns(world){let changed=true;while(changed){changed=false;for(const cavern of world.mining.caverns){if(cavern.discovered)continue;const open=cavern.cells.some(record=>{const column=layersAt(record.id),cell=column.find(c=>c.natural===cavern.id);if(!cell)return column.some(c=>c.natural===undefined&&Math.abs(c.floor-record.floor)<1.05);return cell.openTop||cell.partialTop||cell.eroded||rangesAt(record.id).some(range=>range.low<cellTop(cell)&&range.high>cell.floor)||neighborIds(record.id).some(id=>layersAt(id).some(other=>connectedCells(cell,other)&&other.natural!==cavern.id&&caveKnown(world,other)));});if(open){cavern.discovered=true;changed=true;}}}for(const cavern of world.mining.caverns){cavern.decorations.visible=cavern.discovered;for(const pool of cavern.fluids||[])pool.visual.visible=layersAt(pool.id).some(c=>c.natural===cavern.id&&!c.eroded&&c.fluid===pool.fluid);}}
-  function refreshMining(world){for(const vein of world.mining.veins){const floor=height(vein.x,vein.z);vein.marker.position.y=floor;vein.marker.visible=floor>baseHeight(vein.x,vein.z)-.8&&vein.ores.some(ore=>!ore.mined);}
+  function refreshMining(world){world.mining.highlightRevision=(world.mining.highlightRevision||0)+1;for(const vein of world.mining.veins){const floor=height(vein.x,vein.z);vein.marker.position.y=floor;vein.marker.visible=floor>baseHeight(vein.x,vein.z)-.8&&vein.ores.some(ore=>!ore.mined);}
     for(const ore of world.mining.ores){const exposed=[[-.3,-.3],[.3,-.3],[-.3,.3],[.3,.3]].some(([dx,dz])=>{const cell=tunnelAt(ore.x+dx,ore.z+dz,ore.y);return cell&&caveKnown(world,cell)&&ore.y+.6>=cell.floor&&(cell.openTop||ore.y<=cell.floor+cellHeight(cell)+.25);});ore.visual.visible=!ore.mined&&(ore.cavern===undefined||world.mining.caverns[ore.cavern]?.discovered)&&(height(ore.x,ore.z)<ore.y+.52||exposed);}}
   function cellCorners(id){const {x,z}=cellBounds(id),s=TERRAIN_STEP;return [[x,z],[x+s,z],[x+s,z+s],[x,z+s]];}
   function refreshTunnels(world){const mining=world.mining,nextOpen=new Set(),nextPartial=new Set();for(const [id,layers] of tunnelCells){const corners=cellCorners(id).map(([x,z])=>terrainHeight(x,z)),surface=Math.min(...corners),highest=Math.max(...corners);for(const cell of layers){const limit=cellTop(cell)+CAVE_OPEN_MARGIN;cell.eroded=highest<cell.floor-.3;cell.openTop=!cell.eroded&&highest<limit;cell.partialTop=!cell.eroded&&!cell.openTop&&surface<limit;if(cell.openTop)nextOpen.add(id);else if(cell.partialTop)nextPartial.add(id);}}discoverCaverns(world);
@@ -1029,4 +1050,5 @@
     return {root,model,la,ra,ll,rl,cape,grip,hand,blade,pickaxe,pickHead,ironSword,spear,pistol,rifle,copperPick,copperSword,stoneAxe,copperAxe,ironAxe,steamDrill,electricDrill,steamHammer,repeater,sleepBow,harness,armor,hornBoots,spineBracers};
   }
   window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,marineAt,marineLayer,seaBiomes,marineResources,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,treePose,treeFelled,nearbyTree,chopTree,advanceForest,refreshForestMarks,nearbyForestResource,collectForestResource,captureForest,validForest,restoreForest,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
+  window.Valley.placeMiningHighlight=placeMiningHighlight;
 })();
