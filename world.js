@@ -238,6 +238,32 @@
   function tunnelCeiling(x,z,y){const cell=tunnelAt(x,z,y);if(!cell||cell.openTop||cell.partialTop&&terrainHeight(x,z)<cellTop(cell)+CAVE_OPEN_MARGIN)return Infinity;const shaft=rangesAt(cell.id).find(range=>range.low<=cellTop(cell)+.1&&range.high>cellTop(cell));return shaft?shaft.high:cellTop(cell);}
   const tunneling=()=>tunnelCells.size>0||shafts.size>0;
   const excavatedDepth=(x,z)=>terrainCuts.size||layersAt(cellCoordinates(x,z)?.id).some(cell=>cell.openTop||cell.partialTop)?Math.max(0,naturalHeight(x,z)-height(x,z)):0;
+  // 深度均相对于此处原始地表。工具等级在玩家、伙伴和采矿机之间共用。
+  const miningLayers=[
+    {name:'表土',top:0,bottom:1,hardness:1,rank:0,tool:'空手'},
+    {name:'风化岩',top:1,bottom:2.4,hardness:1.45,rank:0,tool:'空手'},
+    {name:'浅层基岩',top:2.4,bottom:4,hardness:1.75,rank:1,tool:'石镐'},
+    {name:'坚硬基岩',top:4,bottom:10,hardness:2.25,rank:2,tool:'铜镐'},
+    {name:'致密岩层',top:10,bottom:35,hardness:3.1,rank:3,tool:'强化矿镐'},
+    {name:'深层硬岩',top:35,bottom:65,hardness:4.2,rank:4,tool:'蒸汽钻'},
+    {name:'超硬岩层',top:65,bottom:MAX_DIG_DEPTH,hardness:5.5,rank:5,tool:'工业电钻'}
+  ];
+  const miningLayer=depth=>miningLayers.find(layer=>depth+.001<layer.bottom)||miningLayers.at(-1);
+  const miningDepthAt=(x,z,y)=>Math.max(0,naturalHeight(x,z)-y);
+  const miningWork=(layer,power,rank)=>rank<layer.rank?0:power/layer.hardness;
+  const miningHits=(layer,base,rank)=>rank<layer.rank?Infinity:Math.max(1,Math.ceil(base*layer.hardness/(1+.4*(rank-layer.rank))));
+  function terrainDigPoint(x,z){
+    const column=cellCoordinates(x,z),opening=column?surfaceOpening(column.id,terrainHeight(x,z)):null;
+    [x,z]=snapTerrain(x,z);const gx=Math.round((x+EXTENT)/TERRAIN_STEP),gz=Math.round((z+EXTENT)/TERRAIN_STEP),depth=Math.max(terrainCuts.get(gridIndex(gx,gz))||0,opening?baseHeight(x,z)-opening.floor:0);
+    return {x,z,gx,gz,depth};
+  }
+  const terrainMiningLayer=(x,z)=>miningLayer(terrainDigPoint(x,z).depth);
+  function shaftMiningLayer(plan,direction){const depth=miningDepthAt(plan.x,plan.z,direction<0?plan.range.low:plan.range.high);return miningLayer(Math.max(0,depth-(direction>0?.002:0)));}
+  function shaftDigWork(plan,direction,power,rank){
+    const depth=miningDepthAt(plan.x,plan.z,direction<0?plan.range.low:plan.range.high),layer=shaftMiningLayer(plan,direction);
+    const limit=direction<0?layer.bottom-depth:depth-layer.top;
+    return Math.max(0,Math.min(miningWork(layer,power,rank),limit));
+  }
   function wetGround(x,z,level=.18){if(terrainVersion>=2)return height(x,z)<level&&baseHeight(x,z)<.18;const half=worldSeed===null?32:lakeRadius+14;return height(x,z)<level&&(baseHeight(x,z)<level||Math.abs(x-lake.x)<half&&Math.abs(z-lake.z)<half);}
   function ground(x,z,offset=0){return new T.Vector3(x,height(x,z)+offset,z);}
   function legacyBiomeAt(x,z,h=baseHeight(x,z)){const pos={x,z};if(h<.18)return 'water';const [rock,horn,croc]=speciesList;
@@ -701,7 +727,7 @@
     const legacyLayerOreCount=ores.length;for(const vein of veins)addOre(vein.x,vein.z,'sulfur',minerals.sulfur.depth);
     const legacyTechOreCount=ores.length;for(const vein of veins)addOre(vein.x,vein.z,'coal',minerals.coal.depth);
     const marker=makeMiningHighlight(world.world,.94,1.04),wallMarker=makeMiningHighlight(world.world,.94,1.32);
-    const caveMaterial=G?G.material({color:0xffffff,vertexColors:true,roughness:.96,flatShading:true,side:T.DoubleSide},'stone'):new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true,side:T.DoubleSide});
+    const caveMaterial=G?G.terrainMaterial({color:0xffffff,vertexColors:true,roughness:.96,flatShading:true,side:T.DoubleSide},true):new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true,side:T.DoubleSide});
     const caveLight=new T.PointLight(0xffd5a0,9,8,2);caveLight.visible=false;world.world.add(caveLight);
     function addRemoteVein(x,z,chunk,random){
       [x,z]=snapTerrain(x,z);if(protectedGround(x,z)||wetGround(x,z)||baseHeight(x,z)<1)return false;
@@ -1083,7 +1109,7 @@
     refreshExcavation(world,[...changed]);return 'carved';
   }
   function shaftPlan(position,direction){const cell=tunnelAt(position.x,position.z,position.y);if(!cell||cell.openTop)return null;const id=cell.id,b=cellBounds(id),range=rangesAt(id).find(r=>r.low<=cellTop(cell)+.1&&r.high>=cell.floor-.1)||{low:cell.floor,high:cellTop(cell)},bottom=baseHeight(b.cx,b.cz)-MAX_DIG_DEPTH,top=Math.min(...cellCorners(id).map(([x,z])=>terrainHeight(x,z)))-.65;if(direction<0&&range.low<=bottom+.02||direction>0&&range.high>=top-.02)return null;return {id,x:b.cx,z:b.cz,range,bottom,top,direction};}
-  function digVertical(world,position,direction,reinforced,step=reinforced?4.5:3,strike=null){const plan=shaftPlan(position,direction);if(!plan)return false;const {id,range,bottom,top}=plan,low=direction<0?Math.max(bottom,range.low-step):range.low,high=direction>0?Math.min(top,range.high+step):range.high;let next={low,high};
+  function digVertical(world,position,direction,reinforced,step=reinforced?4.5:3,strike=null,rank){const plan=shaftPlan(position,direction);if(!plan)return false;if(rank!==undefined)step=shaftDigWork(plan,direction,step,rank);if(step<=.001)return false;const {id,range,bottom,top}=plan,low=direction<0?Math.max(bottom,range.low-step):range.low,high=direction>0?Math.min(top,range.high+step):range.high;let next={low,high};
     for(const cell of layersAt(id)){if(cell.eroded)continue;if(next.low<cellTop(cell)&&next.high>cell.floor){next.low=Math.min(next.low,cell.floor);next.high=Math.max(next.high,cellTop(cell));}}
     const remaining=[];for(const old of rangesAt(id)){if(old.low<=next.high+.1&&old.high>=next.low-.1){next.low=Math.min(next.low,old.low);next.high=Math.max(next.high,old.high);}else remaining.push(old);}remaining.push(next);shafts.set(id,remaining.sort((a,b)=>a.low-b.low));
     if(strike){const b=cellBounds(id),height=direction<0?(low+range.low)*.5:(high+range.high)*.5,side=Math.floor(hash(id,Math.round(height*4))*4)%4;wallScar(id,side,height,strike.tool,.36);wallScar(id,(side+1)%4,height+direction*.38,strike.tool,.62);recordRockScar(id,direction<0?4:5,b.cx-.13,direction<0?next.low:next.high,b.cz+.12,strike.tool);}
@@ -1097,8 +1123,11 @@
     for(const herb of world.herbs){herb.point.y=height(herb.point.x,herb.point.z);herb.visual.position.copy(herb.point);}for(const site of world.foodSites){site.position.y=height(site.position.x,site.position.z);site.visual.position.copy(site.position);}for(const habitat of world.habitats){habitat.center.y=height(habitat.center.x,habitat.center.z);habitat.visual.position.copy(habitat.center);}for(const prey of world.wildlife)prey.home.y=height(prey.home.x,prey.home.z);
     refreshMining(world);
   }
-  function digTerrain(world,x,z,strength){const column=cellCoordinates(x,z),openCell=column?surfaceOpening(column.id,terrainHeight(x,z)):null,openFloor=openCell?.floor??null;[x,z]=snapTerrain(x,z);if(protectedGround(x,z)||wetGround(x,z))return false;const gx=Math.round((x+EXTENT)/TERRAIN_STEP),gz=Math.round((z+EXTENT)/TERRAIN_STEP),center=gridIndex(gx,gz),depth=Math.max(terrainCuts.get(center)||0,openFloor===null?0:baseHeight(x,z)-openFloor);if(depth>=MAX_DIG_DEPTH)return false;
-    const target=Math.min(depth<10?10:MAX_DIG_DEPTH,depth+strength*(depth>=50?3.2:depth>=10?2.4:1)),shallow=Math.min(10,target),deep=Math.max(0,target-10),radius=shallow/1.45+2,steps=Math.ceil(radius/TERRAIN_STEP),changed=[];
+  function digTerrain(world,x,z,strength,rank){const point=terrainDigPoint(x,z),{gx,gz,depth}=point;x=point.x;z=point.z;if(protectedGround(x,z)||wetGround(x,z)||depth>=MAX_DIG_DEPTH)return false;
+    const layer=miningLayer(depth),work=rank===undefined?strength*(depth>=50?3.2:depth>=10?2.4:1):miningWork(layer,strength,rank);
+    if(work<=0)return false;
+    // 一次挥镐最多挖到当前岩层边界，下一击必须满足下一层的硬度要求。
+    const target=Math.min(depth<10?10:MAX_DIG_DEPTH,rank===undefined?MAX_DIG_DEPTH:layer.bottom,depth+work),shallow=Math.min(10,target),deep=Math.max(0,target-10),radius=shallow/1.45+2,steps=Math.ceil(radius/TERRAIN_STEP),changed=[];
     for(let dz=-steps;dz<=steps;dz++)for(let dx=-steps;dx<=steps;dx++){const ix=gx+dx,iz=gz+dz;if(ix<0||iz<0||ix>=TERRAIN_SIZE||iz>=TERRAIN_SIZE)continue;const wx=ix*TERRAIN_STEP-EXTENT,wz=iz*TERRAIN_STEP-EXTENT;if(protectedGround(wx,wz))continue;
       // 十米以下只延伸井底的固定宽度，保留井口外侧岩层，井底仍能站立和转入矿道。
       const d=Math.hypot(wx-x,wz-z),index=gridIndex(ix,iz),wanted=Math.max(0,shallow-Math.max(0,d-1.6)*1.45)+deep*Math.max(0,1-Math.max(0,d-2.85)/.6),prior=terrainCuts.get(index)||0;if(wanted>prior+.001){terrainCuts.set(index,wanted);changed.push(index);}}
@@ -1321,4 +1350,5 @@
   }
   window.Valley={T,PI,get EXTENT(){return EXTENT;},START_EXTENT,WIDE_EXTENT,chunkId,chunkArea,remoteChunk,regionRandom,ensureRemoteChunk,camp,lake,ruins,meeting,speciesList,regionalGiants,giantSpecies,biomes,biomeAt,availableBiomes,extremeCenters,configureWorld,currentSeed,currentTerrainVersion,river,riverDistance,clamp,mix,distance,ground,height,baseHeight,naturalHeight,waterDepth,marineAt,marineLayer,seaBiomes,marineResources,wetGround,snapTerrain,excavatedDepth,protectedGround,digTerrain,tunnelPlan,tunnelStrikePoint,digTunnel,shaftPlan,digVertical,shaftTravel,knownShafts,tunnelAt,tunneling,walkFloor,tunnelCeiling,cellBounds,caveCell,caveFluid,habitable,caveRoute,caveBiomes,caveSpeciesGroups,caveBosses,knownNaturalCells,TUNNEL_HEIGHT,captureMining,restoreMining,validMining,refreshMining,minerals,MAX_DIG_DEPTH,pathDistance,terrainColor,p,geo,group,shape,rock,buildWorld,buildBeast,buildPrey,buildHunter,updateChunks,updateFlightVista,releaseChunks,loadedTerrainY,caveGeometryStats,chunkSnapshot,treePose,treeFelled,nearbyTree,chopTree,advanceForest,refreshForestMarks,nearbyForestResource,collectForestResource,captureForest,validForest,restoreForest,drawLoadedWorld,isChunkActive:(world,x,z)=>world.stream.active.has(chunkId(x,z))};
   window.Valley.placeMiningHighlight=placeMiningHighlight;
+  Object.assign(window.Valley,{miningLayers,miningLayer,miningDepthAt,terrainMiningLayer,shaftMiningLayer,shaftDigWork,miningWork,miningHits});
 })();

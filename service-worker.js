@@ -1,5 +1,5 @@
 /* 程序按发布版本缓存，高清大文件按内容指纹缓存，避免每次修改游戏都重复下载。 */
-const CACHE_VERSION='4ab2996083ed104c';
+const CACHE_VERSION='9fd34050dcea352a';
 const CACHE_PREFIX='wildvale-web-';
 const CACHE_NAME=CACHE_PREFIX+CACHE_VERSION;
 const HD_CACHE='wildvale-hd-content-v1';
@@ -25,6 +25,7 @@ async function getHD(file){let cache=null,cached=null;try{cache=await caches.ope
   if(!pending.has(file)){const job=fetchHD(file,cache).catch(error=>{reportFile(file,0,true);throw error;}).finally(()=>pending.delete(file));pending.set(file,job);}return (await pending.get(file)).clone();}
 
 self.addEventListener('message',event=>{
+  if(event.data?.type==='game-version'){event.ports[0]?.postMessage({version:CACHE_VERSION});return;}
   if(!['watch-hd','cache-hd'].includes(event.data?.type))return;if(event.source?.id)subscribers.set(event.source.id,event.source);
   if(event.data.type==='watch-hd'){event.waitUntil(snapshot(false,event.source));return;}
   // 直接访问和后台缓存共用同一份任务，避免同一模型重复下载。
@@ -53,6 +54,10 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url);if(request.method!=='GET'||url.origin!==root.origin)return;
   if(request.mode!=='navigate'&&url.searchParams.has('v')&&url.searchParams.get('v')!==CACHE_VERSION)return;
+  // 导航优先检查服务器新页面，断网或超时才回退到完整的旧版离线缓存。
+  if(request.mode==='navigate'&&(url.pathname===root.pathname||url.pathname===indexUrl.pathname)){
+    event.respondWith((async()=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const response=await fetch(request,{cache:'no-store',signal:controller.signal});if(response.ok)return response;}catch(_){}finally{clearTimeout(timer);}const cache=await caches.open(CACHE_NAME),cached=await cache.match(indexUrl.href);return cached||Response.error();})());return;
+  }
   const file=hdPaths.get(url.pathname);if(file){if(url.searchParams.get('network')==='1'||url.searchParams.has('asset')&&url.searchParams.get('asset')!==manifest[file].hash)return;event.respondWith(getHD(file));return;}
   const target=request.mode==='navigate'&&(url.pathname===root.pathname||url.pathname===indexUrl.pathname)?indexUrl.href:assets.get(url.pathname);if(!target)return;
   event.respondWith((async()=>{const cache=await caches.open(CACHE_NAME),cached=await cache.match(target);if(cached)return cached;const file=corePaths.get(url.pathname),response=file?await coreResponse(file,target):await fetch(target);if(response.ok)await cache.put(target,response.clone());return response;})());

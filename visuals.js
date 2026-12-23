@@ -119,16 +119,16 @@
     return m;
   }
   // 地层以实际开挖深度选材质。平坦的井底和垂直井壁使用同一套岩石投影。
-  function terrainMaterial(options){
-    const m=material(options,'ground'),stone=surfaces().strata;
+  function terrainMaterial(options,cave=false){
+    const m=material(options,cave?'stone':'ground'),stone=surfaces().strata;
     const ordinary=stone.strata??(stone.strata={stratumColor:{value:stone.photoReady?stone.photo:stone.color},stratumNormal:{value:stone.photoReady?stone.normal:stone.bump},stratumRough:{value:stone.bump},stratumNormalStrength:{value:stone.photoReady?.85:0},stratumRoughStrength:{value:0}});
     let highMaps=null;
     m.userData.setRockLayerMaps=maps=>{if(highMaps===maps)return;highMaps=maps;m.needsUpdate=true;};
-    m.customProgramCacheKey=()=>`荒脊地层-${highMaps?'高清':'普通'}-${touchDevice?'移动端':'电脑'}`;
+    m.customProgramCacheKey=()=>`荒脊地层-${cave?'洞穴':'地表'}-${highMaps?'高清':'普通'}-${touchDevice?'移动端':'电脑'}`;
     m.onBeforeCompile=shader=>{
       const high=Boolean(highMaps);
       Object.assign(shader.uniforms,high?{stratumColor:{value:highMaps.color},stratumNormal:{value:highMaps.normal},stratumRough:{value:highMaps.rough},stratumNormalStrength:{value:1.05},stratumRoughStrength:{value:1}}:ordinary);
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float terrainDepth;\nvarying float vStratumDepth;\nvarying vec3 vStratumPosition,vStratumNormal;').replace('#include <project_vertex>','#include <project_vertex>\nvStratumDepth=terrainDepth;vStratumPosition=(modelMatrix*vec4(transformed,1.)).xyz;vStratumNormal=normalize(mat3(modelMatrix)*normal);');
+      shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>\n${cave?'':'attribute float terrainDepth;'}\nvarying float vStratumDepth;\nvarying vec3 vStratumPosition,vStratumNormal;`).replace('#include <project_vertex>',`#include <project_vertex>\nvStratumDepth=${cave?'100.':'terrainDepth'};vStratumPosition=(modelMatrix*vec4(transformed,1.)).xyz;vStratumNormal=normalize(mat3(modelMatrix)*normal);`);
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
 varying float vStratumDepth;
 varying vec3 vStratumPosition,vStratumNormal;
@@ -143,8 +143,8 @@ vec3 stratumSample(sampler2D tex,vec3 p,vec3 w){
 }`);
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
 vec3 stratumN=normalize(vStratumNormal),stratumUV=vStratumPosition*.55,stratumW=stratumWeights(stratumN);
-float stratumBlend=smoothstep(1.0,2.4,vStratumDepth);
-${high?'stratumBlend=max(stratumBlend,(1.-smoothstep(.26,.79,abs(stratumN.y)))*(1.-smoothstep(.01,.35,vStratumDepth)));':''}
+float stratumBlend=${cave?'1.':'smoothstep(1.0,2.4,vStratumDepth)'};
+${high&&!cave?'stratumBlend=max(stratumBlend,(1.-smoothstep(.26,.79,abs(stratumN.y)))*(1.-smoothstep(.01,.35,vStratumDepth)));':''}
 if(stratumBlend>.005){vec3 rockColor=stratumSample(stratumColor,stratumUV,stratumW);float gray=dot(rockColor,vec3(.2126,.7152,.0722));rockColor=mix(rockColor,vec3(gray),.50);diffuseColor.rgb=mix(diffuseColor.rgb,rockColor*1.16,stratumBlend);}`);
       shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
 if(stratumBlend>.005&&stratumRoughStrength>.0)roughnessFactor=mix(roughnessFactor,clamp(stratumSample(stratumRough,stratumUV,stratumW).r*roughnessFactor+.065,.16,1.),stratumBlend*stratumRoughStrength);`);

@@ -312,55 +312,18 @@ diffuseColor.rgb=mix(motherRock,coloredCrystal,crystalMask);`);
     for(const material of wetMaterials)wetMaterial(material,amount*.75);
   }
   let cliffMaps=null,cliffTask=null,cliffRetry=0;
-  const mineSurfaceBindings=new Map();
+  const mineSurfaceBindings=new Set();
   function loadCliffMaps(){
     if(cliffMaps)return Promise.resolve(cliffMaps);if(cliffTask)return cliffTask;if(performance.now()<cliffRetry)return Promise.resolve(null);
     cliffTask=Promise.all(['color','normal','rough'].map(async(kind,index)=>{const texture=await loadTexture('hd-textures/mine_cliff_'+kind+'.jpg');texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=4;if(!index)texture.colorSpace=T.SRGBColorSpace;return G.fitMobileTexture(texture,index===0);})).then(([color,normal,rough])=>{cliffMaps={color,normal,rough};return cliffMaps;}).catch(error=>{console.warn('岩面材质 '+error.message);cliffRetry=performance.now()+20000;return null;}).finally(()=>{cliffTask=null;});return cliffTask;
   }
-  // 地表陡坡与洞穴按世界坐标三向投影摄影材质，避免百米井壁把原来的平面纹理拉成长条。
-  function installMineSurface(material,cave){
-    if(!cliffMaps||mineSurfaceBindings.has(material))return;
-    if(!cave&&material.userData.setRockLayerMaps){material.userData.setRockLayerMaps(cliffMaps);mineSurfaceBindings.set(material,{terrainStrata:true});return;}
-    const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey;
-    mineSurfaceBindings.set(material,{previous,cacheKey});
-    material.onBeforeCompile=shader=>{
-      previous.call(material,shader);
-      Object.assign(shader.uniforms,{mineCliffColor:{value:cliffMaps.color},mineCliffNormal:{value:cliffMaps.normal},mineCliffRough:{value:cliffMaps.rough},mineCaveSurface:{value:cave?1:0}});
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vMinePosition,vMineNormal;').replace('#include <project_vertex>','#include <project_vertex>\nvMinePosition=(modelMatrix*vec4(transformed,1.)).xyz;vMineNormal=normalize(mat3(modelMatrix)*normal);');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-varying vec3 vMinePosition,vMineNormal;
-uniform sampler2D mineCliffColor,mineCliffNormal,mineCliffRough;
-uniform float mineCaveSurface;
-vec3 mineWeights(vec3 n){
-  vec3 w=pow(abs(n),vec3(5.));
-  ${G.touchDevice?'if(w.x>=w.y&&w.x>=w.z)return vec3(1.,0.,0.);if(w.y>=w.z)return vec3(0.,1.,0.);return vec3(0.,0.,1.);':'return w/max(w.x+w.y+w.z,.0001);'}
-}
-vec3 mineTriSample(sampler2D tex,vec3 p,vec3 w){
-  vec3 value=vec3(0.);if(w.x>.005)value+=texture2D(tex,p.zy).rgb*w.x;if(w.y>.005)value+=texture2D(tex,p.xz).rgb*w.y;if(w.z>.005)value+=texture2D(tex,p.xy).rgb*w.z;return value;
-}`);
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-vec3 mineBaseNormal=normalize(vMineNormal);
-vec3 mineProjection=mineWeights(mineBaseNormal),minePosition=vMinePosition*.55;
-float mineRockBlend=max(mineCaveSurface,1.-smoothstep(.26,.79,abs(mineBaseNormal.y)));
-if(mineRockBlend>.005)diffuseColor.rgb=mix(diffuseColor.rgb,mineTriSample(mineCliffColor,minePosition,mineProjection)*1.18,mineRockBlend);`);
-      shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-if(mineRockBlend>.005)roughnessFactor=mix(roughnessFactor,clamp(mineTriSample(mineCliffRough,minePosition,mineProjection).r*roughnessFactor+.065,.16,1.),mineRockBlend);`);
-      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-if(mineRockBlend>.005){
-  vec3 delta=vec3(0.);
-  if(mineProjection.x>.005){vec3 n=texture2D(mineCliffNormal,minePosition.zy).xyz*2.-1.;delta+=vec3(0.,n.y,n.x)*mineProjection.x;}
-  if(mineProjection.y>.005){vec3 n=texture2D(mineCliffNormal,minePosition.xz).xyz*2.-1.;delta+=vec3(n.x,0.,n.y)*mineProjection.y;}
-  if(mineProjection.z>.005){vec3 n=texture2D(mineCliffNormal,minePosition.xy).xyz*2.-1.;delta+=vec3(n.x,n.y,0.)*mineProjection.z;}
-  delta-=mineBaseNormal*dot(delta,mineBaseNormal);
-  vec3 mineDetail=normalize(mat3(viewMatrix)*normalize(mineBaseNormal+delta*1.05));
-  if(dot(normal,normalize(mat3(viewMatrix)*mineBaseNormal))<0.)mineDetail=-mineDetail;
-  normal=normalize(mix(normal,mineDetail,mineRockBlend));
-}`);
-    };
-    material.customProgramCacheKey=()=>`荒脊岩面投影-${cave?'洞内':'陡坡'}-${G.touchDevice?'移动端':'电脑'}`;material.needsUpdate=true;
+  // 井底、深井岩壁和洞穴共用同一套三向岩石着色，仅在高清模式替换纹理分辨率。
+  function installMineSurface(material){
+    if(!cliffMaps||mineSurfaceBindings.has(material)||!material.userData.setRockLayerMaps)return;
+    material.userData.setRockLayerMaps(cliffMaps);mineSurfaceBindings.add(material);
   }
-  function installMineSurfaces(world){if(!cliffMaps){loadCliffMaps();return;}installMineSurface(world.stream.terrainMaterial,false);installMineSurface(world.mining.caveMaterial,true);}
-  function clearMineSurfaces(){for(const [material,state] of mineSurfaceBindings){if(state.terrainStrata){material.userData.setRockLayerMaps(null);continue;}material.onBeforeCompile=state.previous;material.customProgramCacheKey=state.cacheKey;material.needsUpdate=true;}mineSurfaceBindings.clear();}
+  function installMineSurfaces(world){if(!cliffMaps){loadCliffMaps();return;}installMineSurface(world.stream.terrainMaterial);installMineSurface(world.mining.caveMaterial);}
+  function clearMineSurfaces(){for(const material of mineSurfaceBindings)material.userData.setRockLayerMaps(null);mineSurfaceBindings.clear();}
   const sculpted=new Map();
   function detailedGeometry(original){
     if(sculpted.has(original))return sculpted.get(original);

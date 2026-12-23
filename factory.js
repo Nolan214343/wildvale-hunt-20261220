@@ -10,11 +10,11 @@
   const types={
     belt:{name:'传送带',glyph:'带',requires:'weaponBench',cost:{beltKit:1},kind:'belt'},
     storage:{name:'储物箱',glyph:'箱',requires:'weaponBench',cost:{copperIngot:1},kind:'storage'},
-    steamMine:{name:'蒸汽采矿机',glyph:'蒸采',requires:'steamEngine',cost:{ironIngot:2,copperIngot:1},kind:'mine',energy:'steam',depth:2,duration:2},
+    steamMine:{name:'蒸汽采矿机',glyph:'蒸采',requires:'steamEngine',cost:{ironIngot:2,copperIngot:1},kind:'mine',energy:'steam',rank:4,depth:2,duration:2},
     boiler:{name:'蒸汽锅炉',glyph:'锅炉',requires:'steamEngine',cost:{ironIngot:2,copperIngot:1},kind:'source',product:'steam',amount:24,duration:2},
     smelter:{name:'自动冶炼机',glyph:'冶炼',requires:'steamEngine',cost:{ironIngot:2,copperIngot:1},kind:'craft',recipes:['copper','iron','steel'],energy:'steam',duration:3},
     steamPipe:{name:'蒸汽管道',glyph:'蒸',requires:'steamEngine',cost:{pipeKit:1},kind:'pipe',energy:'steam'},
-    electricMine:{name:'电力采矿机',glyph:'电采',requires:'industrialAssembly',cost:{steel:2,copperIngot:1},kind:'mine',energy:'power',depth:2.65,duration:1},
+    electricMine:{name:'电力采矿机',glyph:'电采',requires:'industrialAssembly',cost:{steel:2,copperIngot:1},kind:'mine',energy:'power',rank:5,depth:2.65,duration:1},
     generator:{name:'发电机',glyph:'发电',requires:'industrialGenerator',cost:{steel:2,copperIngot:1},kind:'source',product:'power',amount:32,duration:2},
     assembler:{name:'自动制造机',glyph:'制造',requires:'industrialAssembly',cost:{steel:2,copperIngot:1},kind:'craft',recipes:['powder','ammo','bulkAmmo','beltKit','pipeKit','cableKit'],energy:'power',duration:2},
     powerPipe:{name:'电力线缆',glyph:'电',requires:'industrialGenerator',cost:{cableKit:1},kind:'pipe',energy:'power'}
@@ -75,10 +75,10 @@
     availableEnergy(cell,kind){const network=this.networks.get(key(cell.x,cell.z));if(network?.energy!==kind)return 0;return network.sources.reduce((amount,n)=>amount+count(n.output,kind),0);}
     useEnergy(cell,kind,amount){if(this.availableEnergy(cell,kind)<amount)return false;const network=this.networks.get(key(cell.x,cell.z));for(const n of network.sources){const usage=Math.min(amount,count(n.output,kind));take(n.output,kind,usage);amount-=usage;if(!amount)break;}return true;}
     process(cell){const n=cell.structure,def=types[n.type];if(def.kind==='belt'||def.kind==='storage')return;
-      let cost=this.inputCost(n),product=null,ore=null;if(def.kind==='source')product={[def.product]:def.amount};else if(def.kind==='craft'){const recipe=recipes[n.recipe];if(recipe.requires&&!this.equipment[recipe.requires]){n.status='需要对应科技';return;}product=recipe.output;}else{ore=this.oreFor(cell);if(!ore){n.status='附近矿石已采尽';n.progress=0;return;}if(V.height(ore.x,ore.z)<=ore.y+.52)product={[ore.type]:ore.type==='crystal'?1:2};}
+      let cost=this.inputCost(n),product=null,ore=null;if(def.kind==='source')product={[def.product]:def.amount};else if(def.kind==='craft'){const recipe=recipes[n.recipe];if(recipe.requires&&!this.equipment[recipe.requires]){n.status='需要对应科技';return;}product=recipe.output;}else{ore=this.oreFor(cell);if(!ore){n.status='附近矿石已采尽';n.progress=0;return;}if(V.miningLayer(V.miningDepthAt(ore.x,ore.z,ore.y)).rank>def.rank){n.status='需要更高级采矿机';n.progress=0;return;}if(V.height(ore.x,ore.z)<=ore.y+.52)product={[ore.type]:ore.type==='crystal'?1:2};}
       if(cost&&!enough(n.input,cost)){n.status='等待原料';return;}if(product&&sum(n.output)+sum(product)>64){n.status='输出缓存已满';return;}if(n.energy&&this.availableEnergy(cell,n.energy)<1){n.status=cell.pipe!==n.energy?'需要接入管线':'等待动力';return;}
       if(++n.progress<def.duration){n.status='生产中';return;}n.progress=0;
-      if(ore&&!product){if(!V.digTerrain(this.world,ore.x,ore.z,def.depth)){n.status='矿层无法继续开挖';return;}this.options.terrain();for(const other of this.cells.values())if(Math.hypot(other.x*CELL-ore.x,other.z*CELL-ore.z)<12)this.rebuildVisual(other);}
+      if(ore&&!product){if(!V.digTerrain(this.world,ore.x,ore.z,def.depth,def.rank)){n.status='矿层无法继续开挖';return;}this.options.terrain();for(const other of this.cells.values())if(Math.hypot(other.x*CELL-ore.x,other.z*CELL-ore.z)<12)this.rebuildVisual(other);}
       else if(ore){ore.mined=true;ore.hits=Math.max(ore.hits,2);V.refreshMining(this.world);this.options.mined(ore.type);}
       if(n.energy)this.useEnergy(cell,n.energy,1);if(cost)transferCost(n.input,cost);if(product)for(const [item,amount] of Object.entries(product))add(n.output,item,amount);n.status=ore&&!product?'掘进中':'已完成一批';
     }
