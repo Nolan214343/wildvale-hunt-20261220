@@ -613,33 +613,65 @@ body[data-control-mode="mobile"][data-orientation="landscape"] #hud .status{widt
 @media(min-width:760px){#pause .settings-dialog.panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-items:start}#pause .settings-dialog> :not(.control-picker){grid-column:1/-1}#pause .settings-dialog .control-picker{margin:0;min-width:0;padding:9px;background:#1b2825;border:1px solid #7585774f;border-radius:4px}#pause .settings-dialog .control-options{gap:4px}#pause .settings-dialog .control-options button{flex-direction:column;gap:2px;font-size:12px;padding:5px 3px;min-height:54px}#pause .settings-dialog .control-picker .note{margin:4px 0}#pause .settings-dialog .settings-actions{margin-top:3px}}
 
 /* 荒野终端：实体保护壳、独立触摸屏、开机光迹与持握前景。 */
-#workshop{--tablet-rim:clamp(12px,1.55vw,20px);padding:0;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(ellipse at center,#101b1b22,#080d0eb0);isolation:isolate}
-#workshop .tablet-shell{position:relative;flex:none;width:min(1240px,calc(100vw - 80px));height:min(890px,calc(100dvh - 38px));min-width:0;min-height:0;padding:var(--tablet-rim);border:2px solid #414742;border-radius:22px;transform-origin:50% 78%;background:linear-gradient(155deg,#76746b 0%,#3b403d 2%,#242b29 11%,#414440 43%,#242a29 76%,#181e1d 98%);box-shadow:0 7px 0 #101514,0 10px 2px #323a35,0 24px 65px #000b,inset 0 1px 2px #a4a09565,inset 0 -5px 7px #1119;will-change:transform}
-#workshop .tablet-shell::before{content:"";position:absolute;inset:4px;border:1px solid #aba99a28;border-radius:18px;box-shadow:inset 0 0 0 2px #13191780;pointer-events:none}
+#workshop{--tablet-rim:clamp(12px,1.55vw,20px);padding:0;align-items:center;justify-content:center;overflow:hidden;background:transparent;isolation:isolate}
+#workshop .tablet-shell{position:relative;flex:none;width:min(1240px,calc(100vw - 80px));height:min(890px,calc(100dvh - 38px));min-width:0;min-height:0;padding:var(--tablet-rim);border:2px solid #414742;border-radius:22px;transform-origin:50% 78%;background:transparent;box-shadow:0 7px 0 #101514,0 10px 2px #323a35,0 15px 32px #0005,inset 0 1px 2px #a4a09565,inset 0 -5px 7px #1119;will-change:transform}
+/* 单独绘制金属边框，玻璃中央完全挖空，后方直接显示游戏画面。 */
+#workshop .tablet-shell::before{content:"";position:absolute;inset:0;padding:calc(var(--tablet-rim) + 1px);border:1px solid #aba99a60;border-radius:inherit;background:linear-gradient(155deg,#76746b 0%,#3b403d 2%,#242b29 11%,#414440 43%,#242a29 76%,#181e1d 98%);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;pointer-events:none}
 #workshop .tablet-shell::after{content:"";position:absolute;bottom:5px;left:50%;transform:translateX(-50%);width:clamp(35px,11vw,110px);height:4px;border-radius:2px;background:repeating-linear-gradient(90deg,#111716 0 3px,#71766b 3px 4px);opacity:.7;pointer-events:none}
-#workshop .tablet-shell>.workshop-dialog.panel{width:100%;height:100%;max-height:100%;position:relative;border:1px solid #0b1112;border-radius:7px;box-shadow:inset 0 0 0 1px #848c7d4d,inset 0 0 26px #0004,0 0 0 2px #121818;background:linear-gradient(145deg,#252d2b,#161d1e 78%);overflow:hidden}
+#workshop .tablet-shell>.workshop-dialog.panel{width:100%;height:100%;max-height:100%;position:relative;border:1px solid #0b1112;border-radius:7px;box-shadow:inset 0 0 0 1px #b0e0d454,inset 0 0 22px #10252155,0 0 0 2px #121818;background:linear-gradient(145deg,#203e3b64,#10282080 72%,#162c2b72);backdrop-filter:none;text-shadow:0 1px 3px #081410,0 0 5px #0c18178a;overflow:hidden}
 .tablet-lens,.tablet-led,.tablet-fastener{position:absolute;z-index:3;pointer-events:none}
 .tablet-lens{left:50%;top:5px;width:8px;height:8px;transform:translateX(-50%);border:1px solid #7d8881;border-radius:50%;background:radial-gradient(circle at 38% 32%,#789a9d 0 14%,#152d32 24%,#081011 60%);box-shadow:0 1px 0 #090d0c}
 .tablet-led{right:28px;top:6px;width:6px;height:6px;background:#9ad8b0;border-radius:1px;box-shadow:0 0 7px #94f0b67f}
 .tablet-fastener{width:7px;height:7px;background:radial-gradient(circle,#6f776b,#272f2b 73%);border-radius:50%;border:1px solid #131918;box-shadow:inset 0 1px #9b9b8970}
 .tablet-fastener::before{content:"";position:absolute;left:1px;right:1px;top:2px;height:1px;background:#111918;transform:rotate(-24deg)}
 .tablet-fastener-tl{top:6px;left:8px}.tablet-fastener-tr{top:6px;right:8px}.tablet-fastener-bl{bottom:6px;left:8px}.tablet-fastener-br{bottom:6px;right:8px}
-.tablet-screen-shutter{position:absolute;inset:var(--tablet-rim);z-index:2;opacity:0;border-radius:6px;background:#071312;overflow:hidden;pointer-events:none}
+.tablet-screen-shutter{position:absolute;inset:var(--tablet-rim);z-index:2;opacity:0;border-radius:6px;background:#0e25255c;overflow:hidden;pointer-events:none}
 .tablet-screen-shutter::after{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:#b3e6c4;box-shadow:0 0 18px 5px #90c2a3a0;opacity:0}
 .tablet-grip{--grip-width:clamp(105px,15vw,188px);position:absolute;z-index:4;bottom:-8%;width:var(--grip-width);height:clamp(165px,20vw,240px);background:var(--item-art) center bottom/contain no-repeat;filter:drop-shadow(0 5px 7px #0008);pointer-events:none}
 .tablet-grip-left{left:calc(var(--tablet-rim) + 11px - var(--grip-width));transform:rotate(-5deg)}.tablet-grip-right{right:calc(var(--tablet-rim) + 11px - var(--grip-width));transform:rotate(5deg)}
-#workshop.tablet-opening{animation:tablet-ambient-in 540ms both}
 #workshop.tablet-closing{animation:tablet-ambient-out 290ms both;pointer-events:none}
 #workshop.tablet-opening .tablet-screen-shutter{animation:tablet-wake 540ms both}
 #workshop.tablet-opening .tablet-screen-shutter::after{animation:tablet-scan 540ms both}
 #workshop.tablet-closing .tablet-screen-shutter{animation:tablet-sleep 290ms both}
 #workshop.tablet-closing .tablet-led{background:#7b6f58;box-shadow:none}
-@keyframes tablet-ambient-in{from{background-color:transparent}to{background-color:#101a1a22}}
 @keyframes tablet-ambient-out{from{opacity:1}to{opacity:0}}
-@keyframes tablet-wake{0%,42%{opacity:1;background:#071312}70%{opacity:.78;background:#142521}100%{opacity:0}}
+@keyframes tablet-wake{0%,42%{opacity:1;background:#102b2b70}70%{opacity:.55;background:#39716148}100%{opacity:0}}
 @keyframes tablet-scan{0%,46%{opacity:0;transform:translateY(0)}53%{opacity:.8}85%{opacity:.3;transform:translateY(70vh)}100%{opacity:0;transform:translateY(80vh)}}
-@keyframes tablet-sleep{0%{opacity:0}48%,100%{opacity:1;background:#071210}}
+@keyframes tablet-sleep{0%{opacity:0}48%,100%{opacity:1;background:#10282565}}
 @media(max-width:860px){#workshop{--tablet-rim:9px}#workshop .tablet-shell{width:calc(100vw - 18px);height:calc(100dvh - 18px);border-radius:14px}#workshop .tablet-shell::before{inset:3px;border-radius:10px}.tablet-grip{width:100px;height:150px;bottom:-4%}.tablet-grip-left{left:-78px}.tablet-grip-right{right:-78px}.tablet-lens{width:5px;height:5px;top:2px}.tablet-led{width:4px;height:4px;top:2px;right:18px}.tablet-fastener{width:4px;height:4px}.tablet-fastener::before{display:none}.tablet-fastener-tl,.tablet-fastener-tr{top:2px}.tablet-fastener-bl,.tablet-fastener-br{bottom:2px}#workshop .tablet-shell::after{bottom:2px;height:2px}}
 @media(max-height:520px) and (orientation:landscape){#workshop{--tablet-rim:6px}#workshop .tablet-shell{width:calc(100vw - 10px);height:calc(100dvh - 10px);border-radius:10px;border-width:1px}#workshop .tablet-shell::before{inset:2px;border-radius:8px}#workshop .tablet-shell>.workshop-dialog.panel{border-radius:4px;padding:6px 8px;gap:4px;max-height:100%;height:100%}body[data-control-mode="mobile"][data-orientation="landscape"] #workshop .tablet-shell>.workshop-dialog.panel{width:100%;height:100%;max-height:100%}.tablet-grip{width:83px;height:112px;bottom:-5%}.tablet-grip-left{left:-68px}.tablet-grip-right{right:-68px}.tablet-lens,.tablet-led{top:1px}.tablet-fastener{width:3px;height:3px}}
 @media(prefers-reduced-motion:reduce){#workshop.tablet-opening,#workshop.tablet-closing,#workshop .tablet-screen-shutter,#workshop .tablet-screen-shutter::after{animation:none!important}}
 @media(min-width:861px) and (min-height:521px){#workshop .tablet-shell{width:min(1240px,calc(100vw - 132px));height:min(890px,calc(100dvh - 70px))}}
+
+/* 透明终端：降低各级背景遮挡，保持图标、数量和操作文字的正常不透明度。 */
+#workshop .tablet-shell::before{inset:0;border-radius:inherit}
+#workshop .workshop-sidebar{background:#12292522;border-color:#b1d1ba42;scrollbar-color:#868e79aa transparent}
+#workshop .workshop-content{scrollbar-color:#868e79aa transparent}
+#workshop .workshop-tabs button,#workshop .owned-tools button{background:#19322ec2;border-color:#a9c9b45a;color:#eff3e7}
+#workshop .workshop-tabs button:hover{background:#36504bd9;color:#fff9e7}
+#workshop .workshop-tabs button[aria-pressed="true"],#workshop .owned-tools button[aria-pressed="true"]{background:#524630bf;color:#ffe5b1}
+#workshop .equipment-slot{background:#13262066;color:#e1ead9}
+#workshop .equipment-slot[data-owned="true"]{background:#38513a9c}
+#workshop .equipment-slot small{color:#d4dfcf}
+#workshop .inventory-filters input,#workshop .inventory-filters select,#workshop .material-detail{background:#132724af}
+#workshop .material-grid>div{background:#1b3b345e;border-color:#a6c2b056}
+#workshop .material-grid>div[data-owned="false"]{background:#182b294d;border-color:#a6c2b038}
+#workshop .material-grid>div[aria-pressed="true"],#workshop .material-grid>div:focus-visible{background:#564b3199}
+#workshop .material-grid>div[data-owned="false"] b{color:#d1d9d1;background:#152321b0}
+#workshop .progress-stock,#workshop #workshopLocation{background:#203e3466;color:#f2e1bf}
+#workshop .recipe{background:linear-gradient(145deg,#243d3570,#142b295c);border-color:#a6c6b453}
+#workshop .recipe[data-recipe-state="ready"]{background:linear-gradient(145deg,#4e503888,#1c342a70)}
+#workshop .recipe[data-recipe-state="locked"]{background:#172b2966}
+#workshop .recipe p,#workshop .cost-item{background:#142a24a3}
+#workshop .recipe button:disabled{background:#172a28bd;color:#dce5d8}
+#workshop .recipe[data-recipe-state="missing"] button:disabled{background:#442c2abb;color:#ffd0c5}
+#workshop .recipe button.equipped:disabled{background:#2e4a35c4;color:#dcf2c8}
+#workshop .recipe button:not(:disabled){text-shadow:none}
+#workshop .tech-stage{background:#20352b55;border-color:#a6c6b453}
+#workshop .tech-stage.tech-reached{background:#2c483461}
+#workshop .tech-stage.tech-current{background:linear-gradient(#57463088,#1c392e55)}
+#workshop .tech-stage .tech-node{background:#132b27a3;color:#e0ece0}
+#workshop .tech-stage li[data-state="ready"] .tech-node{background:#584c32b3;color:#ffe4b8}
+#workshop .tech-stage li[data-state="owned"] .tech-node{background:#35553bb0;color:#e4f2ce}
+#workshop .tech-stage .tech-node:hover{background:#57654abf;color:#fff6de}
+#workshop .tech-era-state,#workshop .tech-stage>button,#workshop #closeWorkshop{background:#203c34ca;color:#edf2de}
