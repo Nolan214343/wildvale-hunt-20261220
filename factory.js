@@ -7,7 +7,7 @@
   const dirs=[[0,1],[-1,0],[0,-1],[1,0]],arrows=['↑','→','↓','←'];
   const SHIELD_WIDTH=4,SHIELD_THICKNESS=.62,SHIELD_HEIGHT=3.4,REACTOR_RADIUS=18,REACTOR_COOLDOWN=5;
   const labels={wood:'木材',stone:'石块',copper:'铜矿',iron:'铁矿',crystal:'晶矿',sulfur:'硫磺',coal:'煤矿',copperIngot:'铜锭',ironIngot:'铁锭',steel:'钢材',powder:'火药',ammo:'子弹',beltKit:'传送带件',pipeKit:'管道件',cableKit:'线缆件',plantFeed:'草饲料',meatFeed:'肉食',sleepHerb:'眠羽草',sleepDart:'眠羽矢',saddle:'鞍具',steam:'蒸汽动力',power:'电能'};
-  Object.assign(labels,{crudeOil:'原油',lubricant:'润滑油',coolant:'冷却油',water:'水',ice:'冰块',heatCreature:'热能生物',captureCell:'捕捉罐',cookedMeat:'熟肉',ration:'口粮',nuclearOre:'辉核矿',wafer:'晶圆',chip:'芯片',sealedFuel:'核燃料盒'});
+  Object.assign(labels,{crudeOil:'原油',lubricant:'润滑油',coolant:'冷却油',water:'水',ice:'冰块',heatCreature:'热能生物',captureCell:'捕捉罐',cookedMeat:'熟肉',ration:'口粮',nuclearOre:'辉核矿',wafer:'晶圆',chip:'芯片',sealedFuel:'核燃料盒',depletedUranium:'贫铀'});
   const oreKinds=['copper','iron','crystal','sulfur','coal'];
   const solid=Object.keys(labels).filter(key=>key!=='steam'&&key!=='power');
   const types={
@@ -46,7 +46,7 @@
     beltKit:{name:'传送带件',cost:{copperIngot:1},output:{beltKit:6}},pipeKit:{name:'管道件',cost:{ironIngot:1},output:{pipeKit:6}},cableKit:{name:'线缆件',cost:{copperIngot:1},output:{cableKit:6},requires:'industrialGenerator'},
     lubricant:{name:'润滑油',cost:{crudeOil:1},output:{lubricant:6}},coolant:{name:'冷却油',cost:{crudeOil:1},output:{coolant:5}},ice:{name:'冰块',cost:{water:2},output:{ice:2}},
     wafer:{name:'晶圆',cost:{crystal:2},output:{wafer:3}},chip:{name:'芯片',cost:{wafer:1,copperIngot:1},output:{chip:2}},
-    sealedFuel:{name:'核燃料盒',cost:{nuclearOre:1,steel:1},output:{sealedFuel:2}}
+    sealedFuel:{name:'核燃料盒',cost:{nuclearOre:1,steel:1},output:{sealedFuel:2,depletedUranium:1}}
   };
   // 机器独立排热量、润滑需求与过热损伤；无运动件的光伏板无需润滑。
   const heatRatings={steamMine:3,boiler:5,smelter:5,electricMine:4,generator:4,assembler:2};

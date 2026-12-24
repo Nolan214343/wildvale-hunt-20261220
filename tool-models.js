@@ -62,6 +62,7 @@
   };
   // 建筑锤使用手持石锤模型，沿用锤击接触时刻与单手挥动。
   profiles.buildHammer={...profiles.steamHammer,weight:.65,support:null};
+  profiles.radiationDetector={rest:[-.15,.035,.015,-.17,-.12,-.16],weight:.42,impact:0,frames:[]};
   profiles.captureGun={...profiles.rifle,weight:.42,support:[-.12,.10,.46],frames:[[.07,0,.01,.06,.10,0,.025],[.19,-.01,.025,.09,.16,.025,.035],[.40,.035,-.03,.04,-.045,-.06,.07],[.75,.014,-.01,.02,0,.01,0]]};
   profiles.bronzePick={...profiles.copperPick,weight:.64,rest:[-.01,-.04,.01,.20,-.12,-.24]};
   profiles.diamondPick={rest:[.025,-.045,.02,.26,-.10,-.31],weight:.54,support:[0,.48,0],impact:.43,

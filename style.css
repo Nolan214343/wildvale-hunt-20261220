@@ -767,5 +767,10 @@ body[data-control-mode="mobile"][data-orientation="landscape"] .touch-controls .
 /* 只在有辐射或有累计剂量时显示提醒。 */
 #radiationStatus{margin-top:4px;padding-top:4px;border-top:1px solid #aebc8455;color:#d3d698;font-size:12px;font-variant-numeric:tabular-nums}
 #radiationStatus.danger{color:#ff9d76}
+#radiationDetectorStatus{display:flex;align-items:center;gap:5px;margin-top:4px;padding:3px 4px;font-size:12px;color:#b4e7b8;font-variant-numeric:tabular-nums;border:1px solid currentColor;border-radius:4px;background:#172622}
+#radiationDetectorStatus .ui-item-icon{width:16px;height:16px}
+#radiationDetectorStatus[data-level="trace"]{color:#f0d38b}
+#radiationDetectorStatus[data-level="alarm"]{color:#ffae72;background:#3d2b20}
+#radiationDetectorStatus[data-level="high"]{color:#ff8d82;background:#461f1e;font-weight:700}
 #workshop .radiation-suit-slot{min-width:0;max-width:none;padding:4px;font-size:11px;line-height:1.15}
 #workshop .radiation-suit-slot[aria-pressed="true"]{border-color:#b0c98f}

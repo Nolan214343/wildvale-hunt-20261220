@@ -123,6 +123,8 @@
   // 管线、传送带和发电机与其实体材料或同类设备共享对应图标。
   const aliases = {"bronzePick":"copperPick", "diamondPick":"pick", "diamondArmor":"armor", "rubyBlade":"ironSword", "fluoriteLamp":"lamp", "belt": "beltKit", "steamPipe": "pipeKit", "powerPipe": "cableKit", "generator": "industrialGenerator", "buildHammer": "steamHammer", "tent": "wood", "campfire": "torch", "woodCrate": "storage", "waterPipe":"pipeKit", "oilWell":"steamMine", "oilWellResearch":"steamMine", "refinery":"smelter", "waterPump":"steamEngine", "waterPumpResearch":"steamEngine", "refrigerator":"assembler", "refrigeration":"assembler", "solarPanel":"industrialGenerator", "solarMirror":"industrialGenerator", "solarResearch":"industrialGenerator", "thermalGenerator":"generator", "bioHeatResearch":"industrialGenerator", "captureGun":"steamDrill", "captureCell":"lantern", "insulatedSuit":"armor"};
   Object.assign(aliases,{nuclearOre:'fluorite',semiconductorResearch:'industrialAssembly',reactorResearch:'industrialGenerator',waferFab:'assembler',lithography:'industrialAssembly',chipAssembler:'assembler',fuelPacker:'steamPress',reactor:'industrialGenerator',radiationSuit:'armor',shieldWall:'stone'});
+  aliases.radiationDetector='lamp';
+  aliases.depletedUranium='steel';
   function get(key){
     if(!key)return undefined;
     const item=aliases[key]||key;return icons[item]||globalThis.WildvaleMaterialIcons.get(item)||globalThis.WildvaleNavigationIcons?.[item];

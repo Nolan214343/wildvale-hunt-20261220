@@ -29,7 +29,10 @@
   // 生存状态随玩家存档保存，环境温度与体温用热交换逐步趋近。
   let bodyTemperature=37,hunger=100,survivalDamageClock=0,iceCooling=0;
   let radiationDose=0,radiationRate=0,radiationRaw=0,radiationCheck=0,radiationDamageClock=0,radiationSuitWorn=false;
-  const survivalMaterials={crudeOil:'原油',lubricant:'润滑油',coolant:'冷却油',water:'水',ice:'冰块',heatCreature:'热能生物',captureCell:'捕捉罐',cookedMeat:'熟肉',ration:'口粮',wafer:'晶圆',chip:'芯片',sealedFuel:'核燃料盒'};
+  let detectorAlarmClock=0,detectorAlarmBuffer=null,detectorAlarmDecoding=false;
+  // 内嵌项目已有的 Kenney 金属碰撞录音，离线时也能发出报警短响。
+  const detectorAlarmClip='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';
+  const survivalMaterials={crudeOil:'原油',lubricant:'润滑油',coolant:'冷却油',water:'水',ice:'冰块',heatCreature:'热能生物',captureCell:'捕捉罐',cookedMeat:'熟肉',ration:'口粮',wafer:'晶圆',chip:'芯片',sealedFuel:'核燃料盒',depletedUranium:'贫铀'};
   const TAIL_BREAK_HITS=6,LEG_BREAK_HITS=5;
   const extraMineralKeys=Object.keys(V.extraMinerals);
   const materials={...Object.fromEntries(extraMineralKeys.map(name=>[name,0])),bone:0,sinew:0,leg:0,plate:0,horn:0,hornHide:0,spine:0,crocScale:0,copper:0,iron:0,crystal:0,silver:0,amethyst:0,glowShell:0,caveClaw:0,starCrystal:0,aquamarine:0,obsidian:0,firestone:0,batMembrane:0,fishScale:0,lavaScale:0,sulfur:0,powder:0,ammo:0,coal:0,copperIngot:0,ironIngot:0,steam:0,steel:0,power:0,beltKit:0,pipeKit:0,cableKit:0,plantFeed:0,meatFeed:0,sleepHerb:0,sleepDart:0,saddle:0,wood:0,stone:0};
@@ -37,7 +40,7 @@
   const mineralGear=['bronzePick','fluoriteLamp','rubyBlade','diamondPick','diamondArmor'];
   for(const key of mineralGear)equipment[key]=false;
   for(const key of Object.keys(survivalMaterials))materials[key]=0;
-  const survivalGear=['insulatedSuit','oilWellResearch','waterPumpResearch','refrigeration','solarResearch','bioHeatResearch','captureGun','semiconductorResearch','reactorResearch','radiationSuit'];
+  const survivalGear=['insulatedSuit','oilWellResearch','waterPumpResearch','refrigeration','solarResearch','bioHeatResearch','captureGun','semiconductorResearch','reactorResearch','radiationSuit','radiationDetector'];
   for(const key of survivalGear)equipment[key]=false;
   let tool='hand',miningMode='down',ropeClimb=null,lavaBurnCooldown=.8,workshopTab='camp',shotTrace,shotLife=0,factory;
   const durabilityMax={basicBlade:80,basicPick:100,stoneAxe:100,buildHammer:160,blade:180,pick:240,copperPick:180,copperAxe:180,copperSword:160,ironSword:260,ironAxe:260,spear:220,pistol:220,rifle:300,steamDrill:400,steamHammer:360,electricDrill:500,repeater:500,sleepBow:140,harness:240,armor:220,boots:240,bracers:220,torch:300,lantern:900,lamp:1200};
@@ -74,7 +77,7 @@
   }
   const workshopViews={camp:['背包','制作','backpack'],repair:['维修','维修','buildHammer'],tech:['科技树','科技','industrialAge'],copper:['铜锻炉','铜锻','copperFurnace'],weapon:['武器台','武器','weaponBench'],gun:['枪械台','枪械','gunBench'],steam:['蒸汽工坊','蒸汽','steamEngine'],industry:['工业工坊','工业','industrialAssembly'],petgear:['宠物装备','兽装','rockSaddle']};
   const toolNames={blade:'猎刃',pick:'矿镐',stoneAxe:'石斧',buildHammer:'建筑锤',copperPick:'铜镐',copperAxe:'铜斧',copperSword:'铜刃',ironSword:'铁制猎刀',ironAxe:'铁斧',spear:'铁矛',pistol:'猎铳',rifle:'长管猎枪',steamDrill:'蒸汽钻',steamHammer:'蒸汽冲锤',electricDrill:'电钻',repeater:'连发猎枪',sleepBow:'安眠弩',hand:'空手'};
-  Object.assign(toolNames,{bronzePick:'青铜镐',rubyBlade:'红宝石猎刃',diamondPick:'钻石镐',captureGun:'热能捕捉枪'});
+  Object.assign(toolNames,{bronzePick:'青铜镐',rubyBlade:'红宝石猎刃',diamondPick:'钻石镐',captureGun:'热能捕捉枪',radiationDetector:'辐射探测器'});
   const handChop={damage:1,cooldown:1.10,cost:9};
   const axes={stoneAxe:{damage:3,cooldown:.75,cost:8},copperAxe:{damage:4,cooldown:.60,cost:7},ironAxe:{damage:6,cooldown:.48,cost:6}};
   const firearms={pistol:{damage:23,range:24,cooldown:.8},rifle:{damage:38,range:40,cooldown:1.45},repeater:{damage:28,range:38,cooldown:.45},sleepBow:{damage:0,range:28,cooldown:1,ammo:'sleepDart',sedative:36},captureGun:{damage:0,range:17,cooldown:1.15,ammo:'captureCell',capture:true}};
@@ -186,10 +189,11 @@
     captureCell:{name:'捕捉罐',cost:{ironIngot:1,crystal:1},station:'industrialAssembly',requires:'bioHeatResearch',output:{captureCell:3},description:'捕捉枪的可消耗收容罐'},
     semiconductorResearch:{name:'半导体工艺',cost:{steel:2,copperIngot:2,crystal:3},station:'industrialAssembly',requires:'industrialGenerator',description:'晶圆加工机把晶矿制成晶圆。光刻机消耗晶圆和铜锭生产芯片，可用芯片建造智能制造机。'},
     radiationSuit:{name:'防辐射服',cost:{steel:2,copperIngot:1,plantFeed:3,crystal:1},station:'industrialAssembly',description:'制作后自动穿上。在背包可穿脱。可大幅减弱辐射，开采辉核矿时必须穿戴。'},
-    reactorResearch:{name:'辉核发电',cost:{steel:4,chip:2,nuclearOre:1},station:'industrialAssembly',requires:'semiconductorResearch',description:'解锁辉核反应堆与防辐射墙。反应堆运行时会产生辐射，断水停机后辐射逐渐减弱。'}
+    reactorResearch:{name:'辉核发电',cost:{steel:4,chip:2,nuclearOre:1},station:'industrialAssembly',requires:'semiconductorResearch',description:'解锁辉核反应堆与防辐射墙。反应堆运行时会产生辐射，断水停机后辐射逐渐减弱。'},
+    radiationDetector:{name:'辐射探测器',cost:{depletedUranium:1,chip:1,steel:2},station:'industrialAssembly',requires:'reactorResearch',tool:true,description:'持握时检测附近环境辐射。贫铀来自核燃料封装机。'}
   };
   for(const [key,recipe] of Object.entries(survivalRecipes)){recipe.button='craftSurvival-'+key;recipes[key]=recipe;}
-  techEras[1].nodes.push('insulatedSuit');techEras[2].nodes.push('oilWellResearch','waterPumpResearch');techEras[3].nodes.push('refrigeration','solarResearch','bioHeatResearch','captureGun','semiconductorResearch','radiationSuit','reactorResearch');
+  techEras[1].nodes.push('insulatedSuit');techEras[2].nodes.push('oilWellResearch','waterPumpResearch');techEras[3].nodes.push('refrigeration','solarResearch','bioHeatResearch','captureGun','semiconductorResearch','radiationSuit','reactorResearch','radiationDetector');
   durabilityMax.captureGun=260;
   const petGearCatalog={
     rockSaddle:{species:'rock',slot:'saddle',name:'岩脊矿旅鞍',description:'允许骑乘，骑乘速度提高 15%，载货容量增加 20%。',cost:{sinew:1,copperIngot:2},station:'copperFurnace',rideSpeed:1.15,capacity:1.2},
@@ -1133,6 +1137,9 @@
   function buildSurvivalUI(){
     const hud=$('hpNum').closest('.vital').parentElement,stats=document.createElement('div');stats.className='survival-vitals';stats.innerHTML='<span id="bodyTemperature" title="体温">🌡 37.0℃</span><span id="hungerStatus" title="饱食度">🍖 100%</span>';hud.append(stats);
     const radiation=document.createElement('div');radiation.id='radiationStatus';radiation.className='hidden';radiation.title='累计辐射剂量';hud.append(radiation);
+    const detector=document.createElement('div');detector.id='radiationDetectorStatus';detector.className='hidden';detector.title='当前位置的环境辐射强度（游戏单位每秒）';
+    const detectorIcon=itemIcon('radiationDetector'),reading=document.createElement('b'),alert=document.createElement('span');
+    reading.id='detectorReading';alert.id='detectorAlert';alert.setAttribute('role','status');detector.append(detectorIcon,reading,alert);hud.append(detector);
     const grid=$('materialList').querySelector('.material-grid');
     for(const [key,name] of Object.entries(survivalMaterials)){const row=document.createElement('div');row.innerHTML=`<span class="material-symbol ${key==='ice'||key==='water'?'crystal-symbol':'coal-symbol'}"></span><span>${name}</span><b id="mat${key[0].toUpperCase()+key.slice(1)}">0</b><small>生存及工业</small>`;grid.append(row);}
     const starter=document.querySelector('.starter-section .recipe-grid');const actions=document.createElement('article');actions.className='recipe survival-actions';actions.innerHTML='<h4>补给</h4><div class="survival-buttons"><button type="button" id="eatSurvival">进食</button><button type="button" id="drinkSurvival">取水</button><button type="button" id="coolSurvival">用冰</button></div>';starter.append(actions);
@@ -1162,7 +1169,7 @@
     $('openFactory').textContent='建造';$('openFactory').prepend(itemIcon('buildHammer'));$('openPets').prepend(itemIcon('pet'));
   }
   const rawInventoryMaterials=new Set([...extraMineralKeys,'wood','stone','copper','iron','crystal','silver','amethyst','starCrystal','aquamarine','obsidian','firestone','sulfur','coal','plantFeed','sleepHerb']);
-  const processedInventoryMaterials=new Set(['powder','ammo','copperIngot','ironIngot','steam','steel','power','beltKit','pipeKit','cableKit','sleepDart','saddle','medicine']);
+  const processedInventoryMaterials=new Set(['powder','ammo','copperIngot','ironIngot','steam','steel','power','beltKit','pipeKit','cableKit','sleepDart','saddle','medicine','depletedUranium']);
   let selectedInventoryMaterial=null;
   function updateMaterialDetail(row=null){
     if(selectedInventoryMaterial)selectedInventoryMaterial.setAttribute('aria-pressed','false');
@@ -1573,7 +1580,7 @@
   function toolActionDuration(kind){return kind==='tree'?(axes[tool]||handChop).cooldown:miningActive()&&!attached?miningStats().cooldown:firearms[tool]&&!attached?firearms[tool].cooldown:tool==='steamHammer'?.85:tool==='spear'?.74:.53;}
   function playToolMotion(kind){if(resolvingToolImpact)return;firstPersonAction={tool,kind,elapsed:0,duration:attackCooldown||toolActionDuration(kind),pending:false,attached};}
   function requestToolAttack(){
-    if(boat.boarded||ignition)return;
+    if(boat.boarded||ignition||tool==='radiationDetector')return;
     if(firstPersonAction?.pending)return;
     if(!viewTools.visible||firearms[tool]||attached||ridingBeast||ropeClimb||attackCooldown>0||dodge>0){attack();return;}
     const kind=toolActionKind(),duration=toolActionDuration(kind),fraction=WildvaleTools.impactFraction(tool);
@@ -1593,7 +1600,7 @@
     }
     if(action.elapsed>=action.duration)firstPersonAction=null;
   }
-  function attack(){const name=tool,key=durableKey(name),before=attackCooldown,riding=!!ridingBeast,climbing=attached;performAttack();if(!riding&&!firearms[name]&&name!=='hand'&&before<=0&&attackCooldown>0){wearEquipment(key);if(climbing)wearEquipment('bracers');}}
+  function attack(){if(tool==='radiationDetector')return;const name=tool,key=durableKey(name),before=attackCooldown,riding=!!ridingBeast,climbing=attached;performAttack();if(!riding&&!firearms[name]&&name!=='hand'&&before<=0&&attackCooldown>0){wearEquipment(key);if(climbing)wearEquipment('bracers');}}
   function performAttack(){if(boat.boarded||ropeClimb)return;if(tool==='buildHammer'){demolishWithHammer();return;}if(attached&&tool==='hand'){say('需要制作猎刃才能割伤巨兽',1.5);return;}if(ridingBeast){if(ridingBeast.species.mobility==='dive'&&tool==='sleepBow')fireWeapon();else mountedAttack();return;}if(tool==='hand'&&!attached){if(resolvingToolImpact?firstPersonAction?.kind==='tree':treeTarget()){chopNearbyTree();return;}digPick();return;}if(miningActive()&&!attached){digPick();return;}if(axes[tool]&&!attached&&!underRoof()&&chopNearbyTree())return;if(firearms[tool]&&!attached){fireWeapon();return;}if(attackCooldown>0||dodge>0||stamina<7)return;if(tool==='steamHammer'&&!attached){if(!materials.steam){say('蒸汽动力不足',1.3);return;}materials.steam--;}attackCooldown=tool==='steamHammer'?.85:tool==='spear'?.74:.53;attackAnimation=.34;playToolMotion(attached?'climb':'swing');stamina=Math.max(0,stamina-(attached?10:7));sound(215,.1,.07);const bonus=trophies*2+(tool==='steamHammer'?18:tool==='rubyBlade'?16:tool==='ironSword'?12:tool==='spear'?8:tool==='copperSword'?4:equipment.blade?6:0);if(underRoof()){attackCaveAnimal(bonus);return;}if(attached&&!isDead()){const wound=registerCut(sampleClimbSurface());damageBeast(18+Math.min(wound.hits-1,3)*4+bonus+(equipment.bracers?5:0),wound,true);shake=Math.max(shake,.17);sound(320,.12,.1);}else{const prior=beast;let contact=groundContact()||downedContact();if(!contact){for(const other of beasts){if(other===prior||!living(other)||owned(other)||distance(other.root.position,hunter.root.position)>12)continue;beast=other;contact=groundContact()||downedContact();if(contact)break;}if(!contact)beast=prior;}if(contact){const wound=registerCut(contact),amount=typeof woundRegion(wound.parent)==='number'?11:18+Math.min(wound.hits-1,3)*4;damageBeast(amount+bonus,wound);shake=Math.max(shake,.12);sound(115,.13,.11);}else{const pos=hunter.root.position,prey=world.wildlife.filter(a=>a.alive&&!owned(a)&&distance(a.root.position,pos)<2.75).sort((a,b)=>petDistance(a)-petDistance(b))[0],wild=fauna.nearby(pos,tool==='spear'?4:2.75);if(wild&&(!prey||distance(pos,wild.root.position)<petDistance(prey))){fauna.damage(wild,18+bonus);meleeImpact();say(wild.alive?`${wild.def.name} −${18+bonus}`:`${wild.def.name}倒下了，可采集`,1.8);}else if(prey){hurtPrey(prey,18+bonus);meleeImpact();}}}}
   function hurt(amount,kind){const armor=kind==='radiation'?null:wornArmor();amount=Math.round(amount*(armor==='diamondArmor' ? .60 : armor ? .75 : 1));if(armor)wearEquipment(armor,Math.max(1,Math.ceil(amount/8)));hp=Math.max(0,hp-amount);shake=.42;say(`${kind==='radiation'?'受到辐射伤害':'受到重创'} −${amount}`,1.5);sound(60,.28,.13);if(hp<=0){boat.boarded=false;boat.speed=0;ropeClimb=null;if(ridingBeast)dismountPet(false,true);detach(false);teleport(camp.x+1,camp.z+5);hp=100;stamina=100;bodyTemperature=37;resetRadiation();hunger=Math.max(55,hunger);iceCooling=0;for(const creature of beasts)creature.playerAggro=0;say(world.frontierStart?'已回到出生点':'被营地猎人救回，重新准备后再战',3.8);}}
   function useMedicine(){if(medicine<=0){say('没有夕霞草，可在野外采集。');return;}if(hp>=100){say('生命已满',1);return;}medicine--;hp=Math.min(100,hp+36);sound(550,.2,.08);say('夕霞草 · 恢复生命',2);}
@@ -2282,11 +2289,25 @@
     if(hunger<=0){hurt(2);say('饥饿',1.5);}
     if(hunger<20)stamina=Math.min(stamina,70);
   }
-  function resetRadiation(dose=0){radiationDose=dose;radiationRaw=radiationRate=radiationCheck=radiationDamageClock=0;}
+  function resetRadiation(dose=0){radiationDose=dose;radiationRaw=radiationRate=radiationCheck=radiationDamageClock=detectorAlarmClock=0;}
+  function detectorLevel(){return radiationRaw>=4?'high':radiationRaw>=.2?'alarm':radiationRaw>=.01?'trace':'clear';}
+  function playDetectorAlarm(){
+    if(document.hidden||menu!=='play'||tool!=='radiationDetector'||radiationRaw<.2||audioContext?.state!=='running')return;
+    if(!detectorAlarmBuffer){
+      if(detectorAlarmDecoding)return;
+      detectorAlarmDecoding=true;
+      const bytes=Uint8Array.from(atob(detectorAlarmClip),char=>char.charCodeAt(0));
+      audioContext.decodeAudioData(bytes.buffer).then(buffer=>{detectorAlarmBuffer=buffer;playDetectorAlarm();}).catch(()=>{});
+      return;
+    }
+    const source=audioContext.createBufferSource(),gain=audioContext.createGain();
+    source.buffer=detectorAlarmBuffer;source.playbackRate.value=1.5;gain.gain.value=.16;
+    source.connect(gain).connect(audioContext.destination);
+    source.onended=()=>{source.disconnect();gain.disconnect();};source.start();
+  }
   function measureRadiation(){
     const pos=hunter.root.position;
-    if(!underRoof())return factory.radiationAt({x:pos.x,y:pos.y+.95,z:pos.z});
-    const room=playerCave()?.natural;let rate=0;
+    const room=playerCave()?.natural;let rate=underRoof()?0:factory.radiationAt({x:pos.x,y:pos.y+.95,z:pos.z});
     if(room===undefined)return rate;
     for(const ore of world.mining.cavernOres){
       if(ore.type!=='nuclearOre'||ore.mined||!ore.visual.visible||ore.cavern!==room)continue;
@@ -2297,6 +2318,11 @@
   }
   function updateRadiation(dt){
     radiationCheck-=dt;if(radiationCheck<=0){radiationRaw=measureRadiation();radiationCheck=.20;}
+    if(tool!=='radiationDetector'||radiationRaw<.2)detectorAlarmClock=0;
+    else{
+      detectorAlarmClock-=dt;
+      if(detectorAlarmClock<=0){playDetectorAlarm();detectorAlarmClock=mix(1.8,.46,clamp(radiationRaw/9,0,1));}
+    }
     if(hasRadiationSuit()&&radiationRaw>0)wearEquipment('radiationSuit',radiationRaw*dt*.08);
     radiationRate=radiationRaw*(hasRadiationSuit()?.08:1);
     radiationDose=clamp(radiationDose+(radiationRate>.1?radiationRate:-4)*dt,0,100);
@@ -2305,6 +2331,19 @@
     if(radiationDamageClock>=2){radiationDamageClock=0;hurt(4+Math.floor((radiationDose-40)/15),'radiation');}
   }
   function updateRadiationHud(){
+    const detector=$('radiationDetectorStatus');
+    if(detector){
+      const scanning=tool==='radiationDetector';show('radiationDetectorStatus',scanning);
+      if(scanning){
+        const level=detectorLevel(),reading=$('detectorReading'),value=`${radiationRaw.toFixed(2)} /秒`;
+        if(reading.textContent!==value)reading.textContent=value;
+        if(detector.dataset.level!==level){
+          detector.dataset.level=level;
+          $('detectorAlert').textContent={clear:'无读数',trace:'微量',alarm:'辐射警报',high:'高辐射'}[level];
+          hunter.radiationDetector.getObjectByName('探测器指示灯').material.color.setHex({clear:0x9bdf9d,trace:0xf0d38b,alarm:0xff914d,high:0xff645e}[level]);
+        }
+      }
+    }
     const meter=$('radiationStatus');if(!meter)return;
     const visible=radiationRaw>.1||radiationDose>=1;show('radiationStatus',visible);if(!visible)return;
     const text=`☢ 辐射 ${Math.ceil(radiationDose)}%${hasRadiationSuit()?' · 防护中':''}`;
