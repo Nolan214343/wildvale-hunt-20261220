@@ -424,6 +424,10 @@ body[data-control-mode="mobile"][data-orientation="landscape"] #workshop .worksh
 
 /* 写实道具图集共用背包、工坊、科技树及游戏内状态界面。 */
 .ui-item-icon{display:inline-block;flex:none;width:32px;height:32px;background-image:var(--item-art);background-position:center;background-size:contain;background-repeat:no-repeat;filter:drop-shadow(0 2px 2px #090c0bb0);vertical-align:middle}
+.ui-item-icon[data-icon-key="bronzePick"]{filter:hue-rotate(16deg) saturate(.85) drop-shadow(0 2px 2px #090c0bb0)}
+.ui-item-icon:is([data-icon-key="diamondPick"],[data-icon-key="diamondArmor"]){filter:sepia(.36) hue-rotate(152deg) saturate(1.32) brightness(1.2) drop-shadow(0 2px 2px #090c0bb0)}
+.ui-item-icon[data-icon-key="rubyBlade"]{filter:sepia(.4) hue-rotate(304deg) saturate(1.72) drop-shadow(0 2px 2px #090c0bb0)}
+.ui-item-icon[data-icon-key="fluoriteLamp"]{filter:hue-rotate(76deg) saturate(1.4) drop-shadow(0 2px 2px #090c0bb0)}
 #workshop .workshop-tabs button{display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 8px;min-height:40px}
 #workshop .workshop-tabs .ui-item-icon{width:25px;height:25px}
 #workshop .owned-tools{max-height:106px;gap:5px}
@@ -759,3 +763,9 @@ body[data-control-mode="mobile"][data-orientation="landscape"] .touch-controls .
 
 .touch-controls .touch-refuel-light{position:absolute;left:calc(var(--edge-left) + var(--touch-size) + 7px);bottom:calc(var(--edge-bottom) + var(--stick-size) + 2 * var(--touch-size) + 25px);border-radius:50%}
 body[data-control-mode="mobile"][data-orientation="landscape"] .touch-controls .touch-refuel-light{left:calc(var(--edge-left) + 3 * (var(--touch-size) + 7px));bottom:calc(var(--edge-bottom) + var(--stick-size) + 9px)}
+
+/* 只在有辐射或有累计剂量时显示提醒。 */
+#radiationStatus{margin-top:4px;padding-top:4px;border-top:1px solid #aebc8455;color:#d3d698;font-size:12px;font-variant-numeric:tabular-nums}
+#radiationStatus.danger{color:#ff9d76}
+#workshop .radiation-suit-slot{min-width:0;max-width:none;padding:4px;font-size:11px;line-height:1.15}
+#workshop .radiation-suit-slot[aria-pressed="true"]{border-color:#b0c98f}

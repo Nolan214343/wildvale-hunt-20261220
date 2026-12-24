@@ -15,6 +15,7 @@
   const regionalMaterials=new Set([...regionalGiants.flatMap(s=>[s.partMaterial,s.lootMaterial]),...Object.keys(V.marineResources),...V.caveBosses.map(s=>s.loot)]);
   const partKeysFor=id=>speciesById(id)?.partKeys||(id==='horn'?['hornRight','hornLeft']:id==='croc'?['frontSpine','rearSpine']:[]);
 
+  const boat=new WildvaleBoat();
   const observedSpecies=new Set();
   const GROW_SECONDS=220,GESTATION_SECONDS=42,BREED_COOLDOWN=95;
   let nextCreatureId=1;
@@ -27,22 +28,31 @@
   let weatherVisual;
   // 生存状态随玩家存档保存，环境温度与体温用热交换逐步趋近。
   let bodyTemperature=37,hunger=100,survivalDamageClock=0,iceCooling=0;
-  const survivalMaterials={crudeOil:'原油',lubricant:'润滑油',coolant:'冷却油',water:'水',ice:'冰块',heatCreature:'热能生物',captureCell:'捕捉罐',cookedMeat:'熟肉',ration:'口粮'};
+  let radiationDose=0,radiationRate=0,radiationRaw=0,radiationCheck=0,radiationDamageClock=0,radiationSuitWorn=false;
+  const survivalMaterials={crudeOil:'原油',lubricant:'润滑油',coolant:'冷却油',water:'水',ice:'冰块',heatCreature:'热能生物',captureCell:'捕捉罐',cookedMeat:'熟肉',ration:'口粮',wafer:'晶圆',chip:'芯片',sealedFuel:'核燃料盒'};
   const TAIL_BREAK_HITS=6,LEG_BREAK_HITS=5;
-  const materials={bone:0,sinew:0,leg:0,plate:0,horn:0,hornHide:0,spine:0,crocScale:0,copper:0,iron:0,crystal:0,silver:0,amethyst:0,glowShell:0,caveClaw:0,starCrystal:0,aquamarine:0,obsidian:0,firestone:0,batMembrane:0,fishScale:0,lavaScale:0,sulfur:0,powder:0,ammo:0,coal:0,copperIngot:0,ironIngot:0,steam:0,steel:0,power:0,beltKit:0,pipeKit:0,cableKit:0,plantFeed:0,meatFeed:0,sleepHerb:0,sleepDart:0,saddle:0,wood:0,stone:0};
+  const extraMineralKeys=Object.keys(V.extraMinerals);
+  const materials={...Object.fromEntries(extraMineralKeys.map(name=>[name,0])),bone:0,sinew:0,leg:0,plate:0,horn:0,hornHide:0,spine:0,crocScale:0,copper:0,iron:0,crystal:0,silver:0,amethyst:0,glowShell:0,caveClaw:0,starCrystal:0,aquamarine:0,obsidian:0,firestone:0,batMembrane:0,fishScale:0,lavaScale:0,sulfur:0,powder:0,ammo:0,coal:0,copperIngot:0,ironIngot:0,steam:0,steel:0,power:0,beltKit:0,pipeKit:0,cableKit:0,plantFeed:0,meatFeed:0,sleepHerb:0,sleepDart:0,saddle:0,wood:0,stone:0};
   const equipment={torch:false,lantern:false,basicBlade:false,basicPick:false,buildHammer:false,blade:false,harness:false,armor:false,boots:false,bracers:false,pick:false,lamp:false,ironAge:false,weaponBench:false,gunBench:false,ironSword:false,spear:false,pistol:false,rifle:false,copperAge:false,copperFurnace:false,copperPick:false,copperSword:false,ironFurnace:false,steamEngine:false,steamPress:false,steamDrill:false,steamHammer:false,industrialAssembly:false,industrialGenerator:false,electricDrill:false,repeater:false,sleepBow:false,stoneAxe:false,copperAxe:false,ironAxe:false};
+  const mineralGear=['bronzePick','fluoriteLamp','rubyBlade','diamondPick','diamondArmor'];
+  for(const key of mineralGear)equipment[key]=false;
   for(const key of Object.keys(survivalMaterials))materials[key]=0;
-  const survivalGear=['insulatedSuit','oilWellResearch','waterPumpResearch','refrigeration','solarResearch','bioHeatResearch','captureGun'];
+  const survivalGear=['insulatedSuit','oilWellResearch','waterPumpResearch','refrigeration','solarResearch','bioHeatResearch','captureGun','semiconductorResearch','reactorResearch','radiationSuit'];
   for(const key of survivalGear)equipment[key]=false;
   let tool='hand',miningMode='down',ropeClimb=null,lavaBurnCooldown=.8,workshopTab='camp',shotTrace,shotLife=0,factory;
   const durabilityMax={basicBlade:80,basicPick:100,stoneAxe:100,buildHammer:160,blade:180,pick:240,copperPick:180,copperAxe:180,copperSword:160,ironSword:260,ironAxe:260,spear:220,pistol:220,rifle:300,steamDrill:400,steamHammer:360,electricDrill:500,repeater:500,sleepBow:140,harness:240,armor:220,boots:240,bracers:220,torch:300,lantern:900,lamp:1200};
+  Object.assign(durabilityMax,{bronzePick:250,fluoriteLamp:1800,rubyBlade:360,diamondPick:680,diamondArmor:520,radiationSuit:240});
+  const wornArmor=()=>equipment.diamondArmor?'diamondArmor':equipment.armor?'armor':null;
+  const wornMineLamp=()=>equipment.fluoriteLamp?'fluoriteLamp':equipment.lamp?'lamp':null;
   let durability={},quickBar=Array(5).fill(null),quickSlot=0,quickSignature='';
   const durableKey=name=>name==='blade'?(equipment.blade?'blade':'basicBlade'):name==='pick'?(equipment.pick?'pick':'basicPick'):name;
   const condition=name=>{const key=durableKey(name),max=durabilityMax[key];return max?Math.max(0,Math.min(1,(durability[key]??max)/max)):1;};
+  const hasRadiationSuit=()=>equipment.radiationSuit&&radiationSuitWorn&&condition('radiationSuit')>0;
+  const needsRadiationSuit=ore=>ore?.type==='nuclearOre'&&!hasRadiationSuit();
   const quickAvailable=name=>name==='torch'||name==='lantern'?!!equipment[name]:name!=='hand'&&toolAvailable(name);
   function assignQuick(name){if(!quickAvailable(name))return;const existing=quickBar.indexOf(name);if(existing>=0){quickSlot=existing;return;}const empty=quickBar.findIndex(value=>!quickAvailable(value));quickSlot=empty>=0?empty:quickSlot;quickBar[quickSlot]=name;}
   function wearEquipment(key,amount=1){if(!equipment[key]||!durabilityMax[key])return;durability[key]=Math.max(0,(durability[key]??durabilityMax[key])-amount);if(durability[key]>0)return;
-    if(key==='torch'||key==='lantern'){if(key==='torch'){torchLit=false;torchHeld=true;ignition=null;}else{lanternLit=false;lanternHeld=true;}say(key==='torch'?'火把已燃尽 · 添加木材':'提灯燃料耗尽 · 添加晶矿',1.8);}else{equipment[key]=false;say(`${recipes[key]?.name||key} 已损坏`,2);}
+    if(key==='torch'||key==='lantern'){if(key==='torch'){torchLit=false;torchHeld=true;ignition=null;}else{lanternLit=false;lanternHeld=true;}say(key==='torch'?'火把已燃尽 · 添加木材':'提灯燃料耗尽 · 添加晶矿',1.8);}else{equipment[key]=false;if(key==='radiationSuit')radiationSuitWorn=false;say(`${recipes[key]?.name||key} 已损坏`,2);}
     applyEquipment();saveWorld();
   }
   function selectQuick(index){if(index<0||index>=quickBar.length||!canPocketCraft())return;const name=quickBar[index];quickSlot=index;if(!quickAvailable(name)){equipTool('hand');saveWorld();return;}if(name==='torch'||name==='lantern'){equipTool('hand');if(name==='torch'&&!torchLit)toggleTorch();if(name==='lantern'&&!lanternLit)toggleLantern();}else equipTool(name);saveWorld();}
@@ -64,12 +74,15 @@
   }
   const workshopViews={camp:['背包','制作','backpack'],repair:['维修','维修','buildHammer'],tech:['科技树','科技','industrialAge'],copper:['铜锻炉','铜锻','copperFurnace'],weapon:['武器台','武器','weaponBench'],gun:['枪械台','枪械','gunBench'],steam:['蒸汽工坊','蒸汽','steamEngine'],industry:['工业工坊','工业','industrialAssembly'],petgear:['宠物装备','兽装','rockSaddle']};
   const toolNames={blade:'猎刃',pick:'矿镐',stoneAxe:'石斧',buildHammer:'建筑锤',copperPick:'铜镐',copperAxe:'铜斧',copperSword:'铜刃',ironSword:'铁制猎刀',ironAxe:'铁斧',spear:'铁矛',pistol:'猎铳',rifle:'长管猎枪',steamDrill:'蒸汽钻',steamHammer:'蒸汽冲锤',electricDrill:'电钻',repeater:'连发猎枪',sleepBow:'安眠弩',hand:'空手'};
-  toolNames.captureGun='热能捕捉枪';
+  Object.assign(toolNames,{bronzePick:'青铜镐',rubyBlade:'红宝石猎刃',diamondPick:'钻石镐',captureGun:'热能捕捉枪'});
   const handChop={damage:1,cooldown:1.10,cost:9};
   const axes={stoneAxe:{damage:3,cooldown:.75,cost:8},copperAxe:{damage:4,cooldown:.60,cost:7},ironAxe:{damage:6,cooldown:.48,cost:6}};
   const firearms={pistol:{damage:23,range:24,cooldown:.8},rifle:{damage:38,range:40,cooldown:1.45},repeater:{damage:28,range:38,cooldown:.45},sleepBow:{damage:0,range:28,cooldown:1,ammo:'sleepDart',sedative:36},captureGun:{damage:0,range:17,cooldown:1.15,ammo:'captureCell',capture:true}};
   const miningTools={pick:{model:'pickaxe'},hand:{rank:0,depth:.10,cooldown:.96,cost:8,hand:true,range:3.45,oreHits:8,shaftStep:.35},copperPick:{rank:2,depth:1.1,fast:false,cooldown:.36,cost:6},steamDrill:{rank:4,depth:2,fast:true,cooldown:.28,cost:4,fuel:'steam'},electricDrill:{rank:5,depth:2.65,fast:true,cooldown:.18,cost:3,fuel:'power'}};
-  const miningActive=()=>Object.hasOwn(miningTools,tool),miningStats=()=>tool==='pick'?{rank:equipment.pick?3:1,depth:equipment.pick?1.35:.85,fast:equipment.pick,cooldown:.42,cost:7}:miningTools[tool];
+  miningTools.bronzePick={rank:2,depth:1.35,cooldown:.36,cost:6};
+  miningTools.diamondPick={rank:5,depth:2.25,cooldown:.46,cost:6,fast:true,shaftStep:4.6};
+  const miningActive=()=>!boat.boarded&&Object.hasOwn(miningTools,tool),miningStats=()=>tool==='pick'?{rank:equipment.pick?3:1,depth:equipment.pick?1.35:.85,fast:equipment.pick,cooldown:.42,cost:7}:miningTools[tool];
+  const swingPick=()=>miningActive()&&tool!=='hand'&&!miningTools[tool].fuel;
   const modelKey=name=>name==='pick'?'pickaxe':name;
   // 旧世界没有基础工具字段，其原有猎刃与矿镐继续可用；新世界须先制作。
   function toolAvailable(name,gear=equipment){if(!Object.hasOwn(toolNames,name))return false;if(name==='hand')return true;if(name==='blade')return gear.basicBlade===true||gear.blade===true||!Object.hasOwn(gear,'basicBlade');if(name==='pick')return gear.basicPick===true||gear.pick===true||!Object.hasOwn(gear,'basicPick');return Boolean(gear[name]);}
@@ -94,14 +107,14 @@
     for(const id of ['touchAttack','touchTool'])$(id).classList.add('icon-control');
     for(const [id,key] of [['weatherStatus','sun'],['petHud','pet'],['tameStatus','sleepDart']]){$(id).classList.add('inline-art');WildvaleGearIcons.apply($(id),key);}
   }
-  const recipeIconKey=(key,recipe=recipes[key])=>Object.keys(recipe.output||{})[0]||key;
-  const treeTarget=()=>!attached&&!underRoof()&&(axes[tool]||tool==='hand')?V.nearbyTree(world,hunter.root.position,tool==='hand'?2.25:3.35):null;
+  const recipeIconKey=(key,recipe=recipes[key])=>key==='woodenBoat'?'wood':Object.keys(recipe.output||{})[0]||key;
+  const treeTarget=()=>!attached&&!underRoof()&&(axes[tool]||tool==='hand'&&!aimedBoulder())?V.nearbyTree(world,hunter.root.position,tool==='hand'?2.25:3.35):null;
   const progressionMaterials=[...Object.keys(survivalMaterials),'sulfur','powder','ammo','coal','copperIngot','ironIngot','steam','steel','power','beltKit','pipeKit','cableKit','plantFeed','meatFeed','sleepHerb','sleepDart','saddle','wood','stone'],progressionGear=[...survivalGear,'basicBlade','basicPick','buildHammer','ironAge','weaponBench','gunBench','ironSword','spear','pistol','rifle','copperAge','copperFurnace','copperPick','copperSword','ironFurnace','steamEngine','steamPress','steamDrill','steamHammer','industrialAssembly','industrialGenerator','electricDrill','repeater','sleepBow','stoneAxe','copperAxe','ironAxe'];
   const techEras=[
-    {id:'copperAge',name:'铜器时代',unlock:'首次开采铜矿',tab:'copper',nodes:['copperFurnace','copperPick','copperAxe','copperSword']},
-    {id:'ironAge',name:'铁器时代',unlock:'首次开采铁矿',tab:'weapon',nodes:['weaponBench','ironFurnace','pick','ironSword','ironAxe','spear','gunBench','pistol','rifle']},
+    {id:'copperAge',name:'铜器时代',unlock:'首次开采铜矿',tab:'copper',nodes:['copperFurnace','copperPick','bronzePick','copperAxe','copperSword']},
+    {id:'ironAge',name:'铁器时代',unlock:'首次开采铁矿',tab:'weapon',nodes:['weaponBench','ironFurnace','pick','ironSword','ironAxe','spear','fluoriteLamp','gunBench','pistol','rifle']},
     {id:'steamEngine',name:'蒸汽时代',unlock:'用铜锭和铁锭建成蒸汽机',tab:'steam',nodes:['steamEngine','steamPress','steamDrill','steamHammer']},
-    {id:'industrialAssembly',name:'工业时代',unlock:'用钢材和蒸汽动力建成工业装配机',tab:'industry',nodes:['industrialAssembly','industrialGenerator','electricDrill','repeater']}
+    {id:'industrialAssembly',name:'工业时代',unlock:'用钢材和蒸汽动力建成工业装配机',tab:'industry',nodes:['industrialAssembly','industrialGenerator','electricDrill','diamondPick','diamondArmor','rubyBlade','repeater']}
   ];
   const currentEra=()=>[...techEras].reverse().find(era=>equipment[era.id])?.name||'初始时代';
   const recipes={
@@ -110,6 +123,7 @@
     basicBlade:{name:'石制猎刃',button:'craftBasicBlade',cost:{wood:1,stone:1},tool:'blade',portable:true},
     basicPick:{name:'石镐',button:'craftBasicPick',cost:{wood:1,stone:2},tool:'pick',portable:true},
     stoneAxe:{name:'石斧',button:'craftStoneAxe',cost:{wood:1,stone:2},tool:true,portable:true},
+    woodenBoat:{name:'木船',button:'craftWoodenBoat',cost:{wood:12},portable:true},
     buildHammer:{name:'建筑锤',button:'craftBuildHammer',cost:{wood:2,stone:2},tool:true,portable:true},
     copperAxe:{name:'铜斧',button:'craftCopperAxe',cost:{wood:1,copperIngot:2},station:'copperFurnace',tool:true},
     ironAxe:{name:'铁斧',button:'craftIronAxe',cost:{wood:1,iron:2},station:'weaponBench',tool:true},
@@ -131,6 +145,8 @@
     copperFurnace:{name:'铜锻炉',button:'craftCopperFurnace',cost:{copper:2},requires:'copperAge',machine:true},
     smeltCopper:{name:'铜锭',button:'craftCopperIngot',cost:{copper:1},station:'copperFurnace',output:{copperIngot:2}},
     copperPick:{name:'铜矿镐',button:'craftCopperPick',cost:{copperIngot:2},station:'copperFurnace',tool:true},
+    bronzePick:{name:'青铜镐',button:'craftBronzePick',cost:{tin:2,copperIngot:2,wood:1},station:'copperFurnace',tool:true},
+    fluoriteLamp:{name:'萤石矿灯',button:'craftFluoriteLamp',cost:{fluorite:2,gold:1,iron:1},station:'weaponBench'},
     copperSword:{name:'铜制短刃',button:'craftCopperSword',cost:{copperIngot:2},station:'copperFurnace',tool:true},
     ironFurnace:{name:'铁冶炼炉',button:'craftIronFurnace',cost:{iron:2,copper:1},station:'weaponBench',machine:true},
     smeltIron:{name:'铁锭',button:'craftIronIngot',cost:{iron:1},station:'ironFurnace',output:{ironIngot:2}},
@@ -144,6 +160,9 @@
     industrialGenerator:{name:'工业发电机',button:'craftIndustrialGenerator',cost:{steel:2,copperIngot:2},station:'industrialAssembly',machine:true},
     power:{name:'电能',button:'craftPower',cost:{coal:1},station:'industrialGenerator',output:{power:32}},
     electricDrill:{name:'工业电钻',button:'craftElectricDrill',cost:{steel:3,copperIngot:2},station:'industrialAssembly',tool:true},
+    diamondPick:{name:'钻石镐',button:'craftDiamondPick',cost:{diamond:2,steel:2,gold:1},station:'industrialAssembly',tool:true},
+    diamondArmor:{name:'钻石护甲',button:'craftDiamondArmor',cost:{diamond:3,steel:3,gold:1},station:'industrialAssembly'},
+    rubyBlade:{name:'红宝石猎刃',button:'craftRubyBlade',cost:{ruby:2,steel:2,gold:1},station:'industrialAssembly',tool:true},
     repeater:{name:'连发猎枪',button:'craftRepeater',cost:{steel:4,copperIngot:2},station:'industrialAssembly',requires:'gunBench',tool:true},
     bulkAmmo:{name:'批量子弹',button:'craftBulkAmmo',cost:{powder:1,copperIngot:1,power:2},station:'industrialAssembly',requires:'gunBench',output:{ammo:16}},
     beltKit:{name:'传送带件',button:'craftBeltKit',cost:{copperIngot:1},station:'weaponBench',output:{beltKit:6}},
@@ -164,10 +183,13 @@
     solarResearch:{name:'太阳能利用',cost:{steel:2,crystal:2,copperIngot:2},station:'industrialGenerator',description:'解锁光伏板及聚光太阳能塔'},
     bioHeatResearch:{name:'生物热能利用',cost:{steel:2,firestone:1,crystal:2},station:'industrialAssembly',description:'收容火山热能生物发电，消耗饲料'},
     captureGun:{name:'热能捕捉枪',cost:{steel:2,copperIngot:2,crystal:1},station:'industrialAssembly',requires:'bioHeatResearch',tool:true,description:'捕捉安眠或生命低于55%的火山生物'},
-    captureCell:{name:'捕捉罐',cost:{ironIngot:1,crystal:1},station:'industrialAssembly',requires:'bioHeatResearch',output:{captureCell:3},description:'捕捉枪的可消耗收容罐'}
+    captureCell:{name:'捕捉罐',cost:{ironIngot:1,crystal:1},station:'industrialAssembly',requires:'bioHeatResearch',output:{captureCell:3},description:'捕捉枪的可消耗收容罐'},
+    semiconductorResearch:{name:'半导体工艺',cost:{steel:2,copperIngot:2,crystal:3},station:'industrialAssembly',requires:'industrialGenerator',description:'晶圆加工机把晶矿制成晶圆。光刻机消耗晶圆和铜锭生产芯片，可用芯片建造智能制造机。'},
+    radiationSuit:{name:'防辐射服',cost:{steel:2,copperIngot:1,plantFeed:3,crystal:1},station:'industrialAssembly',description:'制作后自动穿上。在背包可穿脱。可大幅减弱辐射，开采辉核矿时必须穿戴。'},
+    reactorResearch:{name:'辉核发电',cost:{steel:4,chip:2,nuclearOre:1},station:'industrialAssembly',requires:'semiconductorResearch',description:'解锁辉核反应堆与防辐射墙。反应堆运行时会产生辐射，断水停机后辐射逐渐减弱。'}
   };
   for(const [key,recipe] of Object.entries(survivalRecipes)){recipe.button='craftSurvival-'+key;recipes[key]=recipe;}
-  techEras[1].nodes.push('insulatedSuit');techEras[2].nodes.push('oilWellResearch','waterPumpResearch');techEras[3].nodes.push('refrigeration','solarResearch','bioHeatResearch','captureGun');
+  techEras[1].nodes.push('insulatedSuit');techEras[2].nodes.push('oilWellResearch','waterPumpResearch');techEras[3].nodes.push('refrigeration','solarResearch','bioHeatResearch','captureGun','semiconductorResearch','radiationSuit','reactorResearch');
   durabilityMax.captureGun=260;
   const petGearCatalog={
     rockSaddle:{species:'rock',slot:'saddle',name:'岩脊矿旅鞍',description:'允许骑乘，骑乘速度提高 15%，载货容量增加 20%。',cost:{sinew:1,copperIngot:2},station:'copperFurnace',rideSpeed:1.15,capacity:1.2},
@@ -225,7 +247,7 @@
   function inheritNewborn(child,plan){const previousMax=child.species?child.maxHp:petHealthLimit(child);Object.assign(child.tame,{owned:true,bond:100,command:'stay',name:`${child.species?.name||'山羚'}幼崽`,genes:{...plan.genes},family:structuredClone(plan.family)});applyPetHealth(child,previousMax);refreshPetVisual(child);}
   function gainPetXP(animal,amount){if(!owned(animal)||!petAlive(animal)||amount<=0)return;const previous=petLevel(animal);animal.tame.xp=Math.min(PET_MAX_XP,animal.tame.xp+amount);const level=petLevel(animal);if(level>previous&&petDistance(animal)<45){const book=petSkillState(animal).book,unlocks=[...book.passive,{...book.active,level:PET_ACTIVE_LEVEL},...(animal.tame.family?.special?[{...book.special,level:PET_SPECIAL_LEVEL}]:[])].filter(skill=>skill.level>previous&&skill.level<=level).map(skill=>skill.name);say(`${animalName(animal)}升至 ${level} 级${unlocks.length?' · 解锁 '+unlocks.join('、'):''}`,3);}}
   const petCargoNames={bone:'尾骨',sinew:'尾筋',leg:'腿甲',plate:'岩甲片',horn:'峰角角片',hornHide:'峰角厚皮',spine:'棘板',crocScale:'棘背鳞甲',copper:'铜矿',iron:'铁矿',crystal:'晶矿',silver:'银矿',amethyst:'紫晶矿',glowShell:'荧甲',caveClaw:'洞爪',starCrystal:'星辉晶',aquamarine:'水蓝晶矿',obsidian:'黑曜石',firestone:'赤焰矿',batMembrane:'晶翼膜',fishScale:'盲鱼鳞',lavaScale:'熔蜥甲',sulfur:'硫磺',powder:'火药',ammo:'子弹',coal:'煤矿',copperIngot:'铜锭',ironIngot:'铁锭',steam:'蒸汽动力',steel:'钢材',power:'电能',beltKit:'传送带件',pipeKit:'管道件',cableKit:'线缆件',plantFeed:'草饲料',meatFeed:'肉食',sleepHerb:'眠羽草',sleepDart:'眠羽矢',saddle:'鞍具',wood:'木材',stone:'石块',medicine:'夕霞草'};
-  Object.assign(petCargoNames,survivalMaterials);for(const species of regionalGiants){petCargoNames[species.partMaterial]=species.partName;petCargoNames[species.lootMaterial]=species.lootName;}for(const [id,def] of Object.entries(V.marineResources))petCargoNames[id]=def.name;for(const species of V.caveBosses)petCargoNames[species.loot]=species.lootName;
+  Object.assign(petCargoNames,survivalMaterials,Object.fromEntries(extraMineralKeys.map(name=>[name,V.extraMinerals[name].name])));for(const species of regionalGiants){petCargoNames[species.partMaterial]=species.partName;petCargoNames[species.lootMaterial]=species.lootName;}for(const [id,def] of Object.entries(V.marineResources))petCargoNames[id]=def.name;for(const species of V.caveBosses)petCargoNames[species.loot]=species.lootName;
   const cargoCount=animal=>Object.values(animal.tame.cargo||{}).reduce((sum,n)=>sum+n,0);
   const cargoAmount=(animal,item)=>animal.tame.cargo[item]||0;
   function cargoAdd(animal,item,amount){if(amount>0)animal.tame.cargo[item]=cargoAmount(animal,item)+amount;}
@@ -234,7 +256,8 @@
   const reviewParams=new URLSearchParams(location.search),saveEnabled=!reviewParams.has('review')||reviewParams.has('saveReview');
   const weatherAt=(pos,elapsed=time)=>reviewParams.has('review')&&!reviewParams.has('weatherReview')?weather.profiles.clear:weather.sample(pos,elapsed);
   const winterAt=(id,pos)=>reviewParams.has('review')&&!reviewParams.has('winterReview')?{enter:false,stay:false}:weather.winterAt(id,pos,time,timeOfDay);
-  const outdoorWeather=()=>underRoof()||weather.protectedAt(hunter.root.position)?weather.profiles.clear:weatherAt(hunter.root.position);
+  const indoors=()=>Boolean(factory?.housing.sheltered(hunter.root.position));
+  const outdoorWeather=()=>underRoof()||indoors()||weather.protectedAt(hunter.root.position)?weather.profiles.clear:weatherAt(hunter.root.position);
   const SAVE_KEY=reviewParams.has('review')?'wildvale-review-world-v1':'wildvale-world-v1',SAVE_INTERVAL=5000;
   let cacheServiceUnavailable=false;
   function prepareGameCache(){const status=$('cacheStatus');if(!status)return;if(reviewParams.has('review')&&!reviewParams.has('cacheReview')){status.textContent='';return;}if(location.protocol==='file:'){status.textContent='离线文件模式';return;}if(!isSecureContext||!('serviceWorker' in navigator)){cacheServiceUnavailable=true;status.textContent='网页缓存需要 HTTPS 或本机访问';return;}
@@ -392,7 +415,7 @@
     else if(added){say(`${fuel.name} −1 · 燃料 ${Math.ceil(value/maximum*100)}%`,1.5);sound(480,.14,.06);}else say('燃料已满',1.2);
     syncPlacedLights();updateCamera(0,true);updateHud();saveWorld();return true;
   }
-  function tickLighting(dt){if(torchLit&&inWater())extinguishTorch(true);if(torchLit)wearEquipment('torch',dt);if(lanternLit)wearEquipment('lantern',dt);if(equipment.lamp&&underRoof())wearEquipment('lamp',dt);if(attached&&equipment.harness)wearEquipment('harness',dt);if(equipment.boots&&hunter.motion?.move>.15)wearEquipment('boots',dt*.25);if(!ignition)return;
+  function tickLighting(dt){if(torchLit&&inWater())extinguishTorch(true);if(torchLit)wearEquipment('torch',dt);if(lanternLit)wearEquipment('lantern',dt);const mineLamp=wornMineLamp();if(mineLamp&&underRoof())wearEquipment(mineLamp,dt);if(attached&&equipment.harness)wearEquipment('harness',dt);if(equipment.boots&&hunter.motion?.move>.15)wearEquipment('boots',dt*.25);if(!ignition)return;
     const target=ignition.targetId===null||ignition.targetId===undefined?null:placedLights.get(ignition.targetId),targetPos=target?placedEmitterPosition(target):null;if(inWater()||attached||ridingBeast||ropeClimb||dodge>0||ignition.targetId!=null&&(!target||targetPos.distanceTo(hunter.root.position.clone().add(v3(0,.9,0)))>3.1||V.waterAt(targetPos.x,targetPos.z,targetPos.y))){ignition=null;say('生火中断',1.2);return;}
     const previous=ignition.elapsed;ignition.elapsed+=dt;if(Math.floor(previous*6)!==Math.floor(ignition.elapsed*6)&&ignition.elapsed>.24&&ignition.elapsed<1.85)tone(180+Math.sin(ignition.elapsed*9)*32,.07,.021);if(ignition.elapsed>=IGNITION_DURATION){ignition=null;if(target){target.lit=target.remaining>0;}else{torchLit=equipment.torch&&currentFuel('torch')>0;torchHeld=equipment.torch;}say('火把已点燃',1.5);sound(240,.22,.08);saveWorld();}}
   function poseSparks(group,center,phase){group.position.copy(center);group.visible=phase>.18&&phase<.91;for(let i=0;i<group.children.length;i++){const spark=group.children[i],age=(phase*13+i*.123)%1;spark.visible=group.visible&&age<.75;spark.position.set(Math.sin(i*2.4)*age*.11,(.06+age*.16)*Math.sin(age*PI),Math.cos(i*2.4)*age*.09);spark.scale.setScalar((1-age)*.85+.15);}}
@@ -428,7 +451,7 @@
   function capturePlacedLights(){return [...placedLights.values()].map(record=>({...record,normal:[...record.normal]}));}
   function validPlacedLights(records){if(records===undefined)return true;if(!Array.isArray(records)||records.length>100000)return false;const ids=new Set();return records.every(r=>{if(!r||!Number.isSafeInteger(r.id)||r.id<=0||ids.has(r.id)||!['torch','lantern'].includes(r.kind)||!['ground','wall'].includes(r.surface)||![r.x,r.y,r.z,r.remaining].every(Number.isFinite)||Math.abs(r.x)>V.EXTENT||Math.abs(r.z)>V.EXTENT||Math.abs(r.y)>400||r.remaining<0||r.remaining>durabilityMax[r.kind]||typeof r.lit!=='boolean'||!Array.isArray(r.normal)||r.normal.length!==3||!r.normal.every(Number.isFinite)||Math.abs(Math.hypot(...r.normal)-1)>.03)return false;ids.add(r.id);return true;});}
   function restorePlacedLights(records){clearPlacedLights();for(const record of records||[]){addPlacedRecord({...record,lit:record.lit&&record.remaining>0,normal:[...record.normal]});nextPlacedLightId=Math.max(nextPlacedLightId,record.id+1);}}
-  function lightSurfaceHit(ray=lightSurfaceRay){const meshes=[];for(const chunk of world.stream.active.values()){meshes.push(chunk.terrain);if(chunk.cave.visible)meshes.push(chunk.cave);}return ray.intersectObjects(meshes,false)[0]||null;}
+  function lightSurfaceHit(ray=lightSurfaceRay){const meshes=factory.housing.lightMeshes(ray===lightSurfaceRay?hunter.root.position:ray.ray.origin);for(const chunk of world.stream.active.values()){meshes.push(chunk.terrain);if(chunk.cave.visible)meshes.push(chunk.cave);}return ray.intersectObjects(meshes,false)[0]||null;}
   function aimLightSurface(){camera.updateMatrixWorld(true);lightSurfaceRay.set(camera.position,camera.getWorldDirection(v3()));lightSurfaceRay.far=camera.position.distanceTo(hunter.root.position)+5;return lightSurfaceHit();}
   function placedModelPosition(record){const n=v3().fromArray(record.normal),position=v3(record.x,record.y,record.z);if(record.surface==='wall'){position.addScaledVector(n,record.kind==='torch'?.19:.25);position.y+=record.kind==='torch'?.12:.27;}else position.y+=record.kind==='torch'?.27:.62;return position;}
   function placedEmitterPosition(record){const pos=placedModelPosition(record);if(record.kind==='torch'){const direction=record.surface==='wall'?v3(record.normal[0]*.48,.88,record.normal[2]*.48).normalize():UP;pos.addScaledVector(direction,.40);}else pos.y-=.38;return pos;}
@@ -438,8 +461,8 @@
     world.world.add(root);placedLightVisuals.set(record.id,{root,model});return placedLightVisuals.get(record.id);}
   function activeLightIds(){const ids=new Set();for(const chunk of world.stream.active.keys())for(const id of placedLightChunks.get(chunk)||[])ids.add(id);return ids;}
   function ensureLightPool(){if(placedPointLights.length)return;for(let i=0;i<6;i++){const light=new T.PointLight(0xffae65,0,12,2);light.visible=false;scene.add(light);placedPointLights.push(light);}}
-  function supportPlacedLight(record){if(record.surface==='ground'){const floor=V.walkFloor(record.x,record.z,record.y+.05);if(Number.isFinite(floor)&&Math.abs(floor-record.y)>.35){record.y=floor;disposePlacedVisual(record.id);}}else{
-      const n=v3().fromArray(record.normal),anchor=v3(record.x,record.y,record.z),ray=new T.Raycaster(anchor.clone().addScaledVector(n,.43),n.clone().negate(),0,.88);const hit=lightSurfaceHit(ray);if(!hit||hit.point.distanceTo(anchor)>.29){const pos=anchor.addScaledVector(n,.13),floor=V.walkFloor(pos.x,pos.z,pos.y);if(Number.isFinite(floor)){const oldChunk=V.chunkId(record.x,record.z),newChunk=V.chunkId(pos.x,pos.z);if(oldChunk!==newChunk){const old=placedLightChunks.get(oldChunk);old?.delete(record.id);if(old?.size===0)placedLightChunks.delete(oldChunk);if(!placedLightChunks.has(newChunk))placedLightChunks.set(newChunk,new Set());placedLightChunks.get(newChunk).add(record.id);}record.surface='ground';record.x=pos.x;record.z=pos.z;record.y=floor;record.normal=[0,1,0];disposePlacedVisual(record.id);}}}}
+  function supportPlacedLight(record){if(record.surface==='ground'){const floor=factory.housing.floorAt(record.x,record.z,record.y)??V.walkFloor(record.x,record.z,record.y+.05);if(Number.isFinite(floor)&&Math.abs(floor-record.y)>.35){record.y=floor;disposePlacedVisual(record.id);}}else{
+      const n=v3().fromArray(record.normal),anchor=v3(record.x,record.y,record.z),ray=new T.Raycaster(anchor.clone().addScaledVector(n,.43),n.clone().negate(),0,.88);const hit=lightSurfaceHit(ray);if(!hit||hit.point.distanceTo(anchor)>.29){const pos=anchor.addScaledVector(n,.13),floor=factory.housing.floorAt(pos.x,pos.z,pos.y)??V.walkFloor(pos.x,pos.z,pos.y);if(Number.isFinite(floor)){const oldChunk=V.chunkId(record.x,record.z),newChunk=V.chunkId(pos.x,pos.z);if(oldChunk!==newChunk){const old=placedLightChunks.get(oldChunk);old?.delete(record.id);if(old?.size===0)placedLightChunks.delete(oldChunk);if(!placedLightChunks.has(newChunk))placedLightChunks.set(newChunk,new Set());placedLightChunks.get(newChunk).add(record.id);}record.surface='ground';record.x=pos.x;record.z=pos.z;record.y=floor;record.normal=[0,1,0];disposePlacedVisual(record.id);}}}}
   function lightReachesPlayer(emitter,observer,observerCell){const sourceCell=V.tunnelAt(emitter.x,emitter.z,emitter.y);if(!observerCell&&!sourceCell)return true;if(sourceCell?.natural!==undefined&&sourceCell.natural===observerCell?.natural)return true;const count=Math.min(12,Math.ceil(emitter.distanceTo(observer)/1.25));for(let i=1;i<count;i++){const point=observer.clone().lerp(emitter,i/count);if(point.y<V.height(point.x,point.z)-.10&&!V.tunnelAt(point.x,point.z,point.y))return false;}return true;}
   function syncPlacedLights(){if(!world||!hunter)return;const ids=activeLightIds(),player=hunter.root.position,near=[];if(placedLightRevision!==world.mining.highlightRevision){placedLightRevision=world.mining.highlightRevision;for(const id of ids)supportPlacedLight(placedLights.get(id));}
     for(const id of [...placedLightVisuals.keys()])if(!ids.has(id))disposePlacedVisual(id);for(const id of ids){const record=placedLights.get(id),visual=placedLightVisuals.get(id)||makePlacedVisual(record);if(record.kind==='torch'){const flame=visual.model.userData.fire;flame.visible=record.lit;flame.scale.set(1+Math.sin(time*12+id)*.06,1+Math.sin(time*17+id)*.08,1);const p=placedEmitterPosition(record);if(record.lit&&V.waterAt(p.x,p.z,p.y)){record.lit=false;flame.visible=false;}}if(record.kind==='lantern')visual.model.userData.emitter.emissiveIntensity=record.lit&&record.remaining>0?1.4:0;if(record.lit&&record.remaining>0){const emitter=placedEmitterPosition(record),distance=emitter.distanceTo(player);if(distance<(record.kind==='torch'?15:22))near.push({record,emitter,distance});}}
@@ -453,14 +476,16 @@
   let pendingSave=null,saveBlocked=false,lastSavedAt=0,lastStoredRaw;
   const validSeed=seed=>Number.isInteger(seed)&&seed>=0&&seed<=4294967295;
   const randomSeed=()=>Math.floor(Math.random()*4294967296);
-  let initialTerrainVersion;
+  const wildernessStartDefault=()=>!reviewParams.has('review')||reviewParams.has('wildernessReview');
+  let initialTerrainVersion,initialFrontierStart=false;
   const generationOf=data=>data.terrainVersion??1;
-  const validGeneration=version=>version===1||version===2||version===3||version===4||version===5;
-  function initialSeed(){if(saveEnabled){try{const raw=localStorage.getItem(SAVE_KEY);if(raw){const data=JSON.parse(raw);if(data.version===1&&(data.seed===undefined||data.seed===null||validSeed(data.seed))) {initialTerrainVersion=validGeneration(generationOf(data))?generationOf(data):1;return data.seed??null;}}}catch(_){}}
-    if(reviewParams.has('review')&&!reviewParams.has('mapReview'))return null;initialTerrainVersion=reviewParams.has('legacyTerrain')?1:reviewParams.has('review')?(reviewParams.has('survivalReview')?5:reviewParams.has('oceanReview')?4:reviewParams.has('wideReview')?3:2):5;const requested=reviewParams.get('seed');return requested!==null&&validSeed(Number(requested))?Number(requested):randomSeed();}
+  const validGeneration=version=>Number.isInteger(version)&&version>=1&&version<=6;
+  const newTerrainVersion=()=>!reviewParams.has('review')||reviewParams.has('resourceReview')?6:reviewParams.has('survivalReview')?5:reviewParams.has('oceanReview')?4:reviewParams.has('wideReview')?3:2;
+  function initialSeed(){initialFrontierStart=wildernessStartDefault();if(saveEnabled){try{const raw=localStorage.getItem(SAVE_KEY);if(raw){const data=JSON.parse(raw);if(data.version===1&&(data.seed===undefined||data.seed===null||validSeed(data.seed))) {initialTerrainVersion=validGeneration(generationOf(data))?generationOf(data):1;initialFrontierStart=data.frontierStart===true;return data.seed??null;}}}catch(_){}}
+    if(reviewParams.has('review')&&!reviewParams.has('mapReview'))return null;initialTerrainVersion=reviewParams.has('legacyTerrain')?1:newTerrainVersion();const requested=reviewParams.get('seed');return requested!==null&&validSeed(Number(requested))?Number(requested):randomSeed();}
   function requestedSeed(fallback){const input=$('seedInput'),value=input.value.trim();if(!value)return fallback;if(!/^\d+$/.test(value)||!validSeed(Number(value))){input.setCustomValidity('请输入 0 至 4294967295 的整数种子');input.reportValidity();return undefined;}input.setCustomValidity('');return Number(value);}
   const seedLabel=()=>V.currentSeed()===null?'经典山谷':`种子 ${V.currentSeed()}`;
-  function refreshSeedLabel(){$('worldSeed').textContent=seedLabel();$('mapSeed').textContent=seedLabel();show('biomeLegend',V.currentSeed()!==null);show('mapScaleLabel',V.currentTerrainVersion()>=3);$('mapScale').value='local';const legend=$('biomeLegend');legend.replaceChildren();for(const [,biome] of V.availableBiomes()){const span=document.createElement('span'),dot=document.createElement('i');dot.style.background='#'+biome.color.toString(16).padStart(6,'0');span.append(dot,biome.name);legend.append(span);}}
+  function refreshSeedLabel(){$('worldSeed').textContent=seedLabel();$('mapSeed').textContent=seedLabel();show('biomeLegend',V.currentSeed()!==null);show('mapScaleLabel',V.currentTerrainVersion()>=3);$('mapScale').value=V.currentTerrainVersion()>=6?'region':'local';const legend=$('biomeLegend');legend.replaceChildren();for(const [,biome] of V.availableBiomes()){const span=document.createElement('span'),dot=document.createElement('i');dot.style.background='#'+biome.color.toString(16).padStart(6,'0');span.append(dot,biome.name);legend.append(span);}}
   let audioContext,silentEcology=false,jumpFlight=null,groundedBefore=false;
   const jumpReviewEvents=reviewParams.has('jumpReview')?[]:null;
   const cameraTarget=v3(), cameraPosition=v3();
@@ -469,6 +494,7 @@
   const cutMaterial=new T.MeshBasicMaterial({color:0x593b30,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   const deepCutMaterial=new T.MeshBasicMaterial({color:0x793c31,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   const daySky=new T.Color(0xcbdfe2), nightSky=new T.Color(0x253d60), dayFog=new T.Color(0xa9c7ca), nightFog=new T.Color(0x243a51);
+  const caveDark=new T.Color(0x242220), submergedCaveDark=new T.Color(0x1a2525);
   function say(text,seconds=2){if(silentEcology)return;$('toast').textContent=text.replace(/按 E(?=\s)/g,controlMode==='mobile'?'互动':`按 ${actionLabel('KeyE')}`);toastTimer=seconds;show('toast',true);}
   // Safari 只允许在用户真实操作期间解锁声音；从后台恢复后也要重新检查音频状态。
   function unlockAudio(){try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;audioContext ||= new Audio();if(audioContext.state!=='running'&&audioContext.state!=='closed')audioContext.resume()?.catch(()=>{});}catch(_){}}
@@ -551,12 +577,17 @@
     const status=text=>document.querySelectorAll('[data-quality-status]').forEach(node=>node.textContent=text);
     if(mode==='high'&&graphicsQuality!=='high'){
       WildvaleDownloads.begin();status('正在下载进入高清所需资源…');if(menu==='start')$('startBtn').disabled=true;
-      hdLoading ||= WildvaleDownloads.loadScript('hd-pack.js',()=>!!window.WildvaleHD).then(()=>window.WildvaleHD.preload());
+      hdLoading ||= Promise.all([
+        WildvaleDownloads.loadScript('hd-pack.js',()=>!!window.WildvaleHD),
+        WildvaleDownloads.loadScript('hd-models.js',()=>!!window.WildvaleLibrary)
+      ]);
       try{await hdLoading;}catch(error){hdLoading=null;if(preferredQuality==='high'){WildvaleDownloads.failed(error);status('高清脚本暂未下载完成，可重试或选择普通。');}console.warn(error);return;}
       if(preferredQuality!==mode)return;
     }
     const changed=graphicsQuality!==mode;graphicsQuality=mode;if(changed)resetPerformance();try{localStorage.setItem(QUALITY_KEY,mode);}catch(_){}
-    window.WildvaleHD?.setEnabled(mode==='high',scene,world,visualAnimals());applyGraphicsQuality();if(menu==='start'&&!saveBlocked)$('startBtn').disabled=false;if(mode==='high'){WildvaleDownloads.ready();status(location.protocol==='file:'?'高清模式已就绪':'高清模式已就绪，其余素材后台下载');}else{WildvaleDownloads.hide();status('普通材质包');}
+    window.WildvaleHD?.setEnabled(mode==='high',scene,world,visualAnimals());
+    if(mode==='high')window.WildvaleHD.preload();
+    applyGraphicsQuality();if(menu==='start'&&!saveBlocked)$('startBtn').disabled=false;if(mode==='high'){WildvaleDownloads.ready();status(location.protocol==='file:'?'高清模式已就绪':'高清模式已就绪，其余素材后台下载');}else{WildvaleDownloads.hide();status('普通材质包');}
     if(mode==='high'&&location.protocol!=='file:'&&(cacheServiceUnavailable||!navigator.serviceWorker))WildvaleDownloads.background();
   }
   function selectControlMode(mode,persist=true){if(!['desktop','mobile'].includes(mode))return;clearTouchInput();keys.clear();controlMode=mode;resetPerformance();document.body.dataset.controlMode=mode;const mobile=mode==='mobile';if(mobile&&document.pointerLockElement){hasLock=false;document.exitPointerLock();}for(const button of document.querySelectorAll('[data-control-mode]'))if(button.tagName==='BUTTON')button.setAttribute('aria-pressed',String(button.dataset.controlMode===mode));if(persist)try{localStorage.setItem(CONTROL_KEY,mode);}catch(_){}applyGraphicsQuality();show('mobileControls',mobile&&started&&menu==='play');$('closeMap').textContent='返回';$('closeWorkshop').textContent='返回';refreshBindingHints();}
@@ -575,8 +606,8 @@
     // 预处理指令单独成行，便于 WebGL 驱动编译。
     shader.fragmentShader=shader.fragmentShader.replace('; #include',';\n#include');
     sky=new T.Mesh(new T.SphereGeometry(550,24,16),shader);sky.frustumCulled=false;scene.add(sky);
-    const seed=initialSeed();V.configureWorld(seed,initialTerrainVersion);world=buildWorld(scene);fauna=new window.WildvaleFauna.FaunaWorld(world);connectRemoteEcology();prepareWildlifeTame();hunter=buildHunter(scene);refreshSeedLabel();viewTools=new T.Group();camera.add(viewTools);viewTools.position.set(.31,-.38,-.82);viewTools.userData.firstPerson=true;for(const name of Object.keys(toolNames).map(modelKey)){const model=hunter[name].clone(true);model.name=name;model.position.set(0,0,0);model.rotation.set(.32,-.12,-.43);model.scale.setScalar(.55);model.add(WildvaleTools.makeHand());model.traverse(n=>{if(n.isMesh){n.castShadow=false;n.receiveShadow=false;n.frustumCulled=false;}});viewTools.add(model);}viewTools.visible=false;initializeTorch();shotTrace=new T.Line(new T.BufferGeometry().setFromPoints([v3(),v3()]),new T.LineBasicMaterial({color:0xffe2a4,transparent:true,opacity:0,depthWrite:false}));shotTrace.frustumCulled=false;shotTrace.visible=false;scene.add(shotTrace);initializeMiningDebris();
-    factory=new window.WildvaleFactory({world:()=>world,player:()=>hunter.root.position,materials,equipment,climate:pos=>{const c=weather.climate(pos,time,timeOfDay),w=weatherAt(pos);return {temperature:c.temperature,rain:w.particle==='rain',sun:Math.max(0,Math.sin((timeOfDay-6)*PI/12))*(1-w.cloud*.8)};},underground:()=>attached||ridingBeast||underRoof()||hunter.root.position.y<V.baseHeight(hunter.root.position.x,hunter.root.position.z)-3,changed:()=>{saveWorld();updateHud();},terrain:()=>{mapImage=null;settleExcavatedEntities();},mined:type=>{if(type==='copper')equipment.copperAge=true;if(type==='iron'){equipment.copperAge=true;equipment.ironAge=true;}}});
+    const seed=initialSeed();V.configureWorld(seed,initialTerrainVersion,initialFrontierStart);world=buildWorld(scene);medicine=world.frontierStart?0:2;fauna=new window.WildvaleFauna.FaunaWorld(world);connectRemoteEcology();prepareWildlifeTame();hunter=buildHunter(scene);refreshSeedLabel();viewTools=new T.Group();camera.add(viewTools);viewTools.position.set(.31,-.38,-.82);viewTools.userData.firstPerson=true;for(const name of Object.keys(toolNames).map(modelKey)){const model=hunter[name].clone(true);model.name=name;model.position.set(0,0,0);model.rotation.set(.32,-.12,-.43);model.scale.setScalar(.55);model.add(WildvaleTools.makeHand());model.traverse(n=>{if(n.isMesh){n.castShadow=false;n.receiveShadow=false;n.frustumCulled=false;}});viewTools.add(model);}viewTools.visible=false;initializeTorch();shotTrace=new T.Line(new T.BufferGeometry().setFromPoints([v3(),v3()]),new T.LineBasicMaterial({color:0xffe2a4,transparent:true,opacity:0,depthWrite:false}));shotTrace.frustumCulled=false;shotTrace.visible=false;scene.add(shotTrace);initializeMiningDebris();
+    factory=new window.WildvaleFactory({world:()=>world,player:()=>hunter.root.position,materials,equipment,climate:pos=>{const c=weather.climate(pos,time,timeOfDay),w=weatherAt(pos);return {temperature:c.temperature,rain:w.particle==='rain',sun:Math.max(0,Math.sin((timeOfDay-6)*PI/12))*(1-w.cloud*.8)};},underground:()=>boat.boarded||attached||ridingBeast||underRoof()||hunter.root.position.y<V.baseHeight(hunter.root.position.x,hunter.root.position.z)-3,changed:()=>{placedLightRevision=-1;syncCampStations();saveWorld();updateHud();},terrain:()=>{mapImage=null;settleExcavatedEntities();},mined:type=>{if(type==='copper')equipment.copperAge=true;if(type==='iron'){equipment.copperAge=true;equipment.ironAge=true;}}});
     applyEquipment();initializePopulation();
     beast=beasts[0];
     camera.position.copy(ground(camp.x+3,camp.z+16,4.5));camera.lookAt(beast.root.position.clone().add(v3(0,4,0)));updateLight();
@@ -635,8 +666,8 @@
     for(const species of speciesList){const mother=createCreature(species,{founder:true,sex:'female',slot:1});createCreature(species,{founder:true,sex:'female',maturity:.32,slot:2,mother});}
   }
   function updateLight(){const d=clamp(Math.sin((timeOfDay-6)/24*PI*2)*1.45+.15,0,1),a=(timeOfDay-6)/24*PI*2;ambient.intensity=mix(.72,1.24,d);sun.intensity=mix(.26,3.65,d);sun.color.set(0x8dacec).lerp(new T.Color(0xffe1b1),d);const center=graphicsQuality==='high'?(menu==='start'?camera.position.clone():hunter.root.position.clone()):beastDist()>60?hunter.root.position.clone():beast.root.position.clone().lerp(hunter.root.position,.68);sun.position.copy(center).add(v3(Math.cos(a)*75,18+Math.max(.1,Math.sin(a))*62,-58));sun.target.position.copy(center);scene.fog.color.copy(nightFog).lerp(dayFog,d);scene.background.copy(nightSky).lerp(daySky,d);sky.material.uniforms.bottom.value.copy(scene.fog.color);sky.material.uniforms.top.value.set(0x152746).lerp(new T.Color(0x4e8dc8),d);sky.material.uniforms.direction.value.copy(sun.position).sub(center).normalize();sky.position.copy(camera.position);
-    const underwater=V.waterAt(camera.position.x,camera.position.z,camera.position.y),airborne=ridingBeast?.species.mobility==='flight'&&ridingBeast.root.position.y-flightFloor(ridingBeast.root.position.x,ridingBeast.root.position.z)>4;
-    sky.visible=!underwater;scene.fog.near=underwater?2:airborne?25:23;scene.fog.far=underwater?34:airborne?95:50;
+    const underground=menu!=='start'&&underRoof(),underwater=V.waterAt(camera.position.x,camera.position.z,camera.position.y),airborne=ridingBeast?.species.mobility==='flight'&&ridingBeast.root.position.y-flightFloor(ridingBeast.root.position.x,ridingBeast.root.position.z)>4;
+    sky.visible=!underground&&!underwater;scene.fog.near=underwater?2:airborne?25:23;scene.fog.far=underwater?34:airborne?95:50;
     const high=graphicsQuality==='high',altitude=Math.sin(a),daylight=T.MathUtils.smoothstep(altitude,-.06,.22);
     if(high){
       // 日出到日落的太阳轨迹同时驱动方向光、背景太阳和实时阴影。夜间使用较弱的冷色月光。
@@ -651,11 +682,16 @@
       if(!underwater)scene.fog.near=airborne?26:17;
     }else{ambient.color.set(0xd6e6f5);ambient.groundColor.set(0x74664e);}
     if(underwater){const depth=Math.max(0,(V.waterLevelAt(camera.position.x,camera.position.z,camera.position.y)??.18)-camera.position.y),shade=clamp(depth/32,0,1);scene.background.set(0x245269).lerp(new T.Color(0x101c2b),shade);scene.fog.color.set(0x377b89).lerp(new T.Color(0x172f43),shade);scene.fog.near=.6;scene.fog.far=mix(34,18,shade);ambient.intensity*=mix(.8,.46,shade);sun.intensity*=mix(.42,.09,shade);if(V.marineAt(camera.position.x,camera.position.z)){const depth=clamp(-camera.position.y/110,0,1);scene.background.lerp(new T.Color(0x10192e),depth);scene.fog.color.lerp(new T.Color(0x172a42),depth);scene.fog.far=mix(38,24,depth);ambient.intensity*=mix(1,.65,depth);sun.intensity*=mix(1,.20,depth);}}
-    const sheltered=underwater||underRoof()||weather.protectedAt(hunter.root.position),condition=weatherVisual.update(weatherAt(hunter.root.position),time,camera,sheltered,controlMode==='mobile');
+    if(underground){
+      // 地下视野应在已加载区块内淡出，背景与岩雾同色。
+      scene.background.copy(underwater?submergedCaveDark:caveDark);scene.fog.color.copy(scene.background);
+      scene.fog.near=underwater?.6:8;scene.fog.far=underwater?17:30;
+    }
+    const sheltered=underwater||underground||indoors()||weather.protectedAt(hunter.root.position),condition=weatherVisual.update(weatherAt(hunter.root.position),time,camera,sheltered,controlMode==='mobile');
     if(!sheltered){const tint=condition.tint.clone().multiplyScalar(mix(.28,1,d));scene.background.lerp(tint,condition.cloud*.78);scene.fog.color.lerp(tint,condition.cloud*.78);sky.material.uniforms.bottom.value.copy(scene.background);sky.material.uniforms.top.value.lerp(tint,condition.cloud*.80);scene.fog.far*=condition.visibility;scene.fog.near=Math.min(scene.fog.near,scene.fog.far*.40);sun.intensity*=1-condition.cloud*.73;ambient.intensity*=1-condition.cloud*.25;if(condition.flash>0){ambient.intensity+=condition.flash*1.2;scene.background.lerp(new T.Color(0xc9dcee),condition.flash*.45);sky.material.uniforms.bottom.value.copy(scene.background);if(condition.thunder&&menu==='play')sound(49,.8,.12);}}
     if(high){
       const directDay=daylight*(1-condition.cloud*.85);if(!sheltered){ambient.intensity*=1-.18*directDay;sun.intensity*=1+.075*directDay;}
-      const underground=underRoof();if(underground){ambient.intensity*=.81;sun.intensity*=.18;}
+      if(underground){ambient.intensity*=.81;sun.intensity*=.18;}
       renderer.toneMappingExposure=underground?1.09:mix(1.18,.98,daylight)+condition.cloud*.10;
       const focus=menu==='start'?18:Math.max(13,camera.position.distanceTo(hunter.root.position)+5.8),fogAmount=sheltered?.035:.075+condition.cloud*.13+(condition.profile.id==='fog'?.16:0);
       pipeline.setAtmosphere({daylight,cloud:condition.cloud,mist:fogAmount,fogColor:scene.fog.color,focusDistance:focus,fogStart:scene.fog.near,fogEnd:scene.fog.far,rim:sheltered?.12:mix(.54,1.0,daylight)*(1-condition.cloud*.64)});
@@ -698,10 +734,10 @@
     beast.maxHp=Math.round(beast.species.hp*ageScale(beast.maturity));beast.hp=beast.maxHp;beast.state='roaming';beast.timer=0;beast.attackDelay=2;beast.hindHits=0;beast.balanceStrain=0;beast.trophy=beast.trophyTaken=beast.delivered=false;beast.patrol=0;beast.patrolWait=0;beast.attackKind='slam';beast.slam=true;beast.chargeHit=false;beast.rival=beast.retaliate=beast.attackTarget=null;beast.playerAggro=0;beast.chargeVictims.clear();beast.lastKiller=null;beast.gestation=null;beast.breedCooldown=1;beast.guarding=null;resetNeeds(beast);if(beast.maturity<1){beast.hunger=25;beast.energy=80;}for(const wound of beast.wounds)wound.parent.remove(wound.visual);beast.wounds.length=0;beast.ring.visible=beast.zone.visible=false;for(const t of beast.tracks)world.world.remove(t);beast.tracks.length=0;}
   function clearPopulation(){for(const drop of partDrops)world.world.remove(drop.visual);partDrops.length=0;
     for(const creature of beasts){releaseFood(creature);world.world.remove(creature.root,creature.ring,creature.zone,creature.tail,...creature.parts.map(part=>part.node),...creature.tracks);creature.ring.geometry.dispose();creature.ring.material.dispose();creature.zone.geometry.dispose();creature.zone.material.dispose();}beasts.length=0;}
-  function replaceEnvironment(seed,terrainVersion){clearPlacedLights();regionalAttackEffects.length=0;factory?.reset();fauna?.release();V.releaseChunks(world);const sharedGeometry=new Set(Object.values(geo)),sharedMaterial=new Set(Object.values(p)),geometries=new Set(),mats=new Set();world.world.traverse(node=>{if(node.geometry&&!node.isSprite&&!sharedGeometry.has(node.geometry))geometries.add(node.geometry);if(node.material){for(const material of Array.isArray(node.material)?node.material:[node.material])if(!sharedMaterial.has(material)&&material!==cutMaterial&&material!==deepCutMaterial)mats.add(material);}if(node.isInstancedMesh)node.dispose();});scene.remove(world.world);for(const geometry of geometries)if(geometry!==cutGeometry)geometry.dispose();for(const material of mats)material.dispose();beasts.length=0;partDrops.length=0;V.configureWorld(seed,terrainVersion);world=buildWorld(scene);fauna=new window.WildvaleFauna.FaunaWorld(world);connectRemoteEcology();prepareWildlifeTame();mapImage=null;refreshSeedLabel();}
-  function resetWorld(seed=V.currentSeed(),terrainVersion=seed===null?1:reviewParams.has('review')?(reviewParams.has('survivalReview')?5:reviewParams.has('oceanReview')?4:reviewParams.has('wideReview')?3:2):5){resetJumpContact();G.clearReactions();durability={};quickBar=Array(5).fill(null);quickSlot=0;torchCount=lanternCount=0;torchSpares=[];lanternSpares=[];torchLit=torchHeld=lanternHeld=lanternLit=false;ignition=null;ridingBeast=null;selectedPet=null;ropeClimb=null;lavaBurnCooldown=.8;hp=100;stamina=100;medicine=2;trophies=0;bodyTemperature=37;hunger=100;iceCooling=0;survivalDamageClock=0;attached=false;mountedBeast=null;dodge=0;attackCooldown=0;attackAnimation=0;timeOfDay=15.4;time=0;weatherVisual.reset();walkCycle=0;shake=0;yaw=.35;pitch=.05;zoom=7.6;cameraMode='first';firstPersonAction=null;stowedTool='hand';clearMiningDebris();nextCreatureId=1;tool='hand';miningMode='down';workshopTab='camp';shotLife=0;shotTrace.visible=false;hunter.model.visible=true;hunter.motion=null;
+  function replaceEnvironment(seed,terrainVersion,frontierStart){boat.clear();clearPlacedLights();regionalAttackEffects.length=0;factory?.reset();fauna?.release();V.releaseChunks(world);const sharedGeometry=new Set(Object.values(geo)),sharedMaterial=new Set(Object.values(p)),geometries=new Set(),mats=new Set();world.world.traverse(node=>{if(node.geometry&&!node.isSprite&&!sharedGeometry.has(node.geometry))geometries.add(node.geometry);if(node.material){for(const material of Array.isArray(node.material)?node.material:[node.material])if(!sharedMaterial.has(material)&&material!==cutMaterial&&material!==deepCutMaterial)mats.add(material);}if(node.isInstancedMesh)node.dispose();});scene.remove(world.world);for(const geometry of geometries)if(geometry!==cutGeometry)geometry.dispose();for(const material of mats)material.dispose();beasts.length=0;partDrops.length=0;V.configureWorld(seed,terrainVersion,frontierStart);world=buildWorld(scene);fauna=new window.WildvaleFauna.FaunaWorld(world);connectRemoteEcology();prepareWildlifeTame();mapImage=null;refreshSeedLabel();}
+  function resetWorld(seed=V.currentSeed(),terrainVersion=seed===null?1:newTerrainVersion(),frontierStart=wildernessStartDefault()){ resetJumpContact();G.clearReactions();durability={};quickBar=Array(5).fill(null);quickSlot=0;torchCount=lanternCount=0;torchSpares=[];lanternSpares=[];torchLit=torchHeld=lanternHeld=lanternLit=false;ignition=null;ridingBeast=null;selectedPet=null;ropeClimb=null;lavaBurnCooldown=.8;hp=100;stamina=100;medicine=frontierStart?0:2;trophies=0;bodyTemperature=37;hunger=100;iceCooling=0;survivalDamageClock=0;resetRadiation();radiationSuitWorn=false;attached=false;mountedBeast=null;dodge=0;attackCooldown=0;attackAnimation=0;timeOfDay=15.4;time=0;weatherVisual.reset();walkCycle=0;shake=0;yaw=.35;pitch=.05;zoom=7.6;cameraMode='first';firstPersonAction=null;stowedTool='hand';clearMiningDebris();nextCreatureId=1;tool='hand';miningMode='down';workshopTab='camp';shotLife=0;shotTrace.visible=false;hunter.model.visible=true;hunter.motion=null;
     for(const key of Object.keys(materials))materials[key]=0;for(const key of Object.keys(equipment))equipment[key]=false;applyEquipment();
-    replaceEnvironment(seed,terrainVersion);applyEquipment();initializePopulation();
+    replaceEnvironment(seed,terrainVersion,frontierStart);applyEquipment();initializePopulation();
     observedSpecies.clear();
     beast=beasts[0];teleport(camp.x+1,camp.z+5);hunter.model.rotation.set(0,0,0);world.ruinsDiscovered=false;}
   function restart(){const fallback=reviewParams.has('review')&&!reviewParams.has('mapReview')?null:randomSeed(),seed=menu==='start'?requestedSeed(fallback):fallback;if(seed===undefined||!window.confirm('重新开始将覆盖当前世界存档。确定新建世界吗？'))return;resetWorld(seed);pendingSave=null;saveBlocked=false;try{lastStoredRaw=localStorage.getItem(SAVE_KEY);}catch(_){}$('startBtn').disabled=false;enterWorld();}
@@ -727,8 +763,8 @@
       refs:Object.fromEntries(creatureRefs.map(name=>[name,entityId(creature[name])])),chargeVictims:[...creature.chargeVictims].map(entityId),
       preyTarget:world.wildlife.indexOf(creature.preyTarget),attackPrey:world.wildlife.indexOf(creature.attackPrey),...(creature.attackFauna?{attackFauna:creature.attackFauna.id}:{}),food:creature.food?{kind:creature.food.kind,index:(creature.food.kind==='prey'?world.wildlife:world.foodSites).indexOf(creature.food)}:null};
   }
-  function captureWorld(){return {version:1,seed:V.currentSeed(),terrainVersion:V.currentTerrainVersion(),...(V.currentTerrainVersion()>=3?{remoteChunks:[...world.stream.remote],legacyRemoteCount:world.legacyRemoteCount,mobilityRemoteCount:world.mobilityRemoteCount}:{}),...(V.currentTerrainVersion()>=4?{marineResources:world.marineResources.map(r=>r.taken)}:{}),savedAt:Date.now(),nextCreatureId,
-    placedLights:capturePlacedLights(),player:{bodyTemperature,hunger,iceCooling,durability:{...durability},quickBar:[...quickBar],quickSlot,torchCount,lanternCount,torchSpares:[...torchSpares],lanternSpares:[...lanternSpares],torchLit,torchHeld,lanternHeld,lanternLit,hp,stamina,medicine,trophies,yaw,pitch,zoom,cameraMode,vertical,attackCooldown,attackAnimation,dodge,walkCycle,climbAngle,climbZ,timeOfDay,time,tool,miningMode,ropeClimb,lavaBurnCooldown,root:capturePose(hunter.root),model:capturePose(hunter.model),dodgeDir:dodgeDir.toArray(),mounted:entityId(mountedBeast),riding:entityId(ridingBeast),materials:{...materials},equipment:{...equipment}},mining:V.captureMining(world),forestry:V.captureForest(world),factory:factory.capture(),fauna:fauna.capture(),
+  function captureWorld(){return {version:1,...(world.frontierStart?{frontierStart:true}:{}),seed:V.currentSeed(),terrainVersion:V.currentTerrainVersion(),...(V.currentTerrainVersion()>=3?{remoteChunks:[...world.stream.remote],legacyRemoteCount:world.legacyRemoteCount,mobilityRemoteCount:world.mobilityRemoteCount}:{}),...(V.currentTerrainVersion()>=4?{marineResources:world.marineResources.map(r=>r.taken)}:{}),savedAt:Date.now(),nextCreatureId,
+    ...(boat.crafted?{boat:boat.capture()}:{}),placedLights:capturePlacedLights(),player:{bodyTemperature,hunger,iceCooling,radiationDose,radiationSuitWorn,durability:{...durability},quickBar:[...quickBar],quickSlot,torchCount,lanternCount,torchSpares:[...torchSpares],lanternSpares:[...lanternSpares],torchLit,torchHeld,lanternHeld,lanternLit,hp,stamina,medicine,trophies,yaw,pitch,zoom,cameraMode,vertical,attackCooldown,attackAnimation,dodge,walkCycle,climbAngle,climbZ,timeOfDay,time,tool,miningMode,ropeClimb,lavaBurnCooldown,root:capturePose(hunter.root),model:capturePose(hunter.model),dodgeDir:dodgeDir.toArray(),mounted:entityId(mountedBeast),riding:entityId(ridingBeast),materials:{...materials},equipment:{...equipment}},mining:V.captureMining(world),forestry:V.captureForest(world),factory:factory.capture(),fauna:fauna.capture(),
     creatures:beasts.map(captureCreature),drops:partDrops.map(drop=>({owner:entityId(drop.owner),part:drop.part?.key||'tail',settled:Boolean(drop.bounds),velocity:drop.velocity?.toArray()||[0,0,0]})),
     wildlife:world.wildlife.map(prey=>({...pick(prey,[...preyNumbers,...preyFlags,'sex','maturity','breedCooldown','gestation']),home:prey.home.toArray(),tame:captureTame(prey),root:capturePose(prey.root),model:capturePose(prey.model),legs:prey.legs.map(capturePose),target:prey.target.toArray(),foodOwner:entityId(prey.foodOwner)})),
     plants:world.foodSites.map(site=>site.richness),herbs:world.herbs.map(herb=>herb.taken),habitats:world.habitats.map(habitat=>habitat.discovered),ruinsDiscovered:Boolean(world.ruinsDiscovered),observed:[...observedSpecies]};}
@@ -746,6 +782,8 @@
     try{for(let i=0;i<=ids.length;i++){if(mega===i)world.mining.addMegaCaves(i);if(boss===i)world.mining.addCaveBosses(i);if(i<ids.length)V.ensureRemoteChunk(world,ids[i]);}}finally{world.rebuildingRemote=false;}
   }
   function validateSave(data){const require=condition=>{if(!condition)throw new Error('世界存档格式无效或已损坏');};const explored=[...world.stream.remote];
+    require(data?.frontierStart===undefined||typeof data.frontierStart==='boolean');
+    require(WildvaleBoat.valid(data?.boat)&&(!data?.boat?.boarded||!data.player?.mounted&&!data.player?.riding&&!data.player?.ropeClimb));
     const numbers=(record,fields)=>fields.every(name=>Number.isFinite(record?.[name])),flags=(record,fields)=>fields.every(name=>typeof record?.[name]==='boolean');
     const vector=(value,length)=>Array.isArray(value)&&value.length===length&&value.every(Number.isFinite);
     const pose=value=>value&&vector(value.position,3)&&vector(value.rotation,4)&&vector(value.scale,3)&&typeof value.visible==='boolean';
@@ -762,8 +800,8 @@
       require(creature.food===null||(['prey','plant'].includes(creature.food.kind)&&creature.food.index>=0&&validIndex(creature.food.index,creature.food.kind==='prey'?data.wildlife:world.foodSites)));
     }
     const uniqueDrops=new Set();for(const drop of data.drops){const owner=data.creatures.find(creature=>creature.id===drop.owner),key=`${drop.owner}:${drop.part}`;require(owner&&!uniqueDrops.has(key)&&typeof drop.settled==='boolean'&&vector(drop.velocity,3));const keys=partKeysFor(owner.species);require(drop.part==='tail'?owner.tailSevered&&owner.bones.tail.visible:keys.includes(drop.part)&&owner.parts[keys.indexOf(drop.part)]&&owner.bones[drop.part].visible);uniqueDrops.add(key);}
-    const player=data.player,newMinerals=['silver','amethyst','glowShell','caveClaw'],biomeMaterials=['starCrystal','aquamarine','obsidian','firestone','batMembrane','fishScale','lavaScale'],requiredMaterials=Object.keys(materials).filter(name=>regionalMaterials.has(name)?player?.materials?.[name]!==undefined:progressionMaterials.includes(name)||Object.hasOwn(petGearCatalog,name)?player?.materials?.[name]!==undefined:biomeMaterials.includes(name)?data.mining?.biomeVersion===1||player?.materials?.[name]!==undefined:newMinerals.includes(name)?data.mining?.caverns!==undefined||player?.materials?.[name]!==undefined:data.mining!==undefined||!Object.hasOwn(V.minerals,name)||player?.materials?.[name]!==undefined),requiredGear=Object.keys(equipment).filter(name=>['torch','lantern'].includes(name)?player?.equipment?.[name]!==undefined:progressionGear.includes(name)?player?.equipment?.[name]!==undefined:name==='lamp'?data.mining?.caverns!==undefined||player?.equipment?.lamp!==undefined:data.mining!==undefined||name!=='pick'||player?.equipment?.[name]!==undefined);
-    require((player.bodyTemperature===undefined||Number.isFinite(player.bodyTemperature)&&player.bodyTemperature>=25&&player.bodyTemperature<=45)&&(player.hunger===undefined||Number.isFinite(player.hunger)&&player.hunger>=0&&player.hunger<=100)&&(player.iceCooling===undefined||Number.isFinite(player.iceCooling)&&player.iceCooling>=0&&player.iceCooling<=90));require(validPlacedLights(data.placedLights)&&['torch','lantern'].every(kind=>{const count=player?.[kind+'Count'],spares=player?.[kind+'Spares'];return (count===undefined||Number.isInteger(count)&&count>=0&&count<=MAX_TORCHES)&&(spares===undefined||Array.isArray(spares)&&spares.length<=MAX_TORCHES-1&&spares.every(n=>Number.isFinite(n)&&n>=0&&n<=durabilityMax[kind]));})&&['torchLit','torchHeld','lanternHeld','lanternLit'].every(name=>player?.[name]===undefined||typeof player[name]==='boolean')&&numbers(player,playerNumbers)&&player.hp>=0&&player.hp<=100&&player.stamina>=0&&player.stamina<=100&&pose(player.root)&&pose(player.model)&&vector(player.dodgeDir,3)&&validId(player.mounted)&&(player.riding===undefined||validId(player.riding)&&(player.riding===null||player.mounted===null&&data.creatures.some(c=>c.id===player.riding&&c.tame?.owned&&c.tame.saddled&&c.hp>0)))&&numbers(player.materials,requiredMaterials)&&requiredMaterials.every(name=>Number.isInteger(player.materials[name])&&player.materials[name]>=0)&&flags(player.equipment,requiredGear)&&(player.tool===undefined||(Object.hasOwn(toolNames,player.tool)&&toolAvailable(player.tool,player.equipment)))&&(player.miningMode===undefined||['down','side','verticalDown','verticalUp'].includes(player.miningMode))&&(player.ropeClimb==null||numbers(player.ropeClimb,['x','z','y'])&&['lift','cross','shaftAlign','shaftLift'].includes(player.ropeClimb.stage))&&(player.lavaBurnCooldown===undefined||Number.isFinite(player.lavaBurnCooldown))&&V.validMining(world,data.mining)&&V.validForest(data.forestry));
+    const player=data.player,newMinerals=['silver','amethyst','glowShell','caveClaw'],biomeMaterials=['starCrystal','aquamarine','obsidian','firestone','batMembrane','fishScale','lavaScale'],requiredMaterials=Object.keys(materials).filter(name=>extraMineralKeys.includes(name)?player?.materials?.[name]!==undefined:regionalMaterials.has(name)?player?.materials?.[name]!==undefined:progressionMaterials.includes(name)||Object.hasOwn(petGearCatalog,name)?player?.materials?.[name]!==undefined:biomeMaterials.includes(name)?data.mining?.biomeVersion===1||player?.materials?.[name]!==undefined:newMinerals.includes(name)?data.mining?.caverns!==undefined||player?.materials?.[name]!==undefined:data.mining!==undefined||!Object.hasOwn(V.minerals,name)||player?.materials?.[name]!==undefined),requiredGear=Object.keys(equipment).filter(name=>[...mineralGear,'torch','lantern'].includes(name)?player?.equipment?.[name]!==undefined:progressionGear.includes(name)?player?.equipment?.[name]!==undefined:name==='lamp'?data.mining?.caverns!==undefined||player?.equipment?.lamp!==undefined:data.mining!==undefined||name!=='pick'||player?.equipment?.[name]!==undefined);
+    require((player.radiationDose===undefined||Number.isFinite(player.radiationDose)&&player.radiationDose>=0&&player.radiationDose<=100)&&(player.radiationSuitWorn===undefined||typeof player.radiationSuitWorn==='boolean'&&(!player.radiationSuitWorn||player.equipment?.radiationSuit===true)));require((player.bodyTemperature===undefined||Number.isFinite(player.bodyTemperature)&&player.bodyTemperature>=25&&player.bodyTemperature<=45)&&(player.hunger===undefined||Number.isFinite(player.hunger)&&player.hunger>=0&&player.hunger<=100)&&(player.iceCooling===undefined||Number.isFinite(player.iceCooling)&&player.iceCooling>=0&&player.iceCooling<=90));require(validPlacedLights(data.placedLights)&&['torch','lantern'].every(kind=>{const count=player?.[kind+'Count'],spares=player?.[kind+'Spares'];return (count===undefined||Number.isInteger(count)&&count>=0&&count<=MAX_TORCHES)&&(spares===undefined||Array.isArray(spares)&&spares.length<=MAX_TORCHES-1&&spares.every(n=>Number.isFinite(n)&&n>=0&&n<=durabilityMax[kind]));})&&['torchLit','torchHeld','lanternHeld','lanternLit'].every(name=>player?.[name]===undefined||typeof player[name]==='boolean')&&numbers(player,playerNumbers)&&player.hp>=0&&player.hp<=100&&player.stamina>=0&&player.stamina<=100&&pose(player.root)&&pose(player.model)&&vector(player.dodgeDir,3)&&validId(player.mounted)&&(player.riding===undefined||validId(player.riding)&&(player.riding===null||player.mounted===null&&data.creatures.some(c=>c.id===player.riding&&c.tame?.owned&&c.tame.saddled&&c.hp>0)))&&numbers(player.materials,requiredMaterials)&&requiredMaterials.every(name=>Number.isInteger(player.materials[name])&&player.materials[name]>=0)&&flags(player.equipment,requiredGear)&&(player.tool===undefined||(Object.hasOwn(toolNames,player.tool)&&toolAvailable(player.tool,player.equipment)))&&(player.miningMode===undefined||['down','side','verticalDown','verticalUp'].includes(player.miningMode))&&(player.ropeClimb==null||numbers(player.ropeClimb,['x','z','y'])&&['lift','cross','shaftAlign','shaftLift'].includes(player.ropeClimb.stage))&&(player.lavaBurnCooldown===undefined||Number.isFinite(player.lavaBurnCooldown))&&V.validMining(world,data.mining)&&V.validForest(data.forestry));
     require(data.wildlife.every((prey,i)=>validTame(prey.tame)&&numbers(prey,preyNumbers)&&flags(prey,preyFlags)&&pose(prey.root)&&pose(prey.model)&&Array.isArray(prey.legs)&&prey.legs.length===4&&prey.legs.every(pose)&&vector(prey.target,3)&&validId(prey.foodOwner)&&(prey.sex===undefined||['male','female'].includes(prey.sex))&&(prey.maturity===undefined||Number.isFinite(prey.maturity)&&prey.maturity>=0&&prey.maturity<=1)&&(prey.breedCooldown===undefined||Number.isFinite(prey.breedCooldown)&&prey.breedCooldown>=0)&&(prey.gestation==null||Number.isFinite(prey.gestation)&&prey.gestation>=0)&&(prey.home===undefined||vector(prey.home,3))&&(i<world.initialWildlifeCount||prey.tame?.owned&&prey.tame.family&&vector(prey.home,3)&&prey.sex!==undefined&&prey.maturity!==undefined)));
     require(V.currentTerrainVersion()<4||boolList(data.marineResources,world.marineResources.length));require(vector(data.plants,world.foodSites.length)&&data.plants.every(richness=>richness>=0&&richness<=1)&&boolList(data.herbs,world.herbs.length)&&boolList(data.habitats,world.habitats.length)&&typeof data.ruinsDiscovered==='boolean'&&Array.isArray(data.observed)&&data.observed.every(id=>Boolean(speciesById(id))));return data;
   }
@@ -785,8 +823,10 @@
     data.wildlife.forEach((record,i)=>{const prey=world.wildlife[i];Object.assign(prey,pick(record,[...preyNumbers,...preyFlags]),{sex:record.sex||(i%2?'female':'male'),maturity:record.maturity??1,breedCooldown:record.breedCooldown??1,gestation:record.gestation??null});if(record.home)prey.home.fromArray(record.home);restoreTame(prey,record.tame);restorePose(prey.root,record.root);restorePose(prey.model,record.model);prey.legs.forEach((leg,j)=>restorePose(leg,record.legs[j]));prey.target.fromArray(record.target);prey.foodOwner=lookup(record.foodOwner);});
     data.plants.forEach((richness,i)=>{const site=world.foodSites[i];site.richness=richness;site.visual.scale.setScalar(.43+.57*richness);});data.herbs.forEach((taken,i)=>{world.herbs[i].taken=taken;world.herbs[i].visual.visible=!taken;});data.habitats.forEach((discovered,i)=>{world.habitats[i].discovered=discovered;});world.ruinsDiscovered=data.ruinsDiscovered;observedSpecies.clear();data.observed.forEach(id=>observedSpecies.add(id));
     const player=data.player;durability=Object.fromEntries(Object.entries(player.durability||{}).filter(([key,value])=>durabilityMax[key]&&Number.isFinite(value)).map(([key,value])=>[key,clamp(value,0,durabilityMax[key])]));quickBar=Array.from({length:5},(_,index)=>typeof player.quickBar?.[index]==='string'?player.quickBar[index]:null);quickSlot=Number.isInteger(player.quickSlot)?clamp(player.quickSlot,0,4):0;torchCount=player.torchCount??(player.equipment.torch?1:0);lanternCount=player.lanternCount??(player.equipment.lantern?1:0);torchSpares=restoreLightSpares(player.torchSpares,torchCount,'torch');lanternSpares=restoreLightSpares(player.lanternSpares,lanternCount,'lantern');torchLit=torchCount>0&&player.torchLit===true;torchHeld=torchCount>0&&(player.torchHeld??torchLit);if(!torchHeld)torchLit=false;lanternLit=lanternCount>0&&player.lanternLit===true&&currentFuel('lantern')>0;lanternHeld=lanternCount>0&&(player.lanternHeld??lanternLit);if(!currentFuel('torch'))torchLit=false;if(!lanternHeld)lanternLit=false;if(lanternHeld){torchLit=false;torchHeld=false;}ignition=null;firstPersonAction=null;stowedTool='hand';clearMiningDebris();cameraMode=player.cameraMode==='third'?'third':'first';refreshCameraMode();({hp,stamina,medicine,trophies,yaw,pitch,zoom,vertical,attackCooldown,attackAnimation,dodge,walkCycle,climbAngle,climbZ,timeOfDay,time}=player);weatherVisual.reset();
-    bodyTemperature=clamp(player.bodyTemperature??37,25,45);hunger=clamp(player.hunger??100,0,100);iceCooling=clamp(player.iceCooling??0,0,90);survivalDamageClock=0;for(const name of Object.keys(materials))materials[name]=player.materials[name]??0;for(const name of Object.keys(equipment))equipment[name]=player.equipment[name]??false;equipment.torch=torchCount>0;equipment.lantern=lanternCount>0;equipment.basicBlade=player.equipment.basicBlade??true;equipment.basicPick=player.equipment.basicPick??true;equipment.ironAge ||= materials.iron>0||equipment.pick||equipment.weaponBench||world.mining.ores.some(ore=>ore.type==='iron'&&ore.mined);equipment.copperAge ||= equipment.ironAge||materials.copper>0||world.mining.ores.some(ore=>ore.type==='copper'&&ore.mined);tool=player.tool||(toolAvailable('blade')?'blade':'hand');if(!player.quickBar){for(const name of [...Object.keys(toolNames),'torch','lantern']){if(quickAvailable(name)&&quickBar.includes(null))assignQuick(name);}if(quickBar.includes(tool))quickSlot=quickBar.indexOf(tool);}workshopTab='camp';miningMode=player.miningMode==='verticalUp'?'verticalUp':'down';ropeClimb=player.ropeClimb??null;lavaBurnCooldown=player.lavaBurnCooldown??.8;applyEquipment();restorePose(hunter.root,player.root);restorePose(hunter.model,player.model);dodgeDir.fromArray(player.dodgeDir);
+    bodyTemperature=clamp(player.bodyTemperature??37,25,45);hunger=clamp(player.hunger??100,0,100);iceCooling=clamp(player.iceCooling??0,0,90);survivalDamageClock=0;resetRadiation(player.radiationDose??0);radiationSuitWorn=player.radiationSuitWorn??false;for(const name of Object.keys(materials))materials[name]=player.materials[name]??0;for(const name of Object.keys(equipment))equipment[name]=player.equipment[name]??false;equipment.torch=torchCount>0;equipment.lantern=lanternCount>0;equipment.basicBlade=player.equipment.basicBlade??true;equipment.basicPick=player.equipment.basicPick??true;equipment.ironAge ||= materials.iron>0||equipment.pick||equipment.weaponBench||world.mining.ores.some(ore=>ore.type==='iron'&&ore.mined);equipment.copperAge ||= equipment.ironAge||materials.copper>0||world.mining.ores.some(ore=>ore.type==='copper'&&ore.mined);tool=player.tool||(toolAvailable('blade')?'blade':'hand');if(!player.quickBar){for(const name of [...Object.keys(toolNames),'torch','lantern']){if(quickAvailable(name)&&quickBar.includes(null))assignQuick(name);}if(quickBar.includes(tool))quickSlot=quickBar.indexOf(tool);}workshopTab='camp';miningMode=player.miningMode==='verticalUp'?'verticalUp':'down';ropeClimb=player.ropeClimb??null;lavaBurnCooldown=player.lavaBurnCooldown??.8;applyEquipment();restorePose(hunter.root,player.root);restorePose(hunter.model,player.model);dodgeDir.fromArray(player.dodgeDir);
     mountedBeast=lookup(player.mounted);attached=Boolean(living(mountedBeast));if(!attached)mountedBeast=null;hunter.motion={mode:attached?'climb':'ground',phase:0,move:0};beast=selectBeast();if(attached)placeOnBeast();ridingBeast=lookup(player.riding);if(ridingBeast){applyEquipment();placeRider();}
+    boat.restore(world.world,data.boat,boatSurface);
+    if(boat.boarded)placeBoatRider();
     const selected=beast;for(const creature of beasts){beast=creature;if(living(creature)&&creature.state==='telegraph'){creature.ring.visible=true;drawWarning();}}beast=selected;updateHud();
   }
   function setSaveStatus(message){$('saveStatus').textContent=message;$('startSaveStatus').textContent=message;}
@@ -798,9 +838,10 @@
     const current=localStorage.getItem(SAVE_KEY);if(lastStoredRaw!==undefined&&current!==lastStoredRaw){saveBlocked=true;setSaveStatus('另一页面已修改存档，请重新打开游戏以继续该世界。');return false;}
     const data=captureWorld();validateSave(data);const raw=JSON.stringify(data);localStorage.setItem(SAVE_KEY,raw);lastStoredRaw=raw;setSaveStatus(savedTimeLabel(data.savedAt));return true;}catch(error){console.warn('世界进度保存失败',error);setSaveStatus('保存失败，请检查浏览器本地存储空间后重试。');return false;}}
   function exportWorld(){try{const raw=started?JSON.stringify(validateSave(captureWorld())):localStorage.getItem(SAVE_KEY);if(!raw){setSaveStatus('还没有可以导出的世界存档。');return;}const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=`荒脊-世界-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);setSaveStatus('已导出世界存档。');}catch(error){console.warn('导出世界失败',error);setSaveStatus('导出失败，请检查本地存储。');}}
-  async function importWorld(file){if(!file||menu!=='start')return;const previousSeed=V.currentSeed(),previousTerrain=V.currentTerrainVersion();try{const data=JSON.parse(await file.text());if(menu!=='start')return;const seed=data.seed??null;const terrainVersion=generationOf(data);if(data.version!==1||seed!==null&&!validSeed(seed)||!validGeneration(terrainVersion))throw new Error('世界版本或种子无效');const current=localStorage.getItem(SAVE_KEY);if(current&&!window.confirm('导入会替换此浏览器当前的世界存档。确定导入吗？'))return;if(seed!==previousSeed||terrainVersion!==previousTerrain||terrainVersion>=3||world.mining.megaRemoteIndex!==null)resetWorld(seed,terrainVersion);prepareWideSave(data);validateSave(data);const raw=JSON.stringify(data);localStorage.setItem(SAVE_KEY,raw);lastStoredRaw=raw;pendingSave=data;saveBlocked=false;$('startBtn').disabled=false;$('startBtn').firstChild.textContent='继续世界 ';$('startExport').disabled=false;show('newWorld',true);setSaveStatus('已导入世界，点击继续世界。');}catch(error){console.warn('导入世界失败',error);if(menu==='start'&&(V.currentSeed()!==previousSeed||V.currentTerrainVersion()!==previousTerrain||previousTerrain>=3||pendingSave?.mining?.megaRemoteIndex!==undefined)){resetWorld(previousSeed,previousTerrain);if(pendingSave)prepareWideSave(pendingSave);}setSaveStatus('存档无法导入，请选择有效的荒脊世界存档。');}}
+  async function importWorld(file){if(!file||menu!=='start')return;const previousSeed=V.currentSeed(),previousTerrain=V.currentTerrainVersion(),previousFrontier=world.frontierStart;try{const data=JSON.parse(await file.text());if(menu!=='start')return;const seed=data.seed??null;const terrainVersion=generationOf(data),frontierStart=data.frontierStart===true;if(data.version!==1||seed!==null&&!validSeed(seed)||!validGeneration(terrainVersion))throw new Error('世界版本或种子无效');const current=localStorage.getItem(SAVE_KEY);if(current&&!window.confirm('导入会替换此浏览器当前的世界存档。确定导入吗？'))return;if(seed!==previousSeed||terrainVersion!==previousTerrain||frontierStart!==previousFrontier||terrainVersion>=3||world.mining.megaRemoteIndex!==null)resetWorld(seed,terrainVersion,frontierStart);prepareWideSave(data);validateSave(data);const raw=JSON.stringify(data);localStorage.setItem(SAVE_KEY,raw);lastStoredRaw=raw;pendingSave=data;saveBlocked=false;$('startBtn').disabled=false;$('startBtn').firstChild.textContent='继续世界 ';$('startExport').disabled=false;show('newWorld',true);setSaveStatus('已导入世界，点击继续世界。');}catch(error){console.warn('导入世界失败',error);if(menu==='start'&&(V.currentSeed()!==previousSeed||V.currentTerrainVersion()!==previousTerrain||world.frontierStart!==previousFrontier||previousTerrain>=3||pendingSave?.mining?.megaRemoteIndex!==undefined)){resetWorld(previousSeed,previousTerrain,previousFrontier);if(pendingSave)prepareWideSave(pendingSave);}setSaveStatus('存档无法导入，请选择有效的荒脊世界存档。');}}
   const isDead=()=>beast.state==='dead';
-  const nearCamp=()=>distance(hunter.root.position,camp)<9;
+  const nearCamp=()=>!world.frontierStart&&distance(hunter.root.position,camp)<9;
+  const nearbyWorkbench=(range=8)=>factory.workbenchNear(hunter.root.position,range);
   const playerCave=()=>{const pos=hunter.root.position;return V.tunnelAt(pos.x,pos.z,pos.y);};
   const underRoof=()=>{const pos=hunter.root.position;return Number.isFinite(V.tunnelCeiling(pos.x,pos.z,pos.y));};
   const verticalMode=()=>underRoof();
@@ -808,8 +849,8 @@
   const deepMine=()=>{const pos=hunter.root.position;return V.baseHeight(pos.x,pos.z)-pos.y>=5;};
   const effectiveMiningMode=()=>verticalMode()?miningMode==='verticalUp'?'verticalUp':'verticalDown':'down';
   const digDirection=()=>effectiveMiningMode()==='verticalUp'?'向上':'向下';
-  const atWorkshop=()=>nearCamp()&&!attached&&!ridingBeast&&Math.abs(hunter.root.position.y-height(hunter.root.position.x,hunter.root.position.z))<1.8;
-  const canPocketCraft=()=>!attached&&!ridingBeast&&!ropeClimb;
+  const atWorkshop=()=>canPocketCraft()&&!underRoof()&&(Boolean(nearbyWorkbench())||nearCamp()&&Math.abs(hunter.root.position.y-height(hunter.root.position.x,hunter.root.position.z))<1.8);
+  const canPocketCraft=()=>!attached&&!ridingBeast&&!ropeClimb&&!boat.boarded;
   const beastDist=()=>distance(hunter.root.position,beast.root.position);
   const mountedHere=()=>attached&&mountedBeast===beast;
   const living=creature=>creature&&creature.state!=='dead'&&creature.hp>0;
@@ -885,7 +926,7 @@
   function petDamageTaken(animal,amount){const reduction=owned(animal)?petGearItem(animal,'armor')?.reduction||0:0;return reduction&&amount>0?Math.min(amount,Math.max(1,Math.round(amount*(1-reduction)))):amount;}
   function transferPetCargo(animal,item,amount,intoPet){if(!cargoNearby(animal)||!Object.hasOwn(petCargoNames,item)||!Number.isSafeInteger(amount)||amount<1||intoPet&&!petAlive(animal))return 0;const moved=intoPet?Math.min(amount,petInventoryAmount(item),Math.max(0,petAbility(animal).capacity-cargoCount(animal))):Math.min(amount,cargoAmount(animal,item));if(!moved)return 0;
     if(intoPet){petInventoryChange(item,-moved);cargoAdd(animal,item,moved);}else{cargoTake(animal,item,moved);petInventoryChange(item,moved);}refreshPetVisual(animal);return moved;}
-  function workResources(animal){const id=petRole(animal.species?.id||'prey');return id==='rock'?['all','copper','iron','crystal','sulfur','coal']:id==='horn'?['all','plantFeed','sleepHerb','medicine']:id==='prey'?['all',...Object.keys(petCargoNames).filter(item=>factory.acceptsStorage(item))]:['all'];}
+  function workResources(animal){const id=petRole(animal.species?.id||'prey');return id==='rock'?['all','copper','iron','crystal','sulfur','coal','tin','gold','fluorite']:id==='horn'?['all','plantFeed','sleepHerb','medicine']:id==='prey'?['all',...Object.keys(petCargoNames).filter(item=>factory.acceptsStorage(item))]:['all'];}
   function storageSelection(value){if(!value)return null;const point=value.split(',').map(Number);return point.length===2&&point.every(Number.isInteger)&&factory.storageAt(point)?point:null;}
   function configurePetWork(animal,resource,source,destination){if(!owned(animal)||!petAlive(animal))return '请选择已驯养且存活的伙伴';const id=animal.species?.id||'prey',tame=animal.tame;if(!workResources(animal).includes(resource))resource='all';const from=storageSelection(source),to=storageSelection(destination);
     if(id==='prey'&&(!from||!to||from.join(',')===to.join(',')))return '请选择两个不同的取货仓与送货仓';
@@ -896,10 +937,10 @@
   function deliverHarvester(animal,dt,injury,force=false){const tame=animal.tame,amount=transferableCargo(animal);if(!tame.workDestination||!amount)return null;if(tame.routePhase!=='deliver'&&!force&&cargoCount(animal)<Math.min(12,petAbility(animal).capacity/2))return null;
     tame.routePhase='deliver';const target=storagePoint(tame.workDestination);if(!target){tame.workStatus='交付仓已拆除';return 0;}animal.state='foraging';if(distance(animal.root.position,target)>5.4){tame.workStatus='前往交付仓';return moveBeast(target,animal.species.chase*1.25,dt,injury);}if(tame.workDelay>0)return 0;
     const moved=depositPetCargo(animal,tame.workDestination);tame.workDelay=1;if(transferableCargo(animal)>0){tame.workStatus=moved?'正在卸货':'交付仓已满';return 0;}tame.routePhase='pickup';tame.workStatus='已交付，返回工作区域';return 0;}
-  function petMineOre(animal){const anchor=animal.tame.workAnchor||[animal.root.position.x,animal.root.position.z],filter=animal.tame.workResource,range=petAbility(animal).workRange;const veins=world.mining.veins.filter(vein=>Math.hypot(vein.x-anchor[0],vein.z-anchor[1])<=range&&!V.protectedGround(vein.x,vein.z)&&!V.wetGround(vein.x,vein.z));const deposits=world.mining.ores.filter(ore=>!ore.mined&&ore.cavern===undefined&&oreMiningLayer(ore).rank<=3&&(filter==='all'||ore.type===filter)&&veins.some(vein=>vein.x===ore.x&&vein.z===ore.z));return deposits.sort((a,b)=>distance(a,animal.root.position)-distance(b,animal.root.position)||a.depth-b.depth)[0];}
+  function petMineOre(animal){const anchor=animal.tame.workAnchor||[animal.root.position.x,animal.root.position.z],filter=animal.tame.workResource,range=petAbility(animal).workRange;const veins=[...V.miningVeins(world)].filter(vein=>Math.hypot(vein.x-anchor[0],vein.z-anchor[1])<=range&&!V.protectedGround(vein.x,vein.z)&&!V.wetGround(vein.x,vein.z));const deposits=[...V.miningOres(world)].filter(ore=>!ore.mined&&ore.cavern===undefined&&!ore.surveyCave&&oreMiningLayer(ore).rank<=3&&(filter==='all'||ore.type===filter)&&veins.some(vein=>vein.x===ore.x&&vein.z===ore.z));return deposits.sort((a,b)=>distance(a,animal.root.position)-distance(b,animal.root.position)||a.depth-b.depth)[0];}
   function updateMiningPet(animal,dt,injury){const tame=animal.tame,room=petAbility(animal).capacity-cargoCount(animal),ore=petMineOre(animal);const delivery=deliverHarvester(animal,dt,injury,!ore||room<2);if(delivery!==null)return delivery;if(room<2){tame.workStatus='载货已满，等待取料';animal.state='resting';return 0;}if(!ore){tame.workStatus='工作区域矿石已采尽';animal.state='resting';return 0;}
     animal.state='foraging';const target=v3(ore.x,height(ore.x,ore.z),ore.z),gap=distance(animal.root.position,target);if(gap>8.5){tame.workStatus=`前往${petCargoNames[ore.type]}矿脉`;return moveBeast(target,animal.species.chase*1.18,dt,injury);}faceBeast(target,dt,injury);tame.workStatus=`开采${petCargoNames[ore.type]}`;if(tame.workDelay>0)return 0;const ability=petAbility(animal);tame.workDelay=ability.workPeriod;
-    if(V.height(ore.x,ore.z)<=ore.y+.52){if(ore.mined)return 0;ore.mined=true;ore.hits=Math.max(ore.hits,2);cargoAdd(animal,ore.type,ore.type==='crystal'?1:2);V.refreshMining(world);refreshPetVisual(animal);tame.workStatus=`已采集${petCargoNames[ore.type]}`;gainPetXP(animal,10);}
+    if(V.height(ore.x,ore.z)<=ore.y+.52){if(ore.mined)return 0;ore.mined=true;ore.hits=Math.max(ore.hits,2);cargoAdd(animal,ore.type,V.minerals[ore.type].quantity??(ore.type==='crystal'?1:2));V.refreshMining(world);refreshPetVisual(animal);tame.workStatus=`已采集${petCargoNames[ore.type]}`;gainPetXP(animal,10);}
     else if(V.digTerrain(world,ore.x,ore.z,ability.digStrength,3)){mapImage=null;settleExcavatedEntities();for(const cell of factory.cells.values())if(Math.hypot(cell.x*4-ore.x,cell.z*4-ore.z)<12)factory.rebuildVisual(cell);tame.workStatus=`正在凿开矿层 · ${Math.round(V.excavatedDepth(ore.x,ore.z))}米`;gainPetXP(animal,3);}else tame.workStatus='该矿层无法开挖';setPetHunger(animal,Math.min(100,petHunger(animal)+.75));return 0;}
   function petGatherTarget(animal){const anchor=animal.tame.workAnchor||[animal.root.position.x,animal.root.position.z],filter=animal.tame.workResource,range=petAbility(animal).workRange,inArea=pos=>Math.hypot(pos.x-anchor[0],pos.z-anchor[1])<=range,choices=[];if(filter==='all'||filter==='plantFeed')for(const site of world.foodSites)if(site.richness>.19&&inArea(site.position))choices.push({kind:'plant',pos:site.position,site});if(filter==='all'||filter==='sleepHerb'||filter==='medicine')for(const herb of world.herbs)if(!herb.taken&&inArea(herb.point))choices.push({kind:'herb',pos:herb.point,herb});return choices.sort((a,b)=>distance(a.pos,animal.root.position)-distance(b.pos,animal.root.position))[0];}
   function updateGatheringPet(animal,dt,injury){const tame=animal.tame,ability=petAbility(animal),room=ability.capacity-cargoCount(animal),target=petGatherTarget(animal);const delivery=deliverHarvester(animal,dt,injury,!target||room<2);if(delivery!==null)return delivery;if(room<2){tame.workStatus='载货已满，等待取料';animal.state='resting';return 0;}if(!target){tame.workStatus='工作区域暂无可采资源';animal.state='resting';return 0;}animal.state='foraging';if(distance(animal.root.position,target.pos)>4.5){tame.workStatus='前往可采植物';return moveBeast(target.pos,animal.species.chase*1.10*ability.gatherMove,dt,injury);}faceBeast(target.pos,dt,injury);tame.workStatus='采集植物';if(tame.workDelay>0)return 0;tame.workDelay=ability.workPeriod;
@@ -970,7 +1011,7 @@
     const moved=pos.distanceTo(next);pos.copy(next);animal.gait+=dt*(mode==='flight'?2.8:3.6);return moved/dt;
   }
   function placeRider(){if(!ridingBeast)return;const seat=point(ridingBeast.riderAnchor);hunter.root.position.copy(seat);hunter.model.rotation.set(0,ridingBeast.root.rotation.y,0);hunter.ll.rotation.set(-.95,0,.39);hunter.rl.rotation.set(-.95,0,-.39);hunter.la.rotation.set(-.9,0,.10);hunter.ra.rotation.set(-.9,0,-.10);hunter.model.position.y=0;hunter.motion={mode:'ride',phase:hunter.motion?.phase||0,move:0,aiming:Boolean(firearms[tool]),attacking:false};vertical=0;}
-  function mountPet(animal){if(!nearPet(animal)||!owned(animal)||!animal.species||young(animal)||!animal.tame.saddled||animal.brokenLegs.filter(Boolean).length>=2||animal.state==='collapsed')return false;if(weather.wintering(animal))weather.wakeWinter(animal);attached=false;mountedBeast=null;ridingBeast=animal;animal.state='roaming';animal.rival=animal.attackTarget=null;animal.attackFauna=null;yaw=animal.root.rotation.y;zoom=Math.max(zoom,10.8);tool=toolAvailable('blade')?'blade':'hand';applyEquipment();placeRider();setMenu('play');saveWorld();return true;}
+  function mountPet(animal){if(boat.boarded||!nearPet(animal)||!owned(animal)||!animal.species||young(animal)||!animal.tame.saddled||animal.brokenLegs.filter(Boolean).length>=2||animal.state==='collapsed')return false;if(weather.wintering(animal))weather.wakeWinter(animal);attached=false;mountedBeast=null;ridingBeast=animal;animal.state='roaming';animal.rival=animal.attackTarget=null;animal.attackFauna=null;yaw=animal.root.rotation.y;zoom=Math.max(zoom,10.8);tool=toolAvailable('blade')?'blade':'hand';applyEquipment();placeRider();setMenu('play');saveWorld();return true;}
   function dismountPet(leap=false,forced=false){
     if(!ridingBeast)return;const animal=ridingBeast,p=animal.root.position;
     if(!forced&&animal.species.mobility==='flight'&&p.y-flightFloor(p.x,p.z)>2.5){say('请先降落再下鞍',1.6);return;}
@@ -1029,15 +1070,26 @@
     $('petCargoItem').addEventListener('change',()=>refreshPetPanel());for(const [id,intoPet] of [['petCargoLoad',true],['petCargoTake',false]])$(id).addEventListener('click',()=>{const item=$('petCargoItem').value,moved=transferPetCargo(selectedPet,item,Number($('petCargoAmount').value),intoPet);$('petJobMessage').textContent=moved?`${intoPet?'已装入':'已取出'} ${petCargoNames[item]} ×${moved}`:'无法转移，检查距离、物料或容量';if(moved)saveWorld();refreshPetPanel();});
     $('petCargoAll').addEventListener('click',()=>{if(!owned(selectedPet))return;let amount=0;for(const item of Object.keys(selectedPet.tame.cargo))amount+=transferPetCargo(selectedPet,item,cargoAmount(selectedPet,item),false);$('petJobMessage').textContent=amount?`已取出 ${amount} 份货物`:'没有可取出的货物';if(amount)saveWorld();refreshPetPanel();});
   }
+  function syncCampStations(){
+    if(!world.frontierStart)return;
+    const root=world.campRoot,bench=factory?.primaryWorkbench();
+    root.visible=Boolean(bench);
+    if(!bench)return;
+    const {x,z}=factory.physical(bench.x,bench.z);
+    root.position.set(x,bench.y,z);
+    for(const station of [world.weaponBench,world.gunBench,...Object.values(world.techMachines)])station.position.y=height(x+station.position.x,z+station.position.z)-bench.y;
+  }
+
   function applyEquipment(){
+    syncCampStations();
     if(!toolAvailable(tool))tool='hand';
     hunter.blade.scale.set(equipment.blade?1.15:1,equipment.blade?1.20:1,1);
     for(const blade of [hunter.blade,viewTools?.getObjectByName('blade')])blade?.traverse(part=>{if(part.isMesh&&[p.steel,p.bone,p.rock].includes(part.material))part.material=equipment.blade?p.bone:p.rock;});
     for(const pick of [hunter.pickaxe,viewTools?.getObjectByName('pickaxe')])pick?.traverse(part=>{if(part.isMesh&&[p.steel,p.rock].includes(part.material))part.material=equipment.pick?p.steel:p.rock;});
-    hunter.harness.visible=equipment.harness;hunter.armor.visible=equipment.armor;for(const boot of hunter.hornBoots)boot.visible=equipment.boots;for(const bracer of hunter.spineBracers)bracer.visible=equipment.bracers;for(const name of Object.keys(toolNames))hunter[modelKey(name)].visible=tool===name&&(!ridingBeast||name==='sleepBow'&&ridingBeast.species.mobility==='dive');world.weaponBench.visible=equipment.weaponBench;world.gunBench.visible=equipment.gunBench;for(const [key,machine] of Object.entries(world.techMachines))machine.visible=equipment[key];hunter.pickHead.scale.setScalar(equipment.pick?1.18:1);show('toolMode',true);document.querySelector('.reticle').textContent=firearms[tool]?'+':'·';
+    hunter.harness.visible=equipment.harness;const armor=wornArmor();hunter.armor.visible=armor==='armor';hunter.diamondArmor.visible=armor==='diamondArmor';hunter.fluoriteLamp.visible=wornMineLamp()==='fluoriteLamp';for(const boot of hunter.hornBoots)boot.visible=equipment.boots;for(const bracer of hunter.spineBracers)bracer.visible=equipment.bracers;for(const name of Object.keys(toolNames))hunter[modelKey(name)].visible=tool===name&&(!ridingBeast||name==='sleepBow'&&ridingBeast.species.mobility==='dive');world.weaponBench.visible=equipment.weaponBench;world.gunBench.visible=equipment.gunBench;for(const [key,machine] of Object.entries(world.techMachines))machine.visible=equipment[key];hunter.pickHead.scale.setScalar(equipment.pick?1.18:1);show('toolMode',true);document.querySelector('.reticle').textContent=firearms[tool]?'+':'·';
   }
   const recipeTool=key=>typeof recipes[key]?.tool==='string'?recipes[key].tool:recipes[key]?.tool?key:null;
-  const recipeOwned=key=>key==='torch'||key==='lantern'?lightCount(key)>=MAX_TORCHES:Boolean(equipment[key]||key==='basicBlade'&&equipment.blade||key==='basicPick'&&equipment.pick);
+  const recipeOwned=key=>key==='woodenBoat'?boat.crafted:key==='torch'||key==='lantern'?lightCount(key)>=MAX_TORCHES:Boolean(equipment[key]||key==='basicBlade'&&equipment.blade||key==='basicPick'&&equipment.pick);
   const recipeLocation=recipe=>recipe.portable?canPocketCraft():atWorkshop();
   function canCraft(key){const recipe=recipes[key];return Boolean(recipe&&!recipeOwned(key)&&recipeLocation(recipe)&&(!recipe.requires||equipment[recipe.requires])&&(!recipe.station||equipment[recipe.station])&&Object.entries(recipe.cost).every(([material,count])=>materials[material]>=count));}
   function repairPlan(key){
@@ -1080,6 +1132,7 @@
   }
   function buildSurvivalUI(){
     const hud=$('hpNum').closest('.vital').parentElement,stats=document.createElement('div');stats.className='survival-vitals';stats.innerHTML='<span id="bodyTemperature" title="体温">🌡 37.0℃</span><span id="hungerStatus" title="饱食度">🍖 100%</span>';hud.append(stats);
+    const radiation=document.createElement('div');radiation.id='radiationStatus';radiation.className='hidden';radiation.title='累计辐射剂量';hud.append(radiation);
     const grid=$('materialList').querySelector('.material-grid');
     for(const [key,name] of Object.entries(survivalMaterials)){const row=document.createElement('div');row.innerHTML=`<span class="material-symbol ${key==='ice'||key==='water'?'crystal-symbol':'coal-symbol'}"></span><span>${name}</span><b id="mat${key[0].toUpperCase()+key.slice(1)}">0</b><small>生存及工业</small>`;grid.append(row);}
     const starter=document.querySelector('.starter-section .recipe-grid');const actions=document.createElement('article');actions.className='recipe survival-actions';actions.innerHTML='<h4>补给</h4><div class="survival-buttons"><button type="button" id="eatSurvival">进食</button><button type="button" id="drinkSurvival">取水</button><button type="button" id="coolSurvival">用冰</button></div>';starter.append(actions);
@@ -1106,9 +1159,9 @@
       const number=recipe.output&&Object.values(recipe.output)[0];if(number>1){const output=document.createElement('span');output.className='recipe-output';output.textContent=`×${number}`;top.append(output);}
     }
     for(const tab of document.querySelectorAll('[data-workshop-tab]')){const [,label,icon]=workshopViews[tab.dataset.workshopTab];tab.title=tab.textContent;tab.setAttribute('aria-label',tab.title);tab.textContent=label;tab.prepend(itemIcon(icon));}
-    $('openFactory').textContent='工厂';$('openFactory').prepend(itemIcon('assembler'));$('openPets').prepend(itemIcon('pet'));
+    $('openFactory').textContent='建造';$('openFactory').prepend(itemIcon('buildHammer'));$('openPets').prepend(itemIcon('pet'));
   }
-  const rawInventoryMaterials=new Set(['wood','stone','copper','iron','crystal','silver','amethyst','starCrystal','aquamarine','obsidian','firestone','sulfur','coal','plantFeed','sleepHerb']);
+  const rawInventoryMaterials=new Set([...extraMineralKeys,'wood','stone','copper','iron','crystal','silver','amethyst','starCrystal','aquamarine','obsidian','firestone','sulfur','coal','plantFeed','sleepHerb']);
   const processedInventoryMaterials=new Set(['powder','ammo','copperIngot','ironIngot','steam','steel','power','beltKit','pipeKit','cableKit','sleepDart','saddle','medicine']);
   let selectedInventoryMaterial=null;
   function updateMaterialDetail(row=null){
@@ -1119,11 +1172,12 @@
   }
   function bindMaterialCards(){
     const list=$('materialList');
+    const mineralTints={tin:'saturate(.55) sepia(.15)',gold:'hue-rotate(17deg) saturate(1.45)',fluorite:'hue-rotate(155deg)',ruby:'hue-rotate(-48deg) saturate(1.65)',diamond:'saturate(.45) brightness(1.2)'};
     for(const row of list.querySelectorAll('.material-grid>div')){
       const counter=row.querySelector('b'),name=counter.previousElementSibling.textContent;
       const key=counter.id.startsWith('regionalMat-')?counter.id.slice(12):counter.id.slice(3,4).toLowerCase()+counter.id.slice(4);
       const icon=globalThis.WildvaleMaterialIcons?.get(key,name);
-      if(icon){const symbol=row.querySelector('.material-symbol');symbol.classList.add('illustrated-material');symbol.style.backgroundImage=`url("${icon}")`;}
+      if(icon){const symbol=row.querySelector('.material-symbol');symbol.classList.add('illustrated-material');symbol.style.backgroundImage=`url("${icon}")`;if(mineralTints[key])symbol.style.filter=mineralTints[key];}
       row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-pressed','false');row.setAttribute('aria-controls','materialDetail');
       row.title=`${name} · ${row.querySelector('small').textContent}`;
     }
@@ -1150,7 +1204,14 @@
   }
   function refreshEquipmentLoadout(){
     const loadout=$('equipmentLoadout');loadout.replaceChildren();
-    for(const [key,label] of [['harness','攀带'],['armor','护甲'],['boots','疾靴'],['bracers','护腕'],['lamp','矿灯'],['torch','火把'],['lantern','提灯']]){
+    if(equipment.radiationSuit){
+      const button=document.createElement('button');button.type='button';button.className='equipment-slot radiation-suit-slot';
+      button.dataset.owned='true';button.setAttribute('aria-pressed',String(hasRadiationSuit()));button.title=hasRadiationSuit()?'脱下防辐射服':'穿上防辐射服';
+      const label=document.createElement('span'),state=document.createElement('small');label.textContent='防辐射服';state.textContent=`${hasRadiationSuit()?'已穿戴':'未穿戴'} · ${Math.ceil(condition('radiationSuit')*100)}%`;
+      button.append(itemIcon('radiationSuit'),label,state);loadout.append(button);
+      button.addEventListener('click',()=>{radiationSuitWorn=!radiationSuitWorn;refreshEquipmentLoadout();saveWorld();});
+    }
+    for(const [key,label] of [['harness','攀带'],[wornArmor()||'armor','护甲'],['boots','疾靴'],['bracers','护腕'],[wornMineLamp()||'lamp','矿灯'],['torch','火把'],['lantern','提灯']]){
       const slot=document.createElement('div');slot.className='equipment-slot';slot.dataset.owned=String(Boolean(equipment[key]));slot.title=recipes[key].name+(['torch','lantern'].includes(key)?' · 燃料':'');
       const name=document.createElement('span'),state=document.createElement('small');name.textContent=label;state.textContent=key==='torch'?`×${torchCount} ${torchCount?Math.ceil(condition('torch')*100)+'%':''}`:key==='lantern'?`×${lanternCount}${lanternCount?' '+Math.ceil(condition('lantern')*100)+'%':''}`:equipment[key]?`耐久 ${Math.ceil(condition(key)*100)}%`:'未获得';slot.setAttribute('aria-label',`${recipes[key].name} · ${state.textContent}`);slot.append(itemIcon(key),name,state);loadout.append(slot);
     }
@@ -1171,7 +1232,7 @@
     $('workshop').dataset.activeTab=workshopTab;const [title,,icon]=workshopViews[workshopTab];$('workshopTitle').textContent=title;WildvaleGearIcons.apply($('workshopTitleIcon'),icon);
     show('regionalMaterials',V.currentTerrainVersion()>=3||[...regionalMaterials].some(id=>materials[id]>0));for(const id of regionalMaterials)$('regionalMat-'+id).textContent=materials[id];for(const row of $('regionalMaterials').querySelectorAll('[data-marine-material]'))row.classList.toggle('hidden',V.currentTerrainVersion()<4&&!materials[row.dataset.marineMaterial]);
     $('matBone').textContent=materials.bone;$('matSinew').textContent=materials.sinew;$('matLeg').textContent=materials.leg;$('matPlate').textContent=materials.plate;$('matHorn').textContent=materials.horn;$('matHornHide').textContent=materials.hornHide;$('matSpine').textContent=materials.spine;$('matCrocScale').textContent=materials.crocScale;$('matCopper').textContent=materials.copper;$('matIron').textContent=materials.iron;$('matCrystal').textContent=materials.crystal;$('matSilver').textContent=materials.silver;$('matAmethyst').textContent=materials.amethyst;$('matGlowShell').textContent=materials.glowShell;$('matCaveClaw').textContent=materials.caveClaw;for(const name of ['starCrystal','aquamarine','obsidian','firestone','batMembrane','fishScale','lavaScale'])$('mat'+name[0].toUpperCase()+name.slice(1)).textContent=materials[name];
-    for(const name of progressionMaterials)$('mat'+name[0].toUpperCase()+name.slice(1)).textContent=materials[name];
+    for(const name of [...progressionMaterials,...extraMineralKeys])$('mat'+name[0].toUpperCase()+name.slice(1)).textContent=materials[name];
     $('matMedicine').textContent=medicine;refreshInventoryFilter();
     $('workshopLocation').textContent=atWorkshop()?'营地':'野外';$('workshopLocation').title=`${currentEra()} · ${atWorkshop()?'营地工坊':'随身制作'}`;
     $('equippedToolLabel').textContent=toolDisplayName(tool);refreshEquipmentLoadout();
@@ -1183,18 +1244,22 @@
     for(const [key,recipe] of Object.entries(recipes)){
       const button=$(recipe.button),owned=recipeOwned(key),target=recipeTool(key),upgraded=key==='basicBlade'&&equipment.blade||key==='basicPick'&&equipment.pick,selectable=owned&&target&&!upgraded&&canPocketCraft()&&tool!==target,ready=canCraft(key);
       button.disabled=!(ready||selectable);button.classList.toggle('equipped',Boolean(owned));
-      button.textContent=upgraded?'已升级':owned?(target?(tool===target?'使用中':'装备'):(recipe.machine?'已建造':'已装备')):!recipeLocation(recipe)?(recipe.portable?'停稳后制作':'返回营地制作'):recipe.requires&&!equipment[recipe.requires]?`需要${techEras.find(era=>era.id===recipe.requires)?.name||recipes[recipe.requires]?.name}`:recipe.station&&!equipment[recipe.station]?`需要${recipes[recipe.station]?.name}`:ready?(recipe.output||recipe.machine?'制作':'制作并装备'):'材料不足';
-      const action=button.textContent;button.title=action;button.setAttribute('aria-label',`${recipe.name} · ${action}`);button.textContent=({'制作并装备':'制作','材料不足':'缺料','返回营地制作':'需营地','停稳后制作':'停稳'})[action]||action;
+      button.textContent=upgraded?'已升级':owned?(target?(tool===target?'使用中':'装备'):(recipe.machine?'已建造':'已装备')):!recipeLocation(recipe)?(recipe.portable?'停稳后制作':world.frontierStart?'靠近营地工作台制作':'返回营地制作'):recipe.requires&&!equipment[recipe.requires]?`需要${techEras.find(era=>era.id===recipe.requires)?.name||recipes[recipe.requires]?.name}`:recipe.station&&!equipment[recipe.station]?`需要${recipes[recipe.station]?.name}`:ready?(recipe.output||recipe.machine?'制作':'制作并装备'):'材料不足';
+      if(key==='woodenBoat'&&owned){button.disabled=!canPocketCraft()||underRoof()||Boolean(boat.position&&!boat.near(hunter.root.position));button.textContent=boat.position?'收船':'下水';}
+      if(key==='woodenBoat'&&ready)button.textContent='制作';
+      const action=button.textContent;button.title=action;button.setAttribute('aria-label',`${recipe.name} · ${action}`);button.textContent=({'制作并装备':'制作','材料不足':'缺料','返回营地制作':'需营地','靠近营地工作台制作':'需工作台','停稳后制作':'停稳'})[action]||action;
       const card=button.closest('.recipe');if(card){card.dataset.recipeState=owned?'owned':ready?'ready':action==='材料不足'?'missing':'locked';refreshRecipeCost(recipe,card);}
     }
+    refreshBoatRepair();
     const visibleRecipes=[...document.querySelectorAll('.workshop-content [data-workshop-panel]:not(.hidden) .recipe:not(.hidden)')],repairPlans=workshopTab==='repair'?refreshRepair():[];
     $('progressStock').textContent=workshopTab==='repair'?`${repairPlans.filter(plan=>plan.ready).length}/${repairPlans.length} 可维修`:workshopTab==='tech'?`${techEras.filter(era=>equipment[era.id]).length}/${techEras.length} 时代 · ✓ 完成  ◆ 可制作  ○ 待完成`:`${visibleRecipes.filter(card=>card.dataset.recipeState==='ready').length}/${visibleRecipes.length} 可制作`;
     $('workshopStatus').textContent=message;
   }
-  function craftGear(key){const recipe=recipes[key],target=recipeTool(key);if(target&&recipeOwned(key)&&tool!==target&&equipTool(target)){refreshWorkshop(`已装备 ${toolDisplayName(target)}`);saveWorld();return true;}
+  function craftGear(key){const recipe=recipes[key],target=recipeTool(key);if(key==='woodenBoat'&&boat.crafted)return handleWoodenBoat();if(target&&recipeOwned(key)&&tool!==target&&equipTool(target)){refreshWorkshop(`已装备 ${toolDisplayName(target)}`);saveWorld();return true;}
     if(!canCraft(key)){refreshWorkshop('无法制作，请检查材料、工作台和当前位置。');return false;}
     for(const [material,count] of Object.entries(recipe.cost))materials[material]-=count;
-    if(recipe.output){for(const [material,count] of Object.entries(recipe.output))materials[material]+=count;}else{equipment[key]=true;if(durabilityMax[key]&&!['torch','lantern'].includes(key))durability[key]=durabilityMax[key];if(key==='torch'){const first=torchCount===0;addCarriedLight('torch',durabilityMax.torch);if(first&&!lanternHeld){torchHeld=true;torchLit=!inWater();}assignQuick('torch');}if(key==='lantern'){const first=lanternCount===0;addCarriedLight('lantern',durabilityMax.lantern);if(first){ignition=null;lanternHeld=lanternLit=true;torchHeld=false;extinguishTorch();say('提灯已点亮',1.2);}assignQuick('lantern');}if(key==='blade')equipment.basicBlade=true;if(key==='pick')equipment.basicPick=true;if(target)equipTool(target);}
+    if(key==='woodenBoat')boat.crafted=true;
+    else if(recipe.output){for(const [material,count] of Object.entries(recipe.output))materials[material]+=count;}else{equipment[key]=true;if(key==='radiationSuit')radiationSuitWorn=true;if(durabilityMax[key]&&!['torch','lantern'].includes(key))durability[key]=durabilityMax[key];if(key==='torch'){const first=torchCount===0;addCarriedLight('torch',durabilityMax.torch);if(first&&!lanternHeld){torchHeld=true;torchLit=!inWater();}assignQuick('torch');}if(key==='lantern'){const first=lanternCount===0;addCarriedLight('lantern',durabilityMax.lantern);if(first){ignition=null;lanternHeld=lanternLit=true;torchHeld=false;extinguishTorch();say('提灯已点亮',1.2);}assignQuick('lantern');}if(key==='blade')equipment.basicBlade=true;if(key==='pick')equipment.basicPick=true;if(target)equipTool(target);}
     applyEquipment();refreshWorkshop(`已制作 ${recipe.name}`);sound(660,.3,.12);saveWorld();return true;
   }
   // 从准星射线命中实际设施，按格点或工作台状态结算一次拆除。
@@ -1211,7 +1276,8 @@
     if(attackCooldown>0||dodge>0||stamina<5)return;
     const target=demolitionTarget();if(!target){say('瞄准附近已建造的设施',1.2);return;}
     let message;
-    if(target.cell)message=factory.remove(target.cell.x,target.cell.z,target.pipeOnly);
+    if(target.housing)message=factory.housing.remove(target.housing);
+    else if(target.cell)message=factory.remove(target.cell.x,target.cell.z,target.pipeOnly);
     else{equipment[target.id]=false;for(const [item,amount] of Object.entries(recipes[target.id].cost))materials[item]+=Math.floor(amount/2);applyEquipment();message=`已拆除${target.name}，返还50%建材（向下取整）`;}
     attackCooldown=.53;attackAnimation=.34;playToolMotion('swing');stamina=Math.max(0,stamina-5);sound(115,.15,.12);say(message,2);saveWorld();
   }
@@ -1362,7 +1428,7 @@
     if(!hit){const reach=pitch>.6?.35:1.65;hit=pos.clone().add(v3(Math.sin(yaw)*reach,0,Math.cos(yaw)*reach));}const [x,z]=V.snapTerrain(hit.x,hit.z);return ground(x,z);}
   function accessibleOre(ore){const pos=hunter.root.position,covered=[[-.25,-.25],[.25,-.25],[-.25,.25],[.25,.25]].some(([dx,dz])=>{const c=V.tunnelAt(ore.x+dx,ore.z+dz,ore.y);return c&&!c.openTop;});if(covered&&!playerCave())return false;if(!underRoof()&&!covered)return true;
     for(let t=.1;t<1;t+=.1){const x=mix(pos.x,ore.x,t),z=mix(pos.z,ore.z,t);if(V.walkFloor(x,z,pos.y)>pos.y+1.05)return false;}return true;}
-  function exposedOre(target){const pos=hunter.root.position,covered=underRoof(),forward=v3(Math.sin(yaw),0,Math.cos(yaw));return world.mining.ores.filter(ore=>!ore.mined&&ore.visual.visible&&distance(pos,ore)<(miningStats()?.range||6)&&Math.abs(pos.y-ore.y)<3.8&&(distance(ore,target)<2.35||covered&&distance(pos,ore)<3.4&&(ore.x-pos.x)*forward.x+(ore.z-pos.z)*forward.z>-.2)&&accessibleOre(ore)).sort((a,b)=>distance(pos,a)-distance(pos,b))[0];}
+  function exposedOre(target){const pos=hunter.root.position,covered=underRoof(),forward=v3(Math.sin(yaw),0,Math.cos(yaw));return [...V.miningOres(world)].filter(ore=>!ore.mined&&ore.visual.visible&&distance(pos,ore)<(miningStats()?.range||6)&&Math.abs(pos.y-ore.y)<3.8&&(distance(ore,target)<2.35||covered&&distance(pos,ore)<3.4&&(ore.x-pos.x)*forward.x+(ore.z-pos.z)*forward.z>-.2)&&accessibleOre(ore)).sort((a,b)=>distance(pos,a)-distance(pos,b))[0];}
   const oreMiningLayer=ore=>V.miningLayer(V.miningDepthAt(ore.x,ore.z,ore.y));
   // 洞内抬头或低头凿竖井，平视可继续采集已经露出的矿物。
   const targetedOre=target=>!verticalMode()||Math.abs(pitch)<.65?exposedOre(target):null;
@@ -1372,9 +1438,28 @@
     return V.terrainMiningLayer(target.x,target.z);
   }
   const layerBlocked=layer=>layer&&miningStats().rank<layer.rank;
-  function miningPrompt(){const target=pickTarget(),ore=targetedOre(target),layer=targetMiningLayer(target,ore);return layerBlocked(layer)?`${layer.name} · 需${layer.tool}`:ore?`左键　开采${V.minerals[ore.type].name}`:`左键　${digDirection()}掘进`;}
+  const boulderOrigin=v3(),boulderDirection=v3();
+  let boulderAimCache=null;
+  function aimedBoulder(){
+    const stats=miningStats();
+    if(!stats||attached||ridingBeast||underRoof())return null;
+    const pos=hunter.root.position,reach=Math.min(4.8,stats.range||4.8);
+    camera.getWorldPosition(boulderOrigin);camera.getWorldDirection(boulderDirection);
+    const {highlightRevision}=world.mining,{center}=world.stream,cached=boulderAimCache;
+    if(cached&&cached.world===world&&cached.revision===highlightRevision&&cached.center===center&&cached.reach===reach&&cached.pos.equals(pos)&&cached.origin.equals(boulderOrigin)&&cached.direction.equals(boulderDirection))return cached.result;
+    const result=V.aimBoulder(world,boulderOrigin,boulderDirection,pos,reach);
+    boulderAimCache={world,revision:highlightRevision,center,reach,pos:pos.clone(),origin:boulderOrigin.clone(),direction:boulderDirection.clone(),result};
+    return result;
+  }
+  function miningPrompt(){const rock=aimedBoulder();if(rock)return `左键　敲碎巨石 · ${V.minerals[rock.boulder.mineral.type].name} ${Math.floor(100*rock.boulder.damage/rock.boulder.hardness)}%`;const target=pickTarget(),ore=targetedOre(target),layer=targetMiningLayer(target,ore);if(needsRadiationSuit(ore))return '辉核矿 · 需穿防辐射服';return layerBlocked(layer)?`${layer.name} · 需${layer.tool}`:ore?`左键　开采${V.minerals[ore.type].name}`:`左键　${digDirection()}掘进`;}
   function updateMiningAim(){
     const {marker,wallMarker}=world.mining;marker.visible=wallMarker.visible=false;if(placedLightTarget()||!miningActive()||attached||menu!=='play'||tool==='hand'&&treeTarget())return;
+    const rock=aimedBoulder();
+    if(rock){
+      const {x,z}=rock.boulder.obstacle;
+      V.placeMiningHighlight(marker,ground(x,z,.065),[-PI/2,0,0],0xffd77b,true,world.mining.highlightRevision);
+      return;
+    }
     const target=pickTarget(),ore=targetedOre(target);
     if(verticalMode()){
       if(ore){V.placeMiningHighlight(marker,v3(ore.x,ore.y+.38,ore.z),[-PI/2,0,0],layerBlocked(oreMiningLayer(ore))?0xc47662:0xffd77b);return;}
@@ -1392,14 +1477,31 @@
   function scatterMiningDebris(origin,normal,oreType=null,caveFloor=null){const system=miningDebris,seed=++system.serial;let randomState=(seed*1664525+1013904223)>>>0;const rng=()=>{randomState=(Math.imul(randomState,1664525)+1013904223)>>>0;return randomState/4294967296;},count=tool==='hand'?5:tool==='electricDrill'||tool==='steamDrill'?10:8;
     for(let i=0;i<count;i++){if(system.items.length>=MAX_MINING_CHIPS)system.items.shift();const angle=rng()*PI*2,speed=.6+rng()*1.65,size=.065+rng()*.12,radial=v3(Math.sin(angle),0,Math.cos(angle)),pos=origin.clone().addScaledVector(radial,.04+rng()*.15),vel=radial.clone().multiplyScalar(speed).addScaledVector(normal,.55+rng()*.8);vel.y+=normal.y<-.4?-.2+rng()*.8:.65+rng()*1.3;const tint=new T.Color(oreType?V.minerals[oreType]?.color||0xa1a094:0xb1ada2).multiplyScalar(.68+rng()*.35);system.items.push({pos,vel,rot:[rng()*PI,rng()*PI,rng()*PI],spin:[(rng()-.5)*12,(rng()-.5)*12,(rng()-.5)*12],size,shape:.65+rng()*.65,color:tint,life:1.8+rng()*1.1,settled:false,caveFloor,wet:V.waterAt(origin.x,origin.z,origin.y)});}
     system.spawned+=count;syncMiningDebris();}
-  function updateMiningDebris(dt){if(!miningDebris?.items.length)return;const pos=hunter.root.position;for(const chip of miningDebris.items){chip.life-=dt;if(chip.life<=0||distance(pos,chip.pos)>32)continue;const before=chip.pos.clone();chip.vel.y-=(chip.wet?4.4:9.8)*dt;if(chip.wet)chip.vel.multiplyScalar(Math.exp(-dt*2.2));chip.pos.addScaledVector(chip.vel,dt);const floor=chip.caveFloor===null?V.walkFloor(chip.pos.x,chip.pos.z,chip.pos.y):V.tunnelAt(chip.pos.x,chip.pos.z,chip.pos.y)?.floor??chip.caveFloor;
+  function updateMiningDebris(dt){V.advanceBoulderDrops(world,dt);if(!miningDebris?.items.length)return;const pos=hunter.root.position;for(const chip of miningDebris.items){chip.life-=dt;if(chip.life<=0||distance(pos,chip.pos)>32)continue;const before=chip.pos.clone();chip.vel.y-=(chip.wet?4.4:9.8)*dt;if(chip.wet)chip.vel.multiplyScalar(Math.exp(-dt*2.2));chip.pos.addScaledVector(chip.vel,dt);const floor=chip.caveFloor===null?V.walkFloor(chip.pos.x,chip.pos.z,chip.pos.y):V.tunnelAt(chip.pos.x,chip.pos.z,chip.pos.y)?.floor??chip.caveFloor;
       if(chip.pos.y<floor+chip.size*.35){chip.pos.y=floor+chip.size*.35;if(chip.vel.y<-.9){chip.vel.y=-chip.vel.y*.25;chip.vel.x*=.56;chip.vel.z*=.56;}else{chip.vel.y=0;chip.vel.x*=Math.pow(.07,dt);chip.vel.z*=Math.pow(.07,dt);chip.settled=true;}if(chip.caveFloor!==null&&!V.tunnelAt(chip.pos.x,chip.pos.z,chip.pos.y)){chip.pos.x=before.x;chip.pos.z=before.z;chip.vel.x*=-.25;chip.vel.z*=-.25;}}
       for(let i=0;i<3;i++)chip.rot[i]+=chip.spin[i]*dt*(chip.settled?.13:1);}
     miningDebris.items=miningDebris.items.filter(chip=>chip.life>0&&distance(pos,chip.pos)<=32);syncMiningDebris();}
   function digPick(target=pickTarget()){
-    const stats=miningStats(),pos=hunter.root.position,digMode=effectiveMiningMode();if(!stats||ropeClimb||attached||attackCooldown>0||dodge>0||stamina<stats.cost||distance(pos,target)>(stats.range||6))return false;
+    const stats=miningStats(),pos=hunter.root.position,digMode=effectiveMiningMode();if(!stats||ropeClimb||attached||attackCooldown>0||dodge>0||stamina<stats.cost)return false;
+    const rock=aimedBoulder();
+    if(!rock&&distance(pos,target)>(stats.range||6))return false;
     if(stats.fuel&&materials[stats.fuel]<=0){say(stats.fuel==='steam'?'蒸汽动力不足，返回蒸汽机补充':'电能不足，返回发电机补充',1.7);return false;}
+    if(rock){
+      const drop=V.hitBoulder(world,rock,stats.hand?1:stats.rank+2);
+      if(!drop)return false;
+      if(drop.broken){
+        say('巨石碎了 · 靠近拾取',2.6);
+        scatterMiningDebris(rock.point,rock.normal,drop.type);
+      }else say(`巨石 · ${Math.floor(100*rock.boulder.damage/rock.boulder.hardness)}%`,1.1);
+      scatterMiningDebris(rock.point,rock.normal);
+      sound(drop.broken?120:175,.15,.12);
+      if(stats.fuel)materials[stats.fuel]--;
+      attackCooldown=stats.cooldown;attackAnimation=.34;playToolMotion(digMode);stamina=Math.max(0,stamina-stats.cost);shake=drop.broken ? .21 : .12;
+      if(drop.broken)saveWorld();
+      return true;
+    }
     const ore=targetedOre(target),knownBefore=world.mining.caverns.filter(c=>c.discovered).length,cavity=playerCave(),strike={x:pos.x,y:pos.y,z:pos.z,yaw,pitch,tool:tool==='pick'&&equipment.pick?'reinforcedPick':tool};let impact=target.clone(),normal=v3(0,1,0),stone=0;
+    if(needsRadiationSuit(ore)){say('开采辉核矿前请穿上防辐射服',1.8);return false;}
     if(!ore&&V.protectedGround(target.x,target.z)){say(stats.hand?'这里无法徒手挖掘':'这里无法下镐',1.2);return false;}
     if(!ore&&!verticalMode()&&inWater()&&Math.abs(pos.y-target.y)>4.2){say('请下潜靠近水底后再挖掘',1.4);return false;}
     const plan=verticalMode()&&!ore?V.shaftPlan(pos,miningMode==='verticalUp'?1:-1):null,layer=targetMiningLayer(target,ore,plan);
@@ -1411,7 +1513,7 @@
       stone=Math.max(0,Math.floor((remaining+.001)/.6)-Math.floor((Math.max(0,remaining-step)+.001)/.6));impact.set(plan.x,direction>0?cavity.floor+(cavity.ceilingHeight||V.TUNNEL_HEIGHT)-.15:cavity.floor+.12,plan.z);normal.set(0,direction>0?-1:1,0);mapImage=null;say('竖井继续延伸',1.2);sound(125,.14,.12);
     }else if(ore){
       impact.set(ore.x,ore.y+.32,ore.z);normal.copy(pos).sub(impact);normal.y=.28;normal.normalize();
-      ore.hits++;const required=V.miningHits(layer,stats.oreHits??(stats.fast?1:2),stats.rank);if(ore.hits>=required){ore.mined=true;ore.visual.visible=false;const amount=['crystal','amethyst'].includes(ore.type)?1:2;materials[ore.type]+=amount;if(ore.type==='copper')equipment.copperAge=true;if(ore.type==='iron'){equipment.ironAge=true;equipment.copperAge=true;}V.refreshMining(world);say(`${V.minerals[ore.type].name} +${amount}`,1.8);sound(570,.2,.1);}else{say(`${V.minerals[ore.type].name} · ${ore.hits}/${required}`,1.2);sound(285,.12,.1);}
+      ore.hits++;const required=V.miningHits(layer,stats.oreHits??(stats.fast?1:2),stats.rank);if(ore.hits>=required){ore.mined=true;ore.visual.visible=false;const amount=V.minerals[ore.type].quantity??(['crystal','amethyst'].includes(ore.type)?1:2);materials[ore.type]+=amount;unlockOreAge(ore.type);V.refreshMining(world);say(`${V.minerals[ore.type].name} +${amount}`,1.8);sound(570,.2,.1);}else{say(`${V.minerals[ore.type].name} · ${ore.hits}/${required}`,1.2);sound(285,.12,.1);}
     }else{
       if(deepMine()&&target.y>pos.y+1.4){say('请在井底向下挖掘',1.4);return false;}
       const before=V.excavatedDepth(target.x,target.z);
@@ -1471,7 +1573,7 @@
   function toolActionDuration(kind){return kind==='tree'?(axes[tool]||handChop).cooldown:miningActive()&&!attached?miningStats().cooldown:firearms[tool]&&!attached?firearms[tool].cooldown:tool==='steamHammer'?.85:tool==='spear'?.74:.53;}
   function playToolMotion(kind){if(resolvingToolImpact)return;firstPersonAction={tool,kind,elapsed:0,duration:attackCooldown||toolActionDuration(kind),pending:false,attached};}
   function requestToolAttack(){
-    if(ignition)return;
+    if(boat.boarded||ignition)return;
     if(firstPersonAction?.pending)return;
     if(!viewTools.visible||firearms[tool]||attached||ridingBeast||ropeClimb||attackCooldown>0||dodge>0){attack();return;}
     const kind=toolActionKind(),duration=toolActionDuration(kind),fraction=WildvaleTools.impactFraction(tool);
@@ -1492,21 +1594,51 @@
     if(action.elapsed>=action.duration)firstPersonAction=null;
   }
   function attack(){const name=tool,key=durableKey(name),before=attackCooldown,riding=!!ridingBeast,climbing=attached;performAttack();if(!riding&&!firearms[name]&&name!=='hand'&&before<=0&&attackCooldown>0){wearEquipment(key);if(climbing)wearEquipment('bracers');}}
-  function performAttack(){if(ropeClimb)return;if(tool==='buildHammer'){demolishWithHammer();return;}if(attached&&tool==='hand'){say('需要制作猎刃才能割伤巨兽',1.5);return;}if(ridingBeast){if(ridingBeast.species.mobility==='dive'&&tool==='sleepBow')fireWeapon();else mountedAttack();return;}if(tool==='hand'&&!attached){if(resolvingToolImpact?firstPersonAction?.kind==='tree':treeTarget()){chopNearbyTree();return;}digPick();return;}if(miningActive()&&!attached){digPick();return;}if(axes[tool]&&!attached&&!underRoof()&&chopNearbyTree())return;if(firearms[tool]&&!attached){fireWeapon();return;}if(attackCooldown>0||dodge>0||stamina<7)return;if(tool==='steamHammer'&&!attached){if(!materials.steam){say('蒸汽动力不足',1.3);return;}materials.steam--;}attackCooldown=tool==='steamHammer'?.85:tool==='spear'?.74:.53;attackAnimation=.34;playToolMotion(attached?'climb':'swing');stamina=Math.max(0,stamina-(attached?10:7));sound(215,.1,.07);const bonus=trophies*2+(tool==='steamHammer'?18:tool==='ironSword'?12:tool==='spear'?8:tool==='copperSword'?4:equipment.blade?6:0);if(underRoof()){attackCaveAnimal(bonus);return;}if(attached&&!isDead()){const wound=registerCut(sampleClimbSurface());damageBeast(18+Math.min(wound.hits-1,3)*4+bonus+(equipment.bracers?5:0),wound,true);shake=Math.max(shake,.17);sound(320,.12,.1);}else{const prior=beast;let contact=groundContact()||downedContact();if(!contact){for(const other of beasts){if(other===prior||!living(other)||owned(other)||distance(other.root.position,hunter.root.position)>12)continue;beast=other;contact=groundContact()||downedContact();if(contact)break;}if(!contact)beast=prior;}if(contact){const wound=registerCut(contact),amount=typeof woundRegion(wound.parent)==='number'?11:18+Math.min(wound.hits-1,3)*4;damageBeast(amount+bonus,wound);shake=Math.max(shake,.12);sound(115,.13,.11);}else{const pos=hunter.root.position,prey=world.wildlife.filter(a=>a.alive&&!owned(a)&&distance(a.root.position,pos)<2.75).sort((a,b)=>petDistance(a)-petDistance(b))[0],wild=fauna.nearby(pos,tool==='spear'?4:2.75);if(wild&&(!prey||distance(pos,wild.root.position)<petDistance(prey))){fauna.damage(wild,18+bonus);meleeImpact();say(wild.alive?`${wild.def.name} −${18+bonus}`:`${wild.def.name}倒下了，可采集`,1.8);}else if(prey){hurtPrey(prey,18+bonus);meleeImpact();}}}}
-  function hurt(amount){const armored=equipment.armor;amount=Math.round(amount*(armored?.75:1));if(armored)wearEquipment('armor',Math.max(1,Math.ceil(amount/8)));hp=Math.max(0,hp-amount);shake=.42;say(`受到重创 −${amount}`,1.5);sound(60,.28,.13);if(hp<=0){ropeClimb=null;if(ridingBeast)dismountPet(false,true);detach(false);teleport(camp.x+1,camp.z+5);hp=100;stamina=100;bodyTemperature=37;hunger=Math.max(55,hunger);iceCooling=0;for(const creature of beasts)creature.playerAggro=0;say('被营地猎人救回，重新准备后再战',3.8);}}
-  function useMedicine(){if(medicine<=0){say('没有夕霞草，营地附近可采集。');return;}if(hp>=100){say('生命已满',1);return;}medicine--;hp=Math.min(100,hp+36);sound(550,.2,.08);say('夕霞草 · 恢复生命',2);}
-  function nearbyMarineResource(){const pnt=ridingBeast?.species.mobility==='dive'?ridingBeast.root.position:hunter.root.position;return world.marineResources.filter(r=>!r.taken&&V.isChunkActive(world,r.position.x,r.position.z)&&r.position.distanceTo(pnt)<(ridingBeast?4.7:2.8)).sort((a,b)=>a.position.distanceTo(pnt)-b.position.distanceTo(pnt))[0];}
-  function collectMarineResource(resource){if(!resource||resource.taken)return false;resource.taken=true;resource.visual.visible=false;materials[resource.type]+=resource.quantity;say(petCargoNames[resource.type]+' +'+resource.quantity,1.7);sound(590,.16,.10);saveWorld();return true;}
-  function interact(){const light=placedLightTarget();if(light&&takePlacedLight(light))return;if(ridingBeast){if(ridingBeast.species.mobility==='dive'){const resource=nearbyMarineResource();if(resource){collectMarineResource(resource);return;}const carcass=fauna.carcass(ridingBeast.root.position,3.6);if(carcass){materials.meatFeed+=fauna.collect(carcass);say(carcass.def.name+' · 采集肉食',1.5);saveWorld();return;}const target=beasts.filter(a=>a!==ridingBeast&&living(a)&&a.tame.sleep>0&&nearPet(a)).sort((a,b)=>petDistance(a)-petDistance(b))[0];if(target){openPetPanel(target);return;}}dismountPet(false);return;}if(attached){detach(true);return;}if(underRoof()){const carcass=nearbyCaveAnimal(2.8,false);if(carcass){carcass.looted=true;carcass.root.visible=false;const [key,label]=carcass.loot||{beetle:['glowShell','荧甲'],crawler:['caveClaw','洞爪'],fish:['fishScale','盲鱼鳞'],bat:['batMembrane','晶翼膜'],lavaLizard:['lavaScale','熔蜥甲'],crystalScorpion:['caveClaw','洞爪'],crystalSnail:['glowShell','荧甲'],caveCrab:['caveClaw','洞爪'],caveEel:['fishScale','盲鱼鳞'],ashBeetle:['glowShell','荧甲'],fireSalamander:['lavaScale','熔蜥甲']}[carcass.type];materials[key]++;if(carcass.boss){trophies++;saveWorld();}say(`${label} +1`,1.8);}else openBackpack();return;}
+  function performAttack(){if(boat.boarded||ropeClimb)return;if(tool==='buildHammer'){demolishWithHammer();return;}if(attached&&tool==='hand'){say('需要制作猎刃才能割伤巨兽',1.5);return;}if(ridingBeast){if(ridingBeast.species.mobility==='dive'&&tool==='sleepBow')fireWeapon();else mountedAttack();return;}if(tool==='hand'&&!attached){if(resolvingToolImpact?firstPersonAction?.kind==='tree':treeTarget()){chopNearbyTree();return;}digPick();return;}if(miningActive()&&!attached){digPick();return;}if(axes[tool]&&!attached&&!underRoof()&&chopNearbyTree())return;if(firearms[tool]&&!attached){fireWeapon();return;}if(attackCooldown>0||dodge>0||stamina<7)return;if(tool==='steamHammer'&&!attached){if(!materials.steam){say('蒸汽动力不足',1.3);return;}materials.steam--;}attackCooldown=tool==='steamHammer'?.85:tool==='spear'?.74:.53;attackAnimation=.34;playToolMotion(attached?'climb':'swing');stamina=Math.max(0,stamina-(attached?10:7));sound(215,.1,.07);const bonus=trophies*2+(tool==='steamHammer'?18:tool==='rubyBlade'?16:tool==='ironSword'?12:tool==='spear'?8:tool==='copperSword'?4:equipment.blade?6:0);if(underRoof()){attackCaveAnimal(bonus);return;}if(attached&&!isDead()){const wound=registerCut(sampleClimbSurface());damageBeast(18+Math.min(wound.hits-1,3)*4+bonus+(equipment.bracers?5:0),wound,true);shake=Math.max(shake,.17);sound(320,.12,.1);}else{const prior=beast;let contact=groundContact()||downedContact();if(!contact){for(const other of beasts){if(other===prior||!living(other)||owned(other)||distance(other.root.position,hunter.root.position)>12)continue;beast=other;contact=groundContact()||downedContact();if(contact)break;}if(!contact)beast=prior;}if(contact){const wound=registerCut(contact),amount=typeof woundRegion(wound.parent)==='number'?11:18+Math.min(wound.hits-1,3)*4;damageBeast(amount+bonus,wound);shake=Math.max(shake,.12);sound(115,.13,.11);}else{const pos=hunter.root.position,prey=world.wildlife.filter(a=>a.alive&&!owned(a)&&distance(a.root.position,pos)<2.75).sort((a,b)=>petDistance(a)-petDistance(b))[0],wild=fauna.nearby(pos,tool==='spear'?4:2.75);if(wild&&(!prey||distance(pos,wild.root.position)<petDistance(prey))){fauna.damage(wild,18+bonus);meleeImpact();say(wild.alive?`${wild.def.name} −${18+bonus}`:`${wild.def.name}倒下了，可采集`,1.8);}else if(prey){hurtPrey(prey,18+bonus);meleeImpact();}}}}
+  function hurt(amount,kind){const armor=kind==='radiation'?null:wornArmor();amount=Math.round(amount*(armor==='diamondArmor' ? .60 : armor ? .75 : 1));if(armor)wearEquipment(armor,Math.max(1,Math.ceil(amount/8)));hp=Math.max(0,hp-amount);shake=.42;say(`${kind==='radiation'?'受到辐射伤害':'受到重创'} −${amount}`,1.5);sound(60,.28,.13);if(hp<=0){boat.boarded=false;boat.speed=0;ropeClimb=null;if(ridingBeast)dismountPet(false,true);detach(false);teleport(camp.x+1,camp.z+5);hp=100;stamina=100;bodyTemperature=37;resetRadiation();hunger=Math.max(55,hunger);iceCooling=0;for(const creature of beasts)creature.playerAggro=0;say(world.frontierStart?'已回到出生点':'被营地猎人救回，重新准备后再战',3.8);}}
+  function useMedicine(){if(medicine<=0){say('没有夕霞草，可在野外采集。');return;}if(hp>=100){say('生命已满',1);return;}medicine--;hp=Math.min(100,hp+36);sound(550,.2,.08);say('夕霞草 · 恢复生命',2);}
+  function nearbyMarineResource(){
+    const position=ridingBeast?.species.mobility==='dive'?ridingBeast.root.position:hunter.root.position;
+    let nearest,limit=(ridingBeast?4.7:2.8)**2;
+    for(const id of world.stream.active.keys())for(const resource of world.stream.marineByChunk.get(id)||[]){
+      if(resource.taken)continue;
+      const distance=resource.position.distanceToSquared(position);
+      if(distance<limit){nearest=resource;limit=distance;}
+    }
+    return nearest;
+  }
+  function unlockOreAge(type){if(type==='copper'||type==='iron')equipment.copperAge=true;if(type==='iron')equipment.ironAge=true;}
+  function collectMarineResource(resource){if(!resource||resource.taken)return false;resource.taken=true;resource.visual.visible=false;materials[resource.type]+=resource.quantity;unlockOreAge(resource.type);say(petCargoNames[resource.type]+' +'+resource.quantity,1.7);sound(590,.16,.10);saveWorld();return true;}
+  const nearbyHouseDoor=()=>!boat.boarded&&!attached&&!ridingBeast&&!ropeClimb&&!underRoof()?factory.housing.doorTarget(hunter.root.position,yaw):null;
+  function visitCampWorkbench(legacy){
+    if(legacy){hp=100;stamina=100;medicine=Math.max(2,medicine);}
+    const delivered=pendingHunts();
+    let message=legacy?'已休整并补充药草，可以制作装备。':'营地工作台';
+    if(delivered.length){
+      for(const creature of delivered){creature.delivered=true;creature.root.visible=false;releaseFood(creature);trophies++;}
+      beast=selectBeast();message=`完成 ${delivered.length} 次狩猎，已猎杀的巨兽从种群中减少。`;sound(660,.45,.12);
+    }
+    openBackpack(message);
+  }
+  function interact(){if(boat.boarded){leaveBoat();return;}
+    if(canBoardBoat()){boardBoat();return;}
+    const door=nearbyHouseDoor();if(door){say(factory.housing.toggleDoor(door),1.1);updateHud();return;}
+    const light=placedLightTarget();if(light&&takePlacedLight(light))return;if(ridingBeast){if(ridingBeast.species.mobility==='dive'){const resource=nearbyMarineResource();if(resource){collectMarineResource(resource);return;}const carcass=fauna.carcass(ridingBeast.root.position,3.6);if(carcass){materials.meatFeed+=fauna.collect(carcass);say(carcass.def.name+' · 采集肉食',1.5);saveWorld();return;}const target=beasts.filter(a=>a!==ridingBeast&&living(a)&&a.tame.sleep>0&&nearPet(a)).sort((a,b)=>petDistance(a)-petDistance(b))[0];if(target){openPetPanel(target);return;}}dismountPet(false);return;}if(attached){detach(true);return;}if(underRoof()){const carcass=nearbyCaveAnimal(2.8,false);if(carcass){carcass.looted=true;carcass.root.visible=false;const [key,label]=carcass.loot||{beetle:['glowShell','荧甲'],crawler:['caveClaw','洞爪'],fish:['fishScale','盲鱼鳞'],bat:['batMembrane','晶翼膜'],lavaLizard:['lavaScale','熔蜥甲'],crystalScorpion:['caveClaw','洞爪'],crystalSnail:['glowShell','荧甲'],caveCrab:['caveClaw','洞爪'],caveEel:['fishScale','盲鱼鳞'],ashBeetle:['glowShell','荧甲'],fireSalamander:['lavaScale','熔蜥甲']}[carcass.type];materials[key]++;if(carcass.boss){trophies++;saveWorld();}say(`${label} +1`,1.8);}else openBackpack();return;}
     const marine=nearbyMarineResource();if(marine){collectMarineResource(marine);return;}const tail=nearbyTail();if(tail){harvestTail(tail);return;}
     const carcass=nearbyCarcass();if(carcass){carcass.trophyTaken=true;let message;
       if(carcass.species.id==='rock'){materials.plate++;const awardedLegs=carcass.brokenLegs.filter(Boolean).length;materials.leg+=awardedLegs;message=`岩脊甲片 +1${awardedLegs?`　腿部岩甲 +${awardedLegs}`:''}`;}
       else if(carcass.species.id==='horn'){materials.hornHide++;message='峰角厚皮 +1';}
       else if(carcass.species.id==='croc'){materials.crocScale++;message='棘背鳞甲 +1';}else{const species=carcass.species;materials[species.lootMaterial]++;message=species.lootName+' +1';}
       materials.meatFeed+=4;say(`采集${carcass.species.name} · ${message} · 返回营地交付`,3);sound(620,.25,.09);return;}
+    const looseStone=V.nearbyBoulderDrop(world,hunter.root.position);
+    if(looseStone){
+      const item=V.collectBoulderDrop(looseStone);
+      if(item){materials[item.type]+=item.amount;say(`${petCargoNames[item.type]} +${item.amount}`,1.6);sound(510,.11,.08);saveWorld();return;}
+    }
     const forestryItem=V.nearbyForestResource(world,hunter.root.position);if(forestryItem&&collectForest(forestryItem))return;
+    if(nearbyWorkbench(2.7)&&atWorkshop()){visitCampWorkbench(false);return;}
     if(factory.nearby(hunter.root.position)){setMenu('factory');return;}
-    if(nearCamp()){hp=100;stamina=100;medicine=Math.max(2,medicine);const delivered=pendingHunts();let message='已休整并补充药草，可以制作装备。';if(delivered.length){for(const creature of delivered){creature.delivered=true;creature.root.visible=false;releaseFood(creature);trophies++;}beast=selectBeast();message=`完成 ${delivered.length} 次狩猎，已猎杀的巨兽从种群中减少。`;sound(660,.45,.12);}openBackpack(message);return;}
+    if(nearCamp()){visitCampWorkbench(true);return;}
     const meat=nearbyMeat();if(meat){harvestMeat(meat);return;}const wildCarcass=fauna.carcass(hunter.root.position);if(wildCarcass){const amount=fauna.collect(wildCarcass);materials.meatFeed+=amount;say(`${wildCarcass.def.name} · 肉食 +${amount}`,1.8);sound(510,.11,.09);saveWorld();return;}const tameTarget=nearbyTameTarget(true);if(tameTarget){openPetPanel(tameTarget);return;}if(canClimb()){if(!attach())say('需要至少 18 点耐力攀登');return;}for(const herb of world.herbs){if(!herb.taken&&distance(hunter.root.position,herb.point)<2.4){herb.taken=true;herb.visual.visible=false;medicine++;materials.sleepHerb++;say('夕霞草 +1 · 眠羽草 +1',1.8);sound(510,.11,.09);return;}}const forage=nearbyForage();if(forage){forage.richness=Math.max(0,forage.richness-.18);materials.plantFeed+=2;say('草饲料 +2',1.7);return;}openBackpack();}
   const facing=()=>v3(Math.sin(beast.root.rotation.y),0,Math.cos(beast.root.rotation.y));
   function faceBeast(target,dt,injury=injuryProfile()){
@@ -1881,10 +2013,12 @@
   function inputVector(){const x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),input=v3(x,0,z);if(controlMode==='mobile')input.add(touchMove);return input.clampLength(0,1);}
   function moveVector(){const input=inputVector();input.x*=-1;return input.applyAxisAngle(UP,yaw);}
   function frozenSurface(x,z,y){return !V.tunnelAt(x,z,y)&&weather.iceAt({x,z},time,timeOfDay)>.78;}
-  function groundLevel(x,z,y=hunter.root.position.y){const cavity=V.tunnelAt(x,z,y);return cavity?cavity.floor:frozenSurface(x,z,y)&&y>-.65?Math.max(height(x,z),.18):height(x,z);}
+  function groundLevel(x,z,y=hunter.root.position.y){const cavity=V.tunnelAt(x,z,y);if(cavity)return cavity.floor;const ground=height(x,z),floor=factory?.housing.floorAt(x,z,y);return floor!==null&&floor!==undefined?Math.max(floor,ground):frozenSurface(x,z,y)&&y>-.65?Math.max(ground,.18):ground;}
   function tunnelPassable(x,z,y){const radius=.48;for(const [dx,dz] of [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]]){const floor=groundLevel(x+dx,z+dz,y),ceiling=V.tunnelCeiling(x+dx,z+dz,y);if(floor>y+1.05||ceiling<Math.max(y,floor)+2.0)return false;}return true;}
-  function startMineRope(direction=1){const pos=hunter.root.position;if(ropeClimb||attached||ridingBeast)return;if(underRoof()){const target=V.shaftTravel(pos,direction);if(!target){say('此处没有通往该方向的竖井',1.4);return;}ropeClimb={...target,stage:'shaftAlign'};vertical=0;dodge=0;say(direction>0?'沿矿梯上升':'沿矿梯下降',1.4);return;}if(direction<0||V.excavatedDepth(pos.x,pos.z)<5)return;let exit=null;for(let r=8;r<=24&&!exit;r+=2)for(let i=0;i<16&&!exit;i++){const a=i*PI/8,x=pos.x+Math.sin(a)*r,z=pos.z+Math.cos(a)*r;if(Math.abs(x)>V.EXTENT-4||Math.abs(z)>V.EXTENT-4||V.excavatedDepth(x,z)>1.2||V.wetGround(x,z)||world.obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+1))continue;let y=Math.max(pos.y,V.baseHeight(pos.x,pos.z),height(x,z))+2;for(let t=.1;t<1;t+=.1)y=Math.max(y,height(mix(pos.x,x,t),mix(pos.z,z,t))+2);exit={x,z,y,stage:'lift'};}if(!exit){say('附近没有稳固井口',2);return;}ropeClimb=exit;vertical=0;dodge=0;say('正在沿矿绳升井',2);}
-  function updateHunter(dt){tickToolMotion(dt);if((ridingBeast||ropeClimb||attached)&&(jumpFlight||groundedBefore))resetJumpContact();if(ridingBeast){if(!living(ridingBeast)||ridingBeast.state==='collapsed'||ridingBeast.brokenLegs.filter(Boolean).length>=2)dismountPet(false,true);else{placeRider();return;}}const input=inputVector();if(ropeClimb){const pos=hunter.root.position,rope=ropeClimb;if(rope.stage==='shaftAlign'){const target=v3(rope.x,pos.y,rope.z),d=pos.distanceTo(target);if(d<=3*dt+.01){pos.copy(target);rope.stage='shaftLift';}else pos.lerp(target,3*dt/d);}else if(rope.stage==='shaftLift'){const d=rope.y-pos.y;if(Math.abs(d)<=5*dt+.01){teleport(rope.x,rope.z,rope.y);ropeClimb=null;say('到达洞层',1.3);}else pos.y+=Math.sign(d)*5*dt;}else if(rope.stage==='lift'){pos.y=Math.min(rope.y,pos.y+8*dt);if(pos.y>=rope.y-.01)rope.stage='cross';}else{const target=v3(rope.x,pos.y,rope.z),d=pos.distanceTo(target);if(d<=5*dt+.01){teleport(rope.x,rope.z);ropeClimb=null;say('已返回井口',2);}else pos.lerp(target,5*dt/d);}animateHunter(.5,dt,false);return;}if(attached){climbZ=clamp(climbZ+input.z*3.4*dt,beast.tailSevered?-4.45:beast.species.climbMin,beast.species.climbMax);climbAngle=wrap(climbAngle+input.x*1.55*dt);stamina=Math.max(0,stamina-(5.3+input.length()*4.4)*dt*(equipment.harness?.70:1));placeOnBeast();animateHunter(input.length(),dt,false);if(stamina<=0){detach(false);say('耐力耗尽，被巨兽甩落',2.4);}return;}
+  function startMineRope(direction=1){const pos=hunter.root.position;if(boat.boarded||ropeClimb||attached||ridingBeast)return;if(underRoof()){const target=V.shaftTravel(pos,direction);if(!target){say('此处没有通往该方向的竖井',1.4);return;}ropeClimb={...target,stage:'shaftAlign'};vertical=0;dodge=0;say(direction>0?'沿矿梯上升':'沿矿梯下降',1.4);return;}if(direction<0||V.excavatedDepth(pos.x,pos.z)<5)return;let exit=null;for(let r=8;r<=24&&!exit;r+=2)for(let i=0;i<16&&!exit;i++){const a=i*PI/8,x=pos.x+Math.sin(a)*r,z=pos.z+Math.cos(a)*r;if(Math.abs(x)>V.EXTENT-4||Math.abs(z)>V.EXTENT-4||V.excavatedDepth(x,z)>1.2||V.wetGround(x,z)||world.obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+1))continue;let y=Math.max(pos.y,V.baseHeight(pos.x,pos.z),height(x,z))+2;for(let t=.1;t<1;t+=.1)y=Math.max(y,height(mix(pos.x,x,t),mix(pos.z,z,t))+2);exit={x,z,y,stage:'lift'};}if(!exit){say('附近没有稳固井口',2);return;}ropeClimb=exit;vertical=0;dodge=0;say('正在沿矿绳升井',2);}
+  function updateHunter(dt){
+    if(boat.boarded){boat.step(moveVector(),dt,boatSurface);placeBoatRider();stamina=Math.min(100,stamina+18*dt);return;}
+    tickToolMotion(dt);if((ridingBeast||ropeClimb||attached)&&(jumpFlight||groundedBefore))resetJumpContact();if(ridingBeast){if(!living(ridingBeast)||ridingBeast.state==='collapsed'||ridingBeast.brokenLegs.filter(Boolean).length>=2)dismountPet(false,true);else{placeRider();return;}}const input=inputVector();if(ropeClimb){const pos=hunter.root.position,rope=ropeClimb;if(rope.stage==='shaftAlign'){const target=v3(rope.x,pos.y,rope.z),d=pos.distanceTo(target);if(d<=3*dt+.01){pos.copy(target);rope.stage='shaftLift';}else pos.lerp(target,3*dt/d);}else if(rope.stage==='shaftLift'){const d=rope.y-pos.y;if(Math.abs(d)<=5*dt+.01){teleport(rope.x,rope.z,rope.y);ropeClimb=null;say('到达洞层',1.3);}else pos.y+=Math.sign(d)*5*dt;}else if(rope.stage==='lift'){pos.y=Math.min(rope.y,pos.y+8*dt);if(pos.y>=rope.y-.01)rope.stage='cross';}else{const target=v3(rope.x,pos.y,rope.z),d=pos.distanceTo(target);if(d<=5*dt+.01){teleport(rope.x,rope.z);ropeClimb=null;say('已返回井口',2);}else pos.lerp(target,5*dt/d);}animateHunter(.5,dt,false);return;}if(attached){climbZ=clamp(climbZ+input.z*3.4*dt,beast.tailSevered?-4.45:beast.species.climbMin,beast.species.climbMax);climbAngle=wrap(climbAngle+input.x*1.55*dt);stamina=Math.max(0,stamina-(5.3+input.length()*4.4)*dt*(equipment.harness?.70:1));placeOnBeast();animateHunter(input.length(),dt,false);if(stamina<=0){detach(false);say('耐力耗尽，被巨兽甩落',2.4);}return;}
     const conditions=outdoorWeather(),weatherSpeed=weather.movement(conditions,'land',hunter.root.position,equipment.boots);input.x*=-1;let move=input.applyAxisAngle(UP,yaw),sprint=(keys.has('ShiftLeft')||keys.has('ShiftRight')||controlMode==='mobile'&&touchRunning)&&move.lengthSq()>.1&&stamina>1&&!inWater();stamina=clamp(stamina+(sprint?-12/conditions.recovery:22*conditions.recovery)*dt,0,100);let speed=(inWater()?3:sprint?8.3*(equipment.boots?1.20:1):4.9)*weatherSpeed*(hunger<12?.70:1)*(bodyTemperature<34||bodyTemperature>40?.77:1);if(dodge>0){move=dodgeDir;speed=13*(equipment.boots?1.10:1);}if(cameraMode==='first')hunter.model.rotation.y=yaw;else if(move.lengthSq()>.02)hunter.model.rotation.y=approach(hunter.model.rotation.y,Math.atan2(move.x,move.z),dt*16);
     const pos=hunter.root.position,next=pos.clone().addScaledVector(move,speed*dt);next.x=clamp(next.x,-V.EXTENT+3,V.EXTENT-3);next.z=clamp(next.z,-V.EXTENT+3,V.EXTENT-3);
     const newGround=groundLevel(next.x,next.z),oldGround=groundLevel(pos.x,pos.z),fromCave=playerCave(),toCave=V.tunnelAt(next.x,next.z,pos.y);if(newGround-oldGround>1.1&&pos.y<newGround+.1||(fromCave||toCave)&&!tunnelPassable(next.x,next.z,pos.y)){next.x=pos.x;next.z=pos.z;}
@@ -1906,7 +2040,7 @@
     const armX=attached?-1.25:miningActive()?-.3:-.18,armZ=attached?-.34:-.18;
     if(firearms[tool]&&!attached){hunter.ra.rotation.set(-.85-.22*arc,0,-.08);hunter[tool].rotation.x=.85-pitch*.65;hunter.la.rotation.set(tool!=='pistol'?-.85:-stride*.3,tool!=='pistol'?.2:0,.13);hunter.model.rotation.y=yaw;}
     else if(tool==='spear'&&!attached)hunter.ra.rotation.set(-.48-.9*arc,0,-.17);
-    else if((tool==='pick'||tool==='copperPick')&&!attached&&firstPersonAction?.tool===tool){const progress=clamp(firstPersonAction.elapsed/firstPersonAction.duration,0,1),contact=WildvaleTools.impactFraction(tool),raise=contact*.65,upward=firstPersonAction.kind==='verticalUp';const swing=progress<raise?mix(-.30,-2.35,progress/raise):progress<contact?mix(-2.35,upward?-1.85:-.32,(progress-raise)/(contact-raise)):mix(upward?-1.85:-.32,-.30,(progress-contact)/(1-contact));hunter.ra.rotation.set(swing,.12*Math.sin(progress*PI),-.21-.25*Math.sin(progress*PI));hunter.la.rotation.set(swing*.68,0,.28);}
+    else if(swingPick()&&!attached&&firstPersonAction?.tool===tool){const progress=clamp(firstPersonAction.elapsed/firstPersonAction.duration,0,1),contact=WildvaleTools.impactFraction(tool),raise=contact*.65,upward=firstPersonAction.kind==='verticalUp';const swing=progress<raise?mix(-.30,-2.35,progress/raise):progress<contact?mix(-2.35,upward?-1.85:-.32,(progress-raise)/(contact-raise)):mix(upward?-1.85:-.32,-.30,(progress-contact)/(1-contact));hunter.ra.rotation.set(swing,.12*Math.sin(progress*PI),-.21-.25*Math.sin(progress*PI));hunter.la.rotation.set(swing*.68,0,.28);}
     else if((axes[tool]||tool==='hand'&&firstPersonAction?.kind==='tree')&&!attached)hunter.ra.rotation.set(-.30+stride*.18-1.72*arc,-.45*sweep,-.16-.29*arc);
     else hunter.ra.rotation.set(armX+stride*.22-(attached?.85:1.5)*arc,-(miningActive()?.35:1.05)*sweep,armZ-.48*arc);
     hunter.cape.rotation.set(.2+move*.24,0,Math.sin(walkCycle*.5)*move*.1);hunter.model.position.y=move*Math.abs(Math.sin(walkCycle))*.055;
@@ -1917,13 +2051,141 @@
     motion.phase=(motion.phase+(mode==='ground'?distanceMoved/(sprint?2.55:1.75)*PI*2:dt*(sprint?15:10)*move))%(PI*2);
     Object.assign(motion,{mode,sprint:Boolean(sprint),aiming:Boolean(firearms[tool])&&!attached,attacking:attackAnimation>0,armBaseX:miningActive()||axes[tool]?-.30:tool==='spear'?-.48:-.18});
   }
-  function jump(){if(ridingBeast){if(!ridingBeast.species.mobility)dismountPet(true);return;}if(ropeClimb)return;if(attached){detach(true);return;}const pos=hunter.root.position;if(!jumpFlight&&vertical<=.1&&pos.y<=groundLevel(pos.x,pos.z)+.12&&!inWater()){vertical=6.1;jumpFlight={explicit:true,time:0,peak:0};window.WildvaleHD?.cancelFootsteps?.();jumpContact('takeoff',pos);}}
-  function startDodge(){if(ignition||ropeClimb||attached||ridingBeast||dodge>0||stamina<20||inWater())return;const move=moveVector();dodgeDir=move.lengthSq()>.01?move:v3(Math.sin(hunter.model.rotation.y),0,Math.cos(hunter.model.rotation.y));dodge=.42;stamina-=20;sound(130,.08,.05);}
-  function updateCamera(dt,instant=false){const pos=hunter.root.position;V.updateChunks(world,pos);const cavity=playerCave(),covered=underRoof(),deepShaft=!attached&&V.excavatedDepth(pos.x,pos.z)>12&&pos.y<V.baseHeight(pos.x,pos.z)-6,light=world.mining.caveLight;light.visible=Boolean(covered||deepShaft);light.color.setHex(cavity?.natural===undefined?0xffd5a0:V.caveBiomes[world.mining.caverns[cavity.natural].kind].light);light.intensity=equipment.lamp?15:9;light.distance=equipment.lamp?15:8;light.position.copy(pos).y+=1.55;
+  // 船只只在无冰的地表水域航行，允许停靠浅滩，但不能切入陆地。
+  function boatSurface(x,z,navigating=false){
+    const depth=V.waterDepth(x,z);
+    if(depth<=0)return null;
+    const sea=V.marineAt(x,z),minimum=sea ? .001 : navigating ? .16 : .025;
+    if(depth<minimum||navigating&&!sea&&weather.iceAt({x,z},time,timeOfDay)>.78)return null;
+    const level=V.waterLevelAt(x,z,1);
+    return level===null?null:level+Math.max(0,.11-depth);
+  }
+
+  function handleWoodenBoat(){
+    const pos=hunter.root.position;
+    if(!canPocketCraft()||underRoof())return false;
+    if(boat.position){
+      if(!boat.near(pos)){refreshWorkshop('靠近木船后才能收船');return false;}
+      boat.pack();
+      refreshWorkshop('已收起木船');saveWorld();return true;
+    }
+    const site=WildvaleBoat.launchSite(pos,yaw,boatSurface);
+    if(!site||Math.abs(pos.y-site.level)>1.6){refreshWorkshop('请靠近开阔、未结冰的水边放船');return false;}
+    boat.place(world.world,site.x,site.level,site.z,site.heading);
+    setMenu('play');say('木船已下水',1.5);saveWorld();return true;
+  }
+
+
+  const boatHullText=()=>`船体 ${boat.hull}/${WildvaleBoat.maxHull}`;
+  const canReachBoatForRepair=()=>!attached&&!ridingBeast&&!ropeClimb&&
+    (!boat.position||boat.boarded||!underRoof()&&boat.near(hunter.root.position));
+
+  function refreshBoatRepair(){
+    const status=$('boatHullStatus'),button=$('repairWoodenBoat');
+    const damaged=boat.crafted&&boat.hull<WildvaleBoat.maxHull;
+    show('boatHullStatus',boat.crafted);show('repairWoodenBoat',damaged);
+    status.textContent=boat.crafted?boatHullText():'';
+    button.disabled=!damaged||!canReachBoatForRepair()||materials.wood<1;
+    button.textContent='修补 · 1 木材';
+    button.title=!canReachBoatForRepair()?'靠近木船后修补':materials.wood<1?'需要 1 个木材':`恢复 ${WildvaleBoat.repairAmount} 点船体`;
+  }
+
+  function repairWoodenBoat(){
+    if(menu!=='workshop'||!boat.crafted||boat.hull===WildvaleBoat.maxHull||!canReachBoatForRepair()||materials.wood<1)return;
+    materials.wood--;
+    boat.repair();
+    refreshWorkshop(`已修补 · ${boatHullText()}`);updateHud();saveWorld();
+  }
+
+  function hitBoat(amount,species){
+    if(!boat.boarded||!boat.position)return;
+    const lost=Math.min(boat.hull,amount);
+    boat.damage(amount);
+    shake=Math.max(shake,.25);
+    if(boat.hull===0){
+      leaveBoat(true);
+      say(`木船被${species}撞沉了，游向岸边`,3);
+    }else{
+      say(`${species}咬伤木船 −${lost} · ${boatHullText()}`,2);
+    }
+    // 让本帧的鱼类攻击状态一起保存，避免重载时重复结算这一口。
+    lastSavedAt=-Infinity;
+  }
+
+  function canBoardBoat(){
+    return boat.near(hunter.root.position)&&!attached&&!ridingBeast&&!ropeClimb&&!underRoof();
+  }
+
+  function placeBoatRider(){
+    const pos=boat.position,stroke=Math.sin(boat.phase)*Math.min(.45,boat.speed*.11);
+    hunter.root.position.set(pos.x,pos.y+.34,pos.z);
+    hunter.model.position.y=-.69;
+    hunter.model.rotation.set(0,boat.heading,0);
+    hunter.ll.rotation.set(-1.22,0,.15);hunter.rl.rotation.set(-1.22,0,-.15);
+    hunter.la.rotation.set(-1.1+stroke,0,.43);hunter.ra.rotation.set(-1.1-stroke,0,-.43);
+    hunter.motion={mode:'ride',phase:boat.phase,move:Math.min(1,boat.speed/6.8)};
+  }
+
+  function boardBoat(){
+    boat.boarded=true;boat.speed=0;
+    yaw=boat.heading;vertical=dodge=0;attackCooldown=attackAnimation=0;firstPersonAction=null;
+    resetJumpContact();placeBoatRider();updateCamera(1,true);updateHud();saveWorld();
+  }
+
+  function leaveBoat(sinking=false){
+    const {x,y,z}=boat.position;
+    let landing=null;
+    if(!sinking)for(const radius of [1.3,2,2.7,3.15]){
+      for(let i=0;i<8;i++){
+        const direction=boat.heading+Math.PI/2+i*Math.PI/4,lx=x+Math.sin(direction)*radius,lz=z+Math.cos(direction)*radius;
+        if(Math.abs(lx)>V.EXTENT-3||Math.abs(lz)>V.EXTENT-3)continue;
+        const floor=height(lx,lz),frozen=frozenSurface(lx,lz,y);
+        if((!V.wetGround(lx,lz)||frozen)&&floor<=y+1.35&&floor>=y-2&&!world.obstacles.some(o=>Math.hypot(lx-o.x,lz-o.z)<o.r+.35)){
+          landing=[lx,lz,(frozen?y:floor)+.04];
+          break;
+        }
+      }
+      if(landing)break;
+    }
+    if(!landing){
+      const dx=Math.cos(boat.heading)*1.25,dz=-Math.sin(boat.heading)*1.25;
+      const side=V.wetGround(x+dx,z+dz)?1:-1;
+      landing=[clamp(x+dx*side,-V.EXTENT+3,V.EXTENT-3),clamp(z+dz*side,-V.EXTENT+3,V.EXTENT-3),y-.11];
+    }
+    if(sinking)boat.clear();
+    else{boat.boarded=false;boat.speed=0;boat.pose();}
+    teleport(...landing);animateHunter(0,0,false);updateCamera(1,true);updateHud();
+    if(!sinking)saveWorld();
+  }
+
+  function jump(){if(boat.boarded){leaveBoat();return;}if(ridingBeast){if(!ridingBeast.species.mobility)dismountPet(true);return;}if(ropeClimb)return;if(attached){detach(true);return;}const pos=hunter.root.position;if(!jumpFlight&&vertical<=.1&&pos.y<=groundLevel(pos.x,pos.z)+.12&&!inWater()){vertical=6.1;jumpFlight={explicit:true,time:0,peak:0};window.WildvaleHD?.cancelFootsteps?.();jumpContact('takeoff',pos);}}
+  function startDodge(){if(boat.boarded||ignition||ropeClimb||attached||ridingBeast||dodge>0||stamina<20||inWater())return;const move=moveVector();dodgeDir=move.lengthSq()>.01?move:v3(Math.sin(hunter.model.rotation.y),0,Math.cos(hunter.model.rotation.y));dodge=.42;stamina-=20;sound(130,.08,.05);}
+  function keepCameraInsideCave(eye,feet,cell){
+    // 为岩壁浮雕和镜头近裁面留出距离，贴墙时只缩回受阻的方向。
+    const spread=Math.tan(T.MathUtils.degToRad(camera.fov/2)),margin=Math.min(.90,.32+camera.near*Math.hypot(1,spread,spread*camera.aspect));
+    const ceiling=V.tunnelCeiling(feet.x,feet.z,feet.y),bottom=cell.floor+margin,top=ceiling-margin;
+    eye.y=bottom<=top?clamp(eye.y,bottom,top):(cell.floor+ceiling)*.5;
+    const {x,z,cx,cz}=V.cellBounds(cell.id),insideX=clamp(eye.x,x+margin,2*cx-x-margin),insideZ=clamp(eye.z,z+margin,2*cz-z-margin);
+    if(insideX===eye.x&&insideZ===eye.z)return;
+    const fits=(px,pz)=>{
+      for(const dx of [-margin,0,margin])for(const dz of [-margin,0,margin]){
+        const sx=px+dx,sz=pz+dz;
+        if(V.walkFloor(sx,sz,eye.y)>eye.y-margin+.001||V.tunnelCeiling(sx,sz,eye.y)<eye.y+margin-.001)return false;
+      }
+      return true;
+    };
+    if(fits(eye.x,eye.z))return;
+    const slideX=fits(insideX,eye.z),slideZ=fits(eye.x,insideZ);
+    if(slideX&&(!slideZ||Math.abs(insideX-eye.x)<=Math.abs(insideZ-eye.z)))eye.x=insideX;
+    else if(slideZ)eye.z=insideZ;
+    else{eye.x=insideX;eye.z=insideZ;}
+  }
+  function updateCamera(dt,instant=false){const pos=hunter.root.position;V.updateChunks(world,pos);const cavity=playerCave(),covered=underRoof(),deepShaft=!attached&&V.excavatedDepth(pos.x,pos.z)>12&&pos.y<V.baseHeight(pos.x,pos.z)-6,light=world.mining.caveLight;light.visible=Boolean(covered||deepShaft);light.color.setHex(cavity?.natural===undefined?0xffd5a0:V.caveBiomes[world.mining.caverns[cavity.natural].kind].light);const lamp=wornMineLamp();light.intensity=lamp==='fluoriteLamp'?24:lamp?15:9;light.distance=lamp==='fluoriteLamp'?22:lamp?15:8;light.position.copy(pos).y+=1.55;
     if(ridingBeast?.species.mobility==='dive'&&V.marineAt(pos.x,pos.z)&&pos.y<-10){light.visible=true;light.color.setHex(0x9cd9ef);light.intensity=18;light.distance=26;}
-    // 窄隧道自动切换第一人称，镜头固定在猎人眼睛位置，避免背后镜头穿出岩壁。
-    updateTorch(light,cameraMode==='first'||covered||deepShaft);
-    if(cameraMode==='first'||covered||deepShaft){const angle=clamp(pitch,-1.22,1.22),dir=v3(Math.sin(yaw)*Math.cos(angle),-Math.sin(angle),Math.cos(yaw)*Math.cos(angle));camera.position.copy(pos).y+=1.59;cameraTarget.copy(camera.position).addScaledVector(dir,3);camera.lookAt(cameraTarget);hunter.model.visible=false;viewTools.visible=!tabletStowedTool&&!ignition&&(!ridingBeast||tool==='sleepBow');const model=viewTools.getObjectByName(modelKey(tool));for(const child of viewTools.children)child.visible=child===model;model.scale.setScalar(tool==='pick'&&equipment.pick?.54:.50);WildvaleTools.poseInView(model,viewTools,tool,hunter.motion,firstPersonAction,time,activeOffhand());return;}
+    // 窄隧道自动切换第一人称，眼睛位置仍需避开近处岩壁和低洞顶。
+    const firstPerson=cameraMode==='first'||covered||deepShaft||indoors();
+    updateTorch(light,firstPerson);
+    if(firstPerson){const angle=clamp(pitch,-1.22,1.22),dir=v3(Math.sin(yaw)*Math.cos(angle),-Math.sin(angle),Math.cos(yaw)*Math.cos(angle));camera.position.copy(pos).y+=boat.boarded ? 1.02 : 1.59;if(cavity&&(covered||deepShaft))keepCameraInsideCave(camera.position,pos,cavity);cameraTarget.copy(camera.position).addScaledVector(dir,3);camera.lookAt(cameraTarget);hunter.model.visible=false;viewTools.visible=!boat.boarded&&!tabletStowedTool&&!ignition&&(!ridingBeast||tool==='sleepBow');const model=viewTools.getObjectByName(modelKey(tool));for(const child of viewTools.children)child.visible=child===model;model.scale.setScalar(tool==='pick'&&equipment.pick?.54:.50);WildvaleTools.poseInView(model,viewTools,tool,hunter.motion,firstPersonAction,time,activeOffhand());return;}
     hunter.model.visible=true;viewTools.visible=false;const mining=miningActive()&&!attached,aiming=Boolean(firearms[tool])&&!attached,focus=pos.clone().add(v3(0,ridingBeast?-2.2:attached?1:mining?.85:aiming?1.6:1.45,0)),dist=ridingBeast?Math.max(zoom,ridingBeast.species.mobility?18:15):attached?Math.max(zoom,8.4):mining?Math.min(zoom,5.8):aiming?Math.min(zoom,4.8):zoom,viewPitch=ridingBeast?clamp(pitch+.35,.38,1.05):mining&&pitch>=.72?Math.max(pitch,1.19):pitch;
     const dir=v3(Math.sin(yaw)*Math.cos(viewPitch),-Math.sin(viewPitch),Math.cos(yaw)*Math.cos(viewPitch)),right=v3(-Math.cos(yaw),0,Math.sin(yaw));
     if(aiming)focus.addScaledVector(right,.78);
@@ -1936,17 +2198,21 @@
     const look=aiming?focus.clone().addScaledVector(dir,12):focus;
     if(instant){camera.position.copy(desired);cameraTarget.copy(look);}else{const t=1-Math.exp(-dt*13);camera.position.lerp(desired,t);cameraTarget.lerp(look,t);}
     shake=Math.max(0,shake-dt*1.7);camera.position.add(v3((Math.random()-.5)*shake*.12,(Math.random()-.5)*shake*.12,0));if(V.excavatedDepth(hunter.root.position.x,hunter.root.position.z)>.1)camera.position.y=Math.max(camera.position.y,height(camera.position.x,camera.position.z)+.45);camera.lookAt(cameraTarget);}
-  function prompt(){const placed=placedLightTarget();if(placed)return `E　取回${recipes[placed.kind].name} · ${Math.ceil(placed.remaining/durabilityMax[placed.kind]*100)}%`+(controlMode==='desktop'?' · '+actionLabel('KeyJ')+' 补燃':'');if(tool==='buildHammer'){const target=demolitionTarget();if(target)return `左键　拆除${target.name} · 返还50%`;}const marine=nearbyMarineResource();if(marine)return 'E　采集'+petCargoNames[marine.type];if(ridingBeast)return ridingBeast.species.mobility?'':'左键　兽击 · 互动下鞍';if(ropeClimb)return ropeClimb.stage.startsWith('shaft')?'通过竖井':'返回井口';if(attached)return '左键　割伤 · 空格跃下';if(underRoof()){const carcass=nearbyCaveAnimal(2.8,false);if(carcass)return `E　采集${carcass.name}`;if(!miningActive())return nearbyCaveAnimal(2.8)?(firearms[tool]?'左键　射击洞穴生物':'左键　攻击洞穴生物'):'';return miningPrompt();}const drop=nearbyTail();if(drop)return `E　采集${drop.label}`;const corpse=nearbyCarcass();if(corpse)return `E　采集${corpse.species.name}战利品`;const forestryItem=V.nearbyForestResource(world,hunter.root.position);if(forestryItem)return 'E　采集'+(forestryItem.tree?'倒木':petCargoNames[forestryItem.type]);if(factory.nearby(hunter.root.position))return 'E　工厂';if(nearCamp())return pendingHunts().length?'E　交付 / 制作':'E　背包';const wildCarcass=fauna.carcass(hunter.root.position);if(wildCarcass)return 'E　采集'+wildCarcass.def.name;const petTarget=nearbyTameTarget(true);if(petTarget)return `E　${owned(petTarget)?'管理宠物':'驯养'}${animalName(petTarget)}`;if(nearbyMeat())return 'E　采集山羚肉';const tree=V.nearbyTree(world,hunter.root.position);if(treeTarget())return '左键　'+(tool==='hand'?'徒手砸树':'砍伐树木')+' '+(tree.state?.damage||0)+' / 12';if(miningActive())return miningPrompt();if(firearms[tool]&&beastDist()<firearms[tool].range)return tool==='sleepBow'?'左键　发射眠羽矢':'左键　瞄准射击';if(beast.state==='collapsed'&&beastDist()<8)return '左键　攻击倒地巨兽';if(canClimb())return `E　攀登${beast.species.name}`;for(const h of world.herbs)if(!h.taken&&distance(hunter.root.position,h.point)<2.4)return 'E　采集夕霞草';if(nearbyForage())return 'E　采集草饲料';if(tree)return '斧头/空手砍树';const wild=fauna.nearby(hunter.root.position,3.2);return wild?wild.def.name:'';}
-  function updateTouchHud(){if(controlMode!=='mobile'||menu!=='play')return;const torchButton=$('touchTorch'),lanternButton=$('touchLantern');show('touchTorch',equipment.torch);show('touchLantern',equipment.lantern);show('touchPlaceLight',!!heldLightKind()&&!ignition&&!attached&&!ridingBeast);show('touchRefuelLight',!!refillTarget()&&!ignition&&!attached);torchButton.textContent=ignition?'生火':torchLit?'火把':'点火';torchButton.setAttribute('aria-pressed',String(torchLit));lanternButton.setAttribute('aria-pressed',String(lanternLit));updateTouchArt();const pos=hunter.root.position,covered=underRoof(),shaft=covered||V.excavatedDepth(pos.x,pos.z)>=5;$('touchAttack').textContent=ridingBeast?(tool==='sleepBow'?'安眠':'兽击'):attached?'割伤':tool==='buildHammer'?'拆除':tool==='hand'&&treeTarget()?'砸树':miningActive()?'挖掘':firearms[tool]?'射击':tool==='spear'?'突刺':tool==='steamHammer'?'重击':axes[tool]?'砍树':'挥刀';$('touchTool').textContent=toolDisplayName(nextTool());$('touchJump').textContent=ridingBeast?'下鞍':attached?'跃下':'跳跃';$('touchInteract').textContent=ridingBeast?(nearbyMarineResource()?'采集':'下鞍'):attached?'脱离':'互动';$('touchMining').textContent=digDirection();show('touchMining',covered&&miningActive()&&!attached&&!ridingBeast);const mobility=ridingBeast?.species.mobility,freeSwim=!ridingBeast&&swimming();show('touchTool',!mobility||mobility==='dive'&&equipment.sleepBow);if(mobility==='dive'&&equipment.sleepBow)$('touchTool').textContent=tool==='sleepBow'?'兽击':'安眠弩';show('touchJump',!mobility);show('touchDodge',!mobility);show('touchAscend',freeSwim||!!mobility||!attached&&shaft);show('touchDescend',freeSwim||!!mobility||!attached&&covered);$('touchAscend').textContent=mobility==='dive'||freeSwim?'上浮':mobility==='flight'?'升空':'上升';$('touchDescend').textContent=mobility==='dive'||freeSwim?'下潜':'下降';$('touchRun').textContent=mobility?'加速':'奔跑';const skillPet=quickPetSkillTarget();show('touchPetSkill',!!skillPet);if(skillPet){const tame=skillPet.tame;$('touchPetSkill').textContent=tame.skillTime>0?`兽技 ${Math.ceil(tame.skillTime)}秒`:tame.skillCooldown>0?`冷却 ${Math.ceil(tame.skillCooldown)}秒`:'兽技';$('touchPetSkill').disabled=!!petSkillBlock(skillPet);}const signature=layoutDirection()+layoutElements().filter(el=>!el.classList.contains('hidden')).map(el=>el.id).join(',');if(signature!==layoutSignature)applyTouchLayout();}
-  function updateHud(){refreshQuickBar();if($('bodyTemperature')){$('bodyTemperature').textContent=`🌡 ${bodyTemperature.toFixed(1)}℃`;$('hungerStatus').textContent=`🍖 ${Math.ceil(hunger)}%`;$('bodyTemperature').classList.toggle('danger',bodyTemperature<35||bodyTemperature>39.4);$('hungerStatus').classList.toggle('danger',hunger<25);}$('health').style.width=hp+'%';$('stamina').style.width=stamina+'%';$('hpNum').textContent=Math.ceil(hp);$('stNum').textContent=Math.ceil(stamina);$('meds').textContent=medicine;$('trophies').textContent=trophies;WildvaleGearIcons.apply($('hudToolIcon'),toolIconKey(tool));if(miningActive()){const pos=hunter.root.position,depth=underRoof()?V.miningDepthAt(pos.x,pos.z,pos.y):V.excavatedDepth(pos.x,pos.z),layer=V.miningLayer(depth);$('toolMode').textContent=`${toolDisplayName(tool)} · ${digDirection()} ${depth.toFixed(1)}m · ${layer.name}${playerCave()?.natural!==undefined?' · '+world.mining.caverns[playerCave().natural].name:''}${miningStats().fuel?' · '+(miningStats().fuel==='steam'?'蒸汽 ':'电能 ')+materials[miningStats().fuel]:''}`;$('toolMode').title=`深度 ${depth.toFixed(1)} / ${V.MAX_DIG_DEPTH} 米 · 硬度 ${layer.hardness} · 最低工具 ${layer.tool}`;}else{$('toolMode').textContent=toolDisplayName(tool)+(tool==='captureGun'?` · 捕捉罐 ${materials.captureCell}`:tool==='sleepBow'?` · 眠羽矢 ${materials.sleepDart}`:firearms[tool]?` · 子弹 ${materials.ammo}`:tool==='steamHammer'?` · 蒸汽 ${materials.steam}`:'');$('toolMode').title='';}
+  function prompt(){
+    if(boat.boarded)return controlMode==='desktop'?actionLabel('KeyE')+'　下船':'下船';
+    if(canBoardBoat())return controlMode==='desktop'?actionLabel('KeyE')+'　登船':'登船';
+    const door=nearbyHouseDoor();if(door)return (controlMode==='desktop'?actionLabel('KeyE')+'　':'')+(door.edge.open?'关门':'开门');
+    const placed=placedLightTarget();if(placed)return `E　取回${recipes[placed.kind].name} · ${Math.ceil(placed.remaining/durabilityMax[placed.kind]*100)}%`+(controlMode==='desktop'?' · '+actionLabel('KeyJ')+' 补燃':'');if(tool==='buildHammer'){const target=demolitionTarget();if(target)return `左键　拆除${target.name} · 返还50%`;}const marine=nearbyMarineResource();if(marine)return 'E　采集'+petCargoNames[marine.type];if(ridingBeast)return ridingBeast.species.mobility?'':'左键　兽击 · 互动下鞍';if(ropeClimb)return ropeClimb.stage.startsWith('shaft')?'通过竖井':'返回井口';if(attached)return '左键　割伤 · 空格跃下';if(underRoof()){const carcass=nearbyCaveAnimal(2.8,false);if(carcass)return `E　采集${carcass.name}`;if(!miningActive())return nearbyCaveAnimal(2.8)?(firearms[tool]?'左键　射击洞穴生物':'左键　攻击洞穴生物'):'';return miningPrompt();}const drop=nearbyTail();if(drop)return `E　采集${drop.label}`;const corpse=nearbyCarcass();if(corpse)return `E　采集${corpse.species.name}战利品`;const looseStone=V.nearbyBoulderDrop(world,hunter.root.position);if(looseStone)return `${controlMode==='desktop'?actionLabel('KeyE')+'　':''}拾取${petCargoNames[looseStone.row[2]]} ×${looseStone.row[3]}`;const forestryItem=V.nearbyForestResource(world,hunter.root.position);if(forestryItem)return 'E　采集'+(forestryItem.tree?'倒木':petCargoNames[forestryItem.type]);if(nearbyWorkbench(2.7)&&atWorkshop())return 'E　工作台';if(factory.nearby(hunter.root.position))return 'E　工厂';if(nearCamp())return pendingHunts().length?'E　交付 / 制作':'E　背包';const wildCarcass=fauna.carcass(hunter.root.position);if(wildCarcass)return 'E　采集'+wildCarcass.def.name;const petTarget=nearbyTameTarget(true);if(petTarget)return `E　${owned(petTarget)?'管理宠物':'驯养'}${animalName(petTarget)}`;if(nearbyMeat())return 'E　采集山羚肉';const tree=V.nearbyTree(world,hunter.root.position);if(treeTarget())return '左键　'+(tool==='hand'?'徒手砸树':'砍伐树木')+' '+(tree.state?.damage||0)+' / 12';if(miningActive())return miningPrompt();if(firearms[tool]&&beastDist()<firearms[tool].range)return tool==='sleepBow'?'左键　发射眠羽矢':'左键　瞄准射击';if(beast.state==='collapsed'&&beastDist()<8)return '左键　攻击倒地巨兽';if(canClimb())return `E　攀登${beast.species.name}`;for(const h of world.herbs)if(!h.taken&&distance(hunter.root.position,h.point)<2.4)return 'E　采集夕霞草';if(nearbyForage())return 'E　采集草饲料';if(tree)return '斧头/空手砍树';const wild=fauna.nearby(hunter.root.position,3.2);return wild?wild.def.name:'';}
+  function updateTouchHud(){if(controlMode!=='mobile'||menu!=='play')return;const torchButton=$('touchTorch'),lanternButton=$('touchLantern');show('touchTorch',equipment.torch);show('touchLantern',equipment.lantern);show('touchPlaceLight',!!heldLightKind()&&!ignition&&!attached&&!ridingBeast);show('touchRefuelLight',!!refillTarget()&&!ignition&&!attached);torchButton.textContent=ignition?'生火':torchLit?'火把':'点火';torchButton.setAttribute('aria-pressed',String(torchLit));lanternButton.setAttribute('aria-pressed',String(lanternLit));updateTouchArt();const pos=hunter.root.position,covered=underRoof(),shaft=covered||V.excavatedDepth(pos.x,pos.z)>=5;$('touchAttack').textContent=ridingBeast?(tool==='sleepBow'?'安眠':'兽击'):attached?'割伤':tool==='buildHammer'?'拆除':tool==='hand'&&treeTarget()?'砸树':miningActive()?'挖掘':firearms[tool]?'射击':tool==='spear'?'突刺':tool==='steamHammer'?'重击':axes[tool]?'砍树':'挥刀';$('touchTool').textContent=toolDisplayName(nextTool());$('touchJump').textContent=boat.boarded?'下船':ridingBeast?'下鞍':attached?'跃下':'跳跃';const door=nearbyHouseDoor();$('touchInteract').textContent=boat.boarded?'下船':canBoardBoat()?'登船':door?(door.edge.open?'关门':'开门'):ridingBeast?(nearbyMarineResource()?'采集':'下鞍'):attached?'脱离':!covered&&V.nearbyBoulderDrop(world,pos)?'拾取':'互动';$('touchMining').textContent=digDirection();show('touchMining',covered&&miningActive()&&!attached&&!ridingBeast&&!boat.boarded);show('touchAttack',!boat.boarded);const mobility=ridingBeast?.species.mobility,freeSwim=!ridingBeast&&swimming();show('touchTool',!boat.boarded&&(!mobility||mobility==='dive'&&equipment.sleepBow));if(mobility==='dive'&&equipment.sleepBow)$('touchTool').textContent=tool==='sleepBow'?'兽击':'安眠弩';show('touchJump',!mobility);show('touchDodge',!mobility&&!boat.boarded);show('touchAscend',freeSwim||!!mobility||!attached&&shaft);show('touchDescend',freeSwim||!!mobility||!attached&&covered);$('touchAscend').textContent=mobility==='dive'||freeSwim?'上浮':mobility==='flight'?'升空':'上升';$('touchDescend').textContent=mobility==='dive'||freeSwim?'下潜':'下降';$('touchRun').textContent=mobility?'加速':'奔跑';show('touchRun',!boat.boarded);const skillPet=quickPetSkillTarget();show('touchPetSkill',!!skillPet);if(skillPet){const tame=skillPet.tame;$('touchPetSkill').textContent=tame.skillTime>0?`兽技 ${Math.ceil(tame.skillTime)}秒`:tame.skillCooldown>0?`冷却 ${Math.ceil(tame.skillCooldown)}秒`:'兽技';$('touchPetSkill').disabled=!!petSkillBlock(skillPet);}const signature=layoutDirection()+layoutElements().filter(el=>!el.classList.contains('hidden')).map(el=>el.id).join(',');if(signature!==layoutSignature)applyTouchLayout();}
+  function updateHud(){refreshQuickBar();updateRadiationHud();if($('bodyTemperature')){$('bodyTemperature').textContent=`🌡 ${bodyTemperature.toFixed(1)}℃`;$('hungerStatus').textContent=`🍖 ${Math.ceil(hunger)}%`;$('bodyTemperature').classList.toggle('danger',bodyTemperature<35||bodyTemperature>39.4);$('hungerStatus').classList.toggle('danger',hunger<25);}$('health').style.width=hp+'%';$('stamina').style.width=stamina+'%';$('hpNum').textContent=Math.ceil(hp);$('stNum').textContent=Math.ceil(stamina);$('meds').textContent=medicine;$('trophies').textContent=trophies;WildvaleGearIcons.apply($('hudToolIcon'),boat.boarded?'wood':toolIconKey(tool));if(boat.boarded){$('toolMode').textContent=boatHullText();$('toolMode').title='';}else if(miningActive()){const pos=hunter.root.position,depth=underRoof()?V.miningDepthAt(pos.x,pos.z,pos.y):V.excavatedDepth(pos.x,pos.z),layer=V.miningLayer(depth);$('toolMode').textContent=`${toolDisplayName(tool)} · ${digDirection()} ${depth.toFixed(1)}m · ${layer.name}${playerCave()?.natural!==undefined?' · '+world.mining.caverns[playerCave().natural].name:''}${miningStats().fuel?' · '+(miningStats().fuel==='steam'?'蒸汽 ':'电能 ')+materials[miningStats().fuel]:''}`;$('toolMode').title=`深度 ${depth.toFixed(1)} / ${V.MAX_DIG_DEPTH} 米 · 硬度 ${layer.hardness} · 最低工具 ${layer.tool}`;}else{$('toolMode').textContent=toolDisplayName(tool)+(tool==='captureGun'?` · 捕捉罐 ${materials.captureCell}`:tool==='sleepBow'?` · 眠羽矢 ${materials.sleepDart}`:firearms[tool]?` · 子弹 ${materials.ammo}`:tool==='steamHammer'?` · 蒸汽 ${materials.steam}`:'');$('toolMode').title='';}
     const dir=['N','NW','W','SW','S','SE','E','NE'];$('compass').textContent=dir[(Math.round(yaw/(PI/4))+8*100)%8];$('clock').textContent=String(Math.floor(timeOfDay)).padStart(2,'0')+':'+String(Math.floor(timeOfDay%1*60)).padStart(2,'0');show('boss',!underRoof()&&!isDead()&&(attached||beastDist()<(living(beast.rival)?34:23)));$('bossName').textContent=beast.species.name+(young(beast)?' · 幼崽':'');$('bossBar').style.width=beast.hp/beast.maxHp*100+'%';$('bossHp').textContent=`${Math.ceil(beast.hp)} / ${beast.maxHp}`;
     const activities={sleeping:'安眠',feeding:'进食',hunting:'捕猎',foraging:'觅食',returning:'返回栖息地',wintering:'准备冬眠',hibernating:'冬眠中',fleeing:young(beast)?'避险':'受伤逃离',resting:'休息',roaming:'巡游',herding:'随群',pursuing:'警戒',telegraph:'攻击',charging:'冲锋',collapsed:'倒地',staggered:'失衡',recovery:'恢复'};
     $('activity').textContent=beast.tame.sleep>0?'安眠中':owned(beast)?petCommands[beast.tame.command]:living(beast.guarding)?'护幼':living(beast.rival)?'交战中':activities[beast.state]||'活动中';show('wounds',beast.wounds.length>0);const tameStatus=beast.tame;show('tameStatus',!owned(beast)&&tameStatus.torpor>0);$('tameStatus').textContent=tameStatus.sleep>0?`安眠 ${Math.ceil(tameStatus.sleep)} 秒 · 驯养 ${Math.round(tameStatus.bond)}%`:`安眠程度 ${Math.round(tameStatus.torpor)}%`;const nearbyPet=ridingBeast||[...beasts,...world.wildlife].filter(a=>owned(a)&&petAlive(a)&&petDistance(a)<13).sort((a,b)=>petDistance(a)-petDistance(b))[0];show('petHud',!!nearbyPet);if(nearbyPet)$('petHud').textContent=`${animalName(nearbyPet)} ${Math.ceil(nearbyPet.hp)} HP · ${ridingBeast?(ridingBeast.species.mobility==='flight'?`飞行 · 离地 ${Math.max(0,ridingBeast.root.position.y-flightFloor(ridingBeast.root.position.x,ridingBeast.root.position.z)).toFixed(1)} 米`:ridingBeast.species.mobility==='dive'?`潜水 · 深度 ${Math.max(0,.18-ridingBeast.root.position.y).toFixed(1)} 米`:'骑乘'):petCommands[nearbyPet.tame.command]}${nearbyPet.tame.skillTime>0?' · '+petSkillState(nearbyPet).book.active.name+' '+Math.ceil(nearbyPet.tame.skillTime)+'秒':''}`;
     if(ridingBeast?.species.mobility==='dive'){const q=ridingBeast.root.position,layer=V.marineLayer(q.x,q.z,q.y);if(layer)$('petHud').textContent+=' · '+V.biomes[layer==='shallowSea'&&V.biomeAt(q.x,q.z)==='reef'?'reef':layer].name;}
     const rival=living(beast.rival)&&distance(beast.root.position,beast.rival.root.position)<48?beast.rival:null;show('rivalPanel',!!rival);if(rival){$('rivalName').textContent=`交战对手 · ${rival.species.name}`;$('rivalHp').textContent=`${Math.ceil(rival.hp)} / ${rival.maxHp}`;$('rivalBar').style.width=rival.hp/rival.maxHp*100+'%';}
-    $('materialCount').textContent=Object.values(materials).reduce((a,b)=>a+b,0);$('gearCount').textContent=Object.keys(recipes).filter(key=>!recipes[key].machine&&!recipes[key].output&&equipment[key]).length+'/'+Object.values(recipes).filter(recipe=>!recipe.machine&&!recipe.output).length;
+    $('materialCount').textContent=Object.values(materials).reduce((a,b)=>a+b,0);$('gearCount').textContent=Object.keys(recipes).filter(key=>!recipes[key].machine&&!recipes[key].output&&(key==='woodenBoat'?boat.crafted:equipment[key])).length+'/'+Object.values(recipes).filter(recipe=>!recipe.machine&&!recipe.output).length;
     if(weather.wintering(beast))$('activity').textContent=activities[beast.state];if(nearbyPet?.state==='hibernating')$('petHud').textContent=animalName(nearbyPet)+' · 冬眠中';
-    const conditions=weatherAt(hunter.root.position),weatherLabel=$('weatherStatus'),sheltered=underRoof()||weather.protectedAt(hunter.root.position),climate=weather.climate(hunter.root.position,time,timeOfDay),weatherIcons={clear:'sun',cloudy:'cloud',rain:'rain',storm:'rain',fog:'cloud',snow:'snow',blizzard:'snow',dust:'danger',ash:'danger'};const shelterIcon=sheltered&&V.wetGround(hunter.root.position.x,hunter.root.position.z)?'fishScale':'lamp';WildvaleGearIcons.apply(weatherLabel,sheltered?shelterIcon:weatherIcons[conditions.id]);weatherLabel.textContent=sheltered?(shelterIcon==='fishScale'?'水下':'地下'):`${climate.season} ${Math.round(climate.temperature)}℃${conditions.shelter?' · '+conditions.name:''}`;weatherLabel.dataset.severe=String(!sheltered&&conditions.shelter);weatherLabel.title=sheltered?'环境遮蔽天气影响':conditions.name+(conditions.move<1?' · 行走及耐力受到影响':'');
+    const conditions=weatherAt(hunter.root.position),weatherLabel=$('weatherStatus'),home=indoors(),sheltered=home||underRoof()||weather.protectedAt(hunter.root.position),climate=weather.climate(hunter.root.position,time,timeOfDay),weatherIcons={clear:'sun',cloudy:'cloud',rain:'rain',storm:'rain',fog:'cloud',snow:'snow',blizzard:'snow',dust:'danger',ash:'danger'};const shelterIcon=sheltered&&V.wetGround(hunter.root.position.x,hunter.root.position.z)?'fishScale':'lamp';WildvaleGearIcons.apply(weatherLabel,sheltered?shelterIcon:weatherIcons[conditions.id]);weatherLabel.textContent=sheltered?(home?'屋内':shelterIcon==='fishScale'?'水下':'地下'):`${climate.season} ${Math.round(climate.temperature)}℃${conditions.shelter?' · '+conditions.name:''}`;weatherLabel.dataset.severe=String(!sheltered&&conditions.shelter);weatherLabel.title=sheltered?'环境遮蔽天气影响':conditions.name+(conditions.move<1?' · 行走及耐力受到影响':'');
     const injury=injuryProfile(),effects=[];
     const addInjury=(icon,label,detail)=>effects.push({icon,label,detail});
     if(injury.speed<1){const speed=Math.round(injury.speed*100);addInjury('injuryLeg',`${injury.disabled?`重伤 ${injury.disabled}/4 · `:''}移速 ${speed}%`,`${injury.disabled?`腿部重伤 ${injury.disabled}/4`:'腿部受伤'} · 移速 ${speed}%`);for(let i=0;i<injury.legHits.length;i++)if(injury.legHits[i]>0||beast.brokenLegs[i]){const status=beast.brokenLegs[i]?'重伤':`${Math.min(LEG_BREAK_HITS,injury.legHits[i])}/${LEG_BREAK_HITS}`;addInjury('injuryLeg',`${regionName(i)} ${status}`,`${regionName(i)} · ${status}`);}}
@@ -1989,17 +2255,22 @@
     for(const [id,low,high] of shafts){const b=V.cellBounds(id),surface=V.baseHeight(b.cx,b.cz),min=Number(selected);if(!visible(b.cx,b.cz)||selected!=='all'&&(surface-high>=min+25||surface-low<min))continue;ctx.strokeRect(mapX(b.cx)-3,mapZ(b.cz)-3,6,6);}
     ctx.font='14px Microsoft YaHei';ctx.textBaseline='middle';
     function marker(pos,label,color){if(!visible(pos.x,pos.z))return;const x=mapX(pos.x),y=mapZ(pos.z);ctx.fillStyle=color;ctx.strokeStyle='#26352a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,6,0,PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#172a24e5';ctx.fillRect(x+9,y-11,ctx.measureText(label).width+10,22);ctx.fillStyle='#f0e6cb';ctx.fillText(label,x+14,y);}
+    if(V.currentTerrainVersion()>=6&&scale==='region')marker(V.oceanShore(pos.x,pos.z),'海岸','#7dc6cf');
+    if(boat.position&&visible(boat.position.x,boat.position.z))marker(boat.position,'木船','#8dc9d2');
     for(const habitat of world.habitats)if(habitat.discovered&&visible(habitat.center.x,habitat.center.z)){const p=habitat.center;ctx.fillStyle='#edc98928';ctx.strokeStyle=habitat.species.color;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(mapX(p.x),mapZ(p.z),22/(2*radius)*w,0,PI*2);ctx.fill();ctx.setLineDash([4,5]);ctx.stroke();ctx.setLineDash([]);marker(p,habitat.species.habitat,habitat.species.color);}
-    ctx.fillStyle='#eea46b';for(const cell of factory.cells.values())if(cell.structure){const p=factory.physical(cell.x,cell.z);if(visible(p.x,p.z))ctx.fillRect(mapX(p.x)-2,mapZ(p.z)-2,4,4);}show('factoryLegend',factory.cells.size>0);
+    ctx.fillStyle='#eea46b';for(const cell of factory.cells.values())if(cell.structure){const p=factory.physical(cell.x,cell.z);if(visible(p.x,p.z))ctx.fillRect(mapX(p.x)-2,mapZ(p.z)-2,4,4);}for(const tile of factory.housing.tiles.values()){const p=factory.physical(tile.x,tile.z);if(visible(p.x,p.z))ctx.fillRect(mapX(p.x)-2,mapZ(p.z)-2,4,4);}show('factoryLegend',factory.cells.size>0||factory.housing.tiles.size>0);
     for(const animal of [...beasts,...world.wildlife])if(owned(animal)&&petAlive(animal))marker(animal.root.position,animalName(animal),'#8dc9d2');
-    marker(camp,'营地','#edc989');if(world.ruinsDiscovered)marker(ruins,'断崖石门','#f4efd7');marker(pos,'猎人','#8eeae3');
+    if(!world.frontierStart)marker(camp,'营地','#edc989');
+    else for(const cell of factory.cells.values())if(cell.structure?.type==='campWorkbench')marker(factory.physical(cell.x,cell.z),'营地','#edc989');
+    if(world.ruinsDiscovered)marker(ruins,'断崖石门','#f4efd7');marker(pos,'猎人','#8eeae3');
   }
   function update(dt){updateSurvival(dt);tickLighting(dt);tickPlacedLights(dt);G.advanceReactions(dt);V.advanceForest(world,dt);updateRegionalAttackEffects(dt);updateTameTimers(dt,true);time+=dt;timeOfDay=(timeOfDay+dt*.018)%24;attackCooldown=Math.max(0,attackCooldown-dt);attackAnimation=Math.max(0,attackAnimation-dt);dodge=Math.max(0,dodge-dt);toastTimer=Math.max(0,toastTimer-dt);if(shotLife>0){shotLife=Math.max(0,shotLife-dt);shotTrace.visible=shotLife>0;shotTrace.material.opacity=shotLife/.13;}
-    updatePlants(dt);updateWildlife(dt);fauna.update(dt,{player:hunter.root.position,underground:underRoof(),giants:beasts,clock:timeOfDay,hurt,say,dodging:dodge>0||attached||!!ridingBeast,weatherAt,winterAt});updateCaveAnimals(dt);for(const creature of beasts){if(creature.species.territory!==undefined&&!owned(creature)&&!V.isChunkActive(world,creature.root.position.x,creature.root.position.z))continue;beast=creature;silentEcology=beastDist()>45;const previousShake=shake;updateBeast(dt);if(silentEcology)shake=previousShake;}silentEcology=false;updatePopulation(dt);updateSpecialDrops(dt);beast=selectBeast();updateHunter(dt);if(attackCooldown<=0&&(controlMode==='mobile'&&attackPointer!==null||controlMode==='desktop'&&desktopAttackHeld&&tool==='repeater'))requestToolAttack();discoverHabitats();updateMiningDebris(dt);updateCamera(dt);updateMiningAim();updateHud();}
+    updatePlants(dt);updateWildlife(dt);fauna.update(dt,{player:hunter.root.position,underground:underRoof(),giants:beasts,clock:timeOfDay,hurt,say,dodging:dodge>0||attached||!!ridingBeast,weatherAt,winterAt,occupiedBoat:boat.boarded?boat.position:null,hitBoat});updateCaveAnimals(dt);for(const creature of beasts){if(creature.species.territory!==undefined&&!owned(creature)&&!V.isChunkActive(world,creature.root.position.x,creature.root.position.z))continue;beast=creature;silentEcology=beastDist()>45;const previousShake=shake;updateBeast(dt);if(silentEcology)shake=previousShake;}silentEcology=false;updatePopulation(dt);updateSpecialDrops(dt);beast=selectBeast();updateHunter(dt);if(attackCooldown<=0&&(controlMode==='mobile'&&attackPointer!==null||controlMode==='desktop'&&desktopAttackHeld&&tool==='repeater'))requestToolAttack();discoverHabitats();updateMiningDebris(dt);updateCamera(dt);updateMiningAim();updateHud();}
   function updateSurvival(dt){
+    updateRadiation(dt);
     const pos=hunter.root.position,environment=weather.climate(pos,time,timeOfDay),wet=inWater(),rain=outdoorWeather().particle==='rain';
     const fire=nearCamp()||[...factory.cells.values()].some(cell=>cell.structure?.type==='campfire'&&Math.hypot(pos.x-cell.x*4,pos.z-cell.z*4)<5);
-    const sheltered=underRoof(),ambient=sheltered?mix(environment.temperature,12,.8):environment.temperature;
+    const sheltered=underRoof()||indoors(),ambient=sheltered?mix(environment.temperature,12,.8):environment.temperature;
     const cold=Math.max(0,10-ambient)*(equipment.insulatedSuit?.21:1)*(wet?1.55:rain?1.22:1),hot=Math.max(0,ambient-28)*(rain?.48:1);
     iceCooling=Math.max(0,iceCooling-dt);const target=clamp(37-cold*.23+hot*.23+(fire?Math.min(3,cold*.23):0)-(iceCooling>0?Math.min(4,hot*.24):0),25,45);
     bodyTemperature=mix(bodyTemperature,target,1-Math.exp(-dt*(wet?.027:.016)));
@@ -2011,6 +2282,35 @@
     if(hunger<=0){hurt(2);say('饥饿',1.5);}
     if(hunger<20)stamina=Math.min(stamina,70);
   }
+  function resetRadiation(dose=0){radiationDose=dose;radiationRaw=radiationRate=radiationCheck=radiationDamageClock=0;}
+  function measureRadiation(){
+    const pos=hunter.root.position;
+    if(!underRoof())return factory.radiationAt({x:pos.x,y:pos.y+.95,z:pos.z});
+    const room=playerCave()?.natural;let rate=0;
+    if(room===undefined)return rate;
+    for(const ore of world.mining.cavernOres){
+      if(ore.type!=='nuclearOre'||ore.mined||!ore.visual.visible||ore.cavern!==room)continue;
+      const distance=Math.hypot(ore.x-pos.x,ore.y-pos.y,ore.z-pos.z);
+      if(distance<6&&caveLine(pos,v3(ore.x,ore.y,ore.z)))rate+=9*(1-distance/6)**2;
+    }
+    return rate;
+  }
+  function updateRadiation(dt){
+    radiationCheck-=dt;if(radiationCheck<=0){radiationRaw=measureRadiation();radiationCheck=.20;}
+    if(hasRadiationSuit()&&radiationRaw>0)wearEquipment('radiationSuit',radiationRaw*dt*.08);
+    radiationRate=radiationRaw*(hasRadiationSuit()?.08:1);
+    radiationDose=clamp(radiationDose+(radiationRate>.1?radiationRate:-4)*dt,0,100);
+    if(radiationDose<40||radiationRate<.5){radiationDamageClock=0;return;}
+    radiationDamageClock+=dt;
+    if(radiationDamageClock>=2){radiationDamageClock=0;hurt(4+Math.floor((radiationDose-40)/15),'radiation');}
+  }
+  function updateRadiationHud(){
+    const meter=$('radiationStatus');if(!meter)return;
+    const visible=radiationRaw>.1||radiationDose>=1;show('radiationStatus',visible);if(!visible)return;
+    const text=`☢ 辐射 ${Math.ceil(radiationDose)}%${hasRadiationSuit()?' · 防护中':''}`;
+    if(meter.textContent!==text)meter.textContent=text;
+    meter.classList.toggle('danger',radiationDose>=40||radiationRate>=4);
+  }
   function updateContactShadows(){
     const player=hunter.root.position,nearby=[hunter,...beasts.filter(animal=>animal.root.visible&&distance(animal.root.position,player)<28).sort((a,b)=>distance(a.root.position,player)-distance(b.root.position,player)).slice(0,3)];
     for(let i=0;i<contactShadows.length;i++){
@@ -2021,7 +2321,7 @@
   }
   function renderScene(now){if(started)WildvaleTools.update(hunter,viewTools,tool,equipment);factory.updateVisuals();const focus=menu==='start'?camera.position:hunter.root.position;const changed=V.updateChunks(world,focus);V.updateSurfaceIce(world,time,timeOfDay);syncPlacedLights();V.updateFlightVista(world,Boolean(ridingBeast?.species.mobility==='flight'&&ridingBeast.root.position.y-flightFloor(ridingBeast.root.position.x,ridingBeast.root.position.z)>7));fauna.sync();updateContactShadows();
     if(renderer.shadowMap.enabled&&(now===undefined||changed||now-shadowUpdatedAt>=performanceTiers[performanceTier].shadowInterval)){renderer.shadowMap.needsUpdate=true;shadowUpdatedAt=now??performance.now();}
-    V.drawLoadedWorld(world,()=>{let restoreInstances=()=>{},restoreMeshes=()=>{};const restoreHits=G.applyHitReactions();try{const visibility=G.createVisibility(camera,world),high=graphicsQuality==='high',covered=high&&menu!=='start'&&underRoof(),sheltered=covered||V.waterAt(camera.position.x,camera.position.z,camera.position.y)||weather.protectedAt(hunter.root.position);pipeline.setCaveScatter(covered,time);const daylight=clamp(Math.sin((timeOfDay-6)*PI/12)*3,0,1);pipeline.setSunScatter(sun,high&&!sheltered?daylight*Math.pow(1-weatherVisual.cloud,2.2)*1.22:0);if(high){window.WildvaleHD?.draw(renderer,scene,camera,world,sky,visualAnimals(),weatherVisual.profile,covered,time,pipeline.enabled,visibility);window.WildvaleHD?.audioTick(audioContext,hunter.root.position,menu==='play',weatherVisual.profile,covered,inWater(),groundedForFootsteps());}
+    V.drawLoadedWorld(world,()=>{let restoreInstances=()=>{},restoreMeshes=()=>{};const restoreHits=G.applyHitReactions();try{const visibility=G.createVisibility(camera,world),high=graphicsQuality==='high',covered=high&&menu!=='start'&&underRoof(),sheltered=covered||indoors()||V.waterAt(camera.position.x,camera.position.z,camera.position.y)||weather.protectedAt(hunter.root.position);pipeline.setCaveScatter(covered,time);const daylight=clamp(Math.sin((timeOfDay-6)*PI/12)*3,0,1);pipeline.setSunScatter(sun,high&&!sheltered?daylight*Math.pow(1-weatherVisual.cloud,2.2)*1.22:0);if(high){window.WildvaleHD?.draw(renderer,scene,camera,world,sky,visualAnimals(),weatherVisual.profile,covered,time,pipeline.enabled,visibility);window.WildvaleHD?.audioTick(audioContext,hunter.root.position,menu==='play',weatherVisual.profile,covered,inWater(),groundedForFootsteps());}
       const cullStart=performance.now();restoreInstances=G.cullChunkInstances(world,visibility);restoreMeshes=G.cullOccludedMeshes(world,scene,visibility);lastVisibility={...visibility.stats,instanceCullMs:performance.now()-cullStart};pipeline.render(scene,camera);
     }finally{restoreMeshes();restoreInstances();window.WildvaleHD?.finishFrame();restoreHits();}});}
   function updateFactoryPetJobs(dt){const previous=beast;for(const animal of beasts){if(!owned(animal)||!living(animal)||animal.tame.command!=='work'||petRole(animal.species.id)==='croc'||animal===ridingBeast||living(animal.retaliate)||['telegraph','charging','collapsed','staggered','recovery'].includes(animal.state))continue;tickPetSkill(animal,dt);animal.tame.workDelay=Math.max(0,animal.tame.workDelay-dt);beast=animal;updateBeast(dt);}beast=previous;for(const animal of world.wildlife)if(owned(animal)&&animal.alive&&animal.tame.command==='work'){tickPetSkill(animal,dt);animal.tame.workDelay=Math.max(0,animal.tame.workDelay-dt);updateOwnedPrey(animal,dt);}}
@@ -2098,6 +2398,7 @@
     for(const event of ['pointerdown','touchend','click','keydown'])document.addEventListener(event,unlockAudio,{capture:true,passive:true});
     document.addEventListener('visibilitychange',()=>{if(document.hidden){window.WildvaleHD?.stopAmbience();audioContext?.suspend?.().catch(()=>{});if(controlMode==='mobile'&&menu==='play')setMenu('pause');else saveWorld();}});window.addEventListener('pagehide',()=>{window.WildvaleHD?.stopAmbience();saveWorld();});
     for(const [key,recipe] of Object.entries(recipes))$(recipe.button).addEventListener('click',()=>craftGear(key));
+    $('repairWoodenBoat').addEventListener('click',repairWoodenBoat);
     document.addEventListener('pointerlockchange',()=>{const lock=document.pointerLockElement===renderer.domElement;if(controlMode==='desktop'&&hasLock&&!lock&&menu==='play')setMenu('pause');hasLock=lock;});
     document.addEventListener('keydown',e=>{const code=e.code;if(bindingTarget&&menu==='pause'){e.preventDefault();if(code==='Escape'){bindingTarget=null;renderBindings();}else if(!e.repeat)setBinding(e.shiftKey&&code==='KeyT'?'Shift+KeyT':code);return;}if(layoutEditing){if(code==='Escape'){e.preventDefault();finishLayoutEditor();}return;}if((menu==='start'||menu==='workshop')&&e.target.matches?.('input,select,textarea')&&code!=='Escape')return;if(code==='Escape'&&started){e.preventDefault();if(!e.repeat)setMenu(menu==='play'?'pause':'play');return;}const physical=e.shiftKey&&code==='KeyT'&&logicalCode('Shift+KeyT')?'Shift+KeyT':code,action=logicalCode(physical);if(!action)return;if(menu==='play'||started&&['KeyM','KeyI','KeyP','KeyB','F1','KeyE'].includes(action))e.preventDefault();if(e.repeat||physicalHeld.has(code))return;physicalHeld.set(code,action);inputDown(action);});
     document.addEventListener('keyup',e=>inputUp(e.code));document.addEventListener('mousemove',e=>{if(menu==='play'&&controlMode==='desktop')rotateView(e.movementX,e.movementY);});

@@ -83,6 +83,8 @@
   const byId=new Map(catalog.map(def=>[def.id,def]));
   const states=['roaming','resting','wintering','hibernating','feeding','fleeing','hunting','telegraph','recovery','sedated','captured','dead'];
   const weather=window.WildvaleWeather;
+  const canBiteBoat=def=>def.id==='reefShark';
+  const surfaceApproach=(pos,target,dt)=>pos.y+clamp(target.y-.85-pos.y,-dt*5,dt*5);
   function seeded(seed){let state=seed>>>0;return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};}
   function allowed(def,x,z){if(Math.abs(x)>V.EXTENT-12||Math.abs(z)>V.EXTENT-12)return false;const biome=biomeAt(x,z);if(def.region==='common'?!ordinary.includes(biome):biome!==def.region)return false;const water=wetGround(x,z);if(def.depth)return water&&V.waterDepth(x,z)>def.depth[0]+.5;if(def.motion==='swim')return water;if(def.motion==='land')return !water&&height(x,z)>.6;return true;}
   function surfaceY(def,x,z){const water=wetGround(x,z);if(def.depth){const bed=height(x,z),target=-(def.depth[0]+def.depth[1])*.5+Math.sin(x*.08+z*.06)*Math.min(3,(def.depth[1]-def.depth[0])*.2);return clamp(target,bed+.42,-.45);}if(def.motion==='fly')return Math.max(height(x,z),water?.25:-Infinity)+(def.form==='dragonfly'?1.1:3.1)*def.size;if(def.motion==='swim')return Math.max(height(x,z)+.32,-.32);if(water&&def.motion==='amphibious')return .10;return height(x,z)+.04;}
@@ -170,25 +172,60 @@
     nearby(player,range=3){return this.animals.filter(a=>a.alive&&distance(player,a.root.position)<range&&Math.abs(player.y-a.root.position.y)<2.2).sort((a,b)=>distance(player,a.root.position)-distance(player,b.root.position))[0];}
     collect(animal){if(!animal||animal.alive||animal.looted)return 0;animal.looted=true;animal.root.visible=false;return animal.def.food;}
     captureLive(animal){if(!animal?.alive||animal.def.region!=='volcano'||!['emberLizard','fireScorpion','magmaRhino'].includes(animal.def.id))return false;if(animal.state!=='sedated'&&animal.hp>animal.def.hp*.55)return false;animal.alive=false;animal.hp=0;animal.state='captured';animal.looted=true;animal.captured=true;animal.victim=null;animal.root.visible=false;return true;}
-    move(animal,target,dt,speed){const pos=animal.root.position,dir=target.clone().sub(pos),diving=animal.def.motion==='fly'&&animal.state==='hunting';dir.y=0;const gap=dir.length();if(gap<.18){if(diving)pos.y+=clamp(target.y+1-pos.y,-dt*4,dt*4);return;}dir.normalize();let next=null;for(const angle of [0,.6,-.6,1.2,-1.2,1.8,-1.8]){const direction=dir.clone().applyAxisAngle(v3(0,1,0),angle),candidate=pos.clone().addScaledVector(direction,Math.min(gap,speed*dt));if(allowed(animal.def,candidate.x,candidate.z)){let y=surfaceY(animal.def,candidate.x,candidate.z);if(diving)y=Math.max(height(candidate.x,candidate.z)+.65,Math.min(y,target.y+1));if(animal.def.motion==='land'&&Math.abs(y-pos.y)>.9)continue;if(animal.def.motion!=='fly'&&this.world.obstacles.some(o=>Math.hypot(candidate.x-o.x,candidate.z-o.z)<o.r+.24&&Math.hypot(candidate.x-o.x,candidate.z-o.z)<Math.hypot(pos.x-o.x,pos.z-o.z)))continue;next=candidate;next.y=animal.def.motion==='fly'?pos.y+clamp(y-pos.y,-dt*4,dt*4):y;break;}}
+    move(animal,target,dt,speed,nearSurface=false){const pos=animal.root.position,dir=target.clone().sub(pos),diving=animal.def.motion==='fly'&&animal.state==='hunting';dir.y=0;const gap=dir.length();if(gap<.18){if(nearSurface)pos.y=surfaceApproach(pos,target,dt);else if(diving)pos.y+=clamp(target.y+1-pos.y,-dt*4,dt*4);return;}dir.normalize();let next=null;for(const angle of [0,.6,-.6,1.2,-1.2,1.8,-1.8]){const direction=dir.clone().applyAxisAngle(v3(0,1,0),angle),candidate=pos.clone().addScaledVector(direction,Math.min(gap,speed*dt));if(allowed(animal.def,candidate.x,candidate.z)){let y=surfaceY(animal.def,candidate.x,candidate.z);if(diving)y=Math.max(height(candidate.x,candidate.z)+.65,Math.min(y,target.y+1));if(animal.def.motion==='land'&&Math.abs(y-pos.y)>.9)continue;if(animal.def.motion!=='fly'&&this.world.obstacles.some(o=>Math.hypot(candidate.x-o.x,candidate.z-o.z)<o.r+.24&&Math.hypot(candidate.x-o.x,candidate.z-o.z)<Math.hypot(pos.x-o.x,pos.z-o.z)))continue;next=candidate;next.y=nearSurface?Math.max(height(next.x,next.z)+.42,surfaceApproach(pos,target,dt)):animal.def.motion==='fly'?pos.y+clamp(y-pos.y,-dt*4,dt*4):y;break;}}
       if(!next){animal.timer=0;return;}const heading=next.clone().sub(pos);animal.root.rotation.y=Math.atan2(heading.x,heading.z);pos.copy(next);animal.phase+=dt*(animal.def.motion==='fly'?12:7+speed*2);}
     random(){this.randomState=(Math.imul(this.randomState,1664525)+1013904223)>>>0;return this.randomState/4294967296;}
     targetNear(animal){const origin=animal.home,span=animal.def.region==='common'?31:17;for(let i=0;i<12;i++){const angle=this.random()*PI*2,radius=3+this.random()*span,x=origin.x+Math.sin(angle)*radius,z=origin.z+Math.cos(angle)*radius;if(allowed(animal.def,x,z))return v3(x,surfaceY(animal.def,x,z),z);}return origin.clone();}
-    update(dt,context){this.elapsed+=dt;if(this.elapsed<.10)return;dt=this.elapsed;this.elapsed=0;const {player,underground,giants,hurt,say,dodging,weatherAt,winterAt}=context;this.observe(player,underground);
+    update(dt,context){this.elapsed+=dt;if(this.elapsed<.10)return;dt=this.elapsed;this.elapsed=0;const {player,underground,giants,hurt,say,dodging,weatherAt,winterAt,occupiedBoat,hitBoat}=context;this.observe(player,underground);
       for(const animal of this.animals){if(!animal.alive){G.advanceDeathPose(animal,dt);continue;}if(animal.remote!==undefined&&!V.isChunkActive(this.world,animal.root.position.x,animal.root.position.z))continue;const def=animal.def,pos=animal.root.position,predator=def.diet==='predator',territorial=def.diet==='territorial';animal.timer-=dt;animal.attackDelay=Math.max(0,animal.attackDelay-dt);
         animal.energy=clamp((animal.energy??75)+dt*(animal.state==='resting'?2.5:animal.state==='feeding'?.55:['hunting','fleeing','telegraph'].includes(animal.state)?-1.2:-.17),0,100);
         const winter=winterAt?.(def.id,animal.home)??{enter:false,stay:false},ready=weather.winterReady(animal,winter,dt);
         if(animal.state==='hibernating'){const disturbance=!underground&&pos.distanceTo(player)<1.5||this.animals.some(other=>other!==animal&&other.alive&&other.state!=='hibernating'&&other.def.diet==='predator'&&other.hunger>55&&distance(pos,other.root.position)<2.6)||giants.some(other=>other.hp>0&&!other.tame?.owned&&other.state!=='hibernating'&&other.species.diet!=='grazer'&&distance(pos,other.root.position)<4);if(winter.stay&&!disturbance&&animal.hunger<86){animal.hunger=Math.min(100,animal.hunger+dt*.018);animal.phase+=dt*.6;continue;}weather.wakeWinter(animal);animal.state='roaming';animal.timer=0;animal.attackDelay=1;}
         animal.hunger=Math.min(100,animal.hunger+dt*.18);
-        if(animal.state==='telegraph'){if(animal.timer>0)continue;const victim=animal.victim==='player'?null:this.animals[animal.victim],target=animal.victim==='player'&&!underground&&!dodging?player:victim?.alive?victim.root.position:null,reach=1.8+def.size*.65;if(target&&distance(pos,target)>reach&&distance(pos,target)<=reach+1.6){animal.state='hunting';this.move(animal,target,.24,def.speed*2.2);}if(target&&distance(pos,target)<=reach&&Math.abs(pos.y-target.y)<2.4){const amount=Math.round(8+def.hp*.14);if(victim){this.damage(victim,amount,false);if(!victim.alive){this.collect(victim);animal.hunger=Math.max(0,animal.hunger-42);}}else{hurt(amount);say(`${def.name}发动攻击`,1.5);}}animal.state='recovery';animal.victim=null;animal.timer=.85;animal.attackDelay=2;continue;}
-        if((animal.state==='recovery'||animal.state==='sedated')&&animal.timer>0)continue;if(animal.state==='sedated')animal.state='roaming';
+        if(animal.state==='telegraph'){
+          if(animal.timer>0)continue;
+          const boatStrike=animal.victim==='boat',victim=this.animals[animal.victim];
+          const target=boatStrike?(occupiedBoat&&canBiteBoat(def)&&allowed(def,occupiedBoat.x,occupiedBoat.z)?occupiedBoat:null):
+            animal.victim==='player'&&!underground&&!dodging&&!(occupiedBoat&&def.motion==='swim')?player:victim?.alive?victim.root.position:null;
+          const reach=1.8+def.size*.65;
+          if(target&&distance(pos,target)>reach&&distance(pos,target)<=reach+1.6){
+            animal.state='hunting';this.move(animal,target,.24,def.speed*2.2,boatStrike);
+          }
+          if(target&&distance(pos,target)<=reach&&Math.abs(pos.y-target.y)<(boatStrike?1.35:2.4)){
+            const amount=Math.round(8+def.hp*.14);
+            if(boatStrike)hitBoat?.(amount,def.name);
+            else if(victim){
+              this.damage(victim,amount,false);
+              if(!victim.alive){this.collect(victim);animal.hunger=Math.max(0,animal.hunger-42);}
+            }else{hurt(amount);say(`${def.name}发动攻击`,1.5);}
+          }
+          animal.state='recovery';animal.victim=null;animal.timer=.85;animal.attackDelay=boatStrike?3.5:2;continue;
+        }
+        if((animal.state==='recovery'||animal.state==='sedated')&&animal.timer>0){
+          if(animal.state==='recovery'&&canBiteBoat(def))pos.y=Math.max(surfaceY(def,pos.x,pos.z),pos.y-dt*3.5);
+          continue;
+        }
+        if(animal.state==='sedated')animal.state='roaming';
         // 捕食与护领严格区分。平时从人的身边通过，侵犯巢穴或主动攻击才会还击。
         const homeRadius=def.size*3.8+2,insideTerritory=distance(animal.home,player)<homeRadius&&distance(pos,animal.home)<homeRadius+8;
-        let target=null,victim=null,threat=null;if(!underground&&(predator||territorial)&&(insideTerritory||animal.provoked>0)&&distance(pos,player)<(animal.provoked>0?13:6)&&Math.abs(pos.y-player.y)<4.5&&(def.motion!=='fly'||pos.y-player.y<3.2)){target=player;victim='player';}
+        let target=null,victim=null,threat=null;
+        if(occupiedBoat&&canBiteBoat(def)&&(insideTerritory||animal.provoked>0)&&distance(pos,occupiedBoat)<(animal.provoked>0?15:9)&&allowed(def,occupiedBoat.x,occupiedBoat.z)){
+          target=occupiedBoat;victim='boat';
+        }else if(!underground&&!(occupiedBoat&&def.motion==='swim')&&(predator||territorial)&&(insideTerritory||animal.provoked>0)&&distance(pos,player)<(animal.provoked>0?13:6)&&Math.abs(pos.y-player.y)<4.5&&(def.motion!=='fly'||pos.y-player.y<3.2)){
+          target=player;victim='player';
+        }
         animal.provoked=Math.max(0,(animal.provoked||0)-dt);
         if(!target&&predator&&animal.hunger>58){const prey=this.animals.filter(other=>other!==animal&&other.alive&&other.def.diet!=='predator'&&other.def.size<=def.size*1.15&&distance(pos,other.root.position)<18&&Math.abs(pos.y-other.root.position.y)<2.5&&allowed(def,other.root.position.x,other.root.position.z)).sort((a,b)=>distance(pos,a.root.position)-distance(pos,b.root.position))[0];if(prey){target=prey.root.position;victim=prey.id;}}
         if(animal.hp<def.hp*.3&&(target||animal.provoked>0)){threat=target||player;target=null;}
-        if(target&&allowed(def,target.x,target.z)){animal.state='hunting';if(distance(pos,target)<1.8+def.size*.65&&Math.abs(pos.y-target.y)<2.4&&animal.attackDelay<=0){animal.state='telegraph';animal.timer=victim==='player'?.65:.4;animal.victim=victim;}else this.move(animal,target,dt,def.speed*1.55);continue;}
+        if(target&&allowed(def,target.x,target.z)){
+          const chasingBoat=victim==='boat';
+          animal.state='hunting';
+          if(distance(pos,target)<1.8+def.size*.65&&Math.abs(pos.y-target.y)<(chasingBoat?1.35:2.4)&&animal.attackDelay<=0){
+            animal.state='telegraph';animal.timer=chasingBoat?.8:victim==='player'?.65:.4;animal.victim=victim;
+            if(chasingBoat)say(`${def.name}正在逼近木船`,1);
+          }else this.move(animal,target,dt,def.speed*1.55,chasingBoat);
+          continue;
+        }
         if(!predator){if(!underground&&distance(pos,player)<5)threat=player;const hostile=this.animals.find(a=>a.alive&&a.def.diet==='predator'&&a.hunger>58&&distance(a.root.position,pos)<7);if(hostile)threat=hostile.root.position;}const giant=giants.find(a=>a.hp>0&&!a.tame?.owned&&a.species.diet!=='grazer'&&a.hunger>60&&distance(a.root.position,pos)<12);if(giant)threat=giant.root.position;
         if(threat){if(animal.state==='wintering')weather.wakeWinter(animal);const away=pos.clone().sub(threat);away.y=0;if(away.lengthSq()<.01)away.set(1,0,0);animal.target.copy(pos).addScaledVector(away.normalize(),8);animal.state='fleeing';animal.timer=1.5;this.move(animal,animal.target,dt,def.speed*1.9);continue;}
         if(ready&&animal.hunger<75){animal.victim=null;animal.target.copy(animal.home);if(distance(pos,animal.home)>1.3){animal.state='wintering';this.move(animal,animal.home,dt,def.speed);}else{animal.state='hibernating';animal.timer=0;}continue;}
@@ -204,7 +241,7 @@
       }
     }
     capture(){return {randomState:this.randomState,animals:this.animals.map(a=>({id:a.id,type:a.def.id,region:a.region,hp:a.hp,alive:a.alive,looted:a.looted,captured:!!a.captured,state:a.state,...weather.captureWinter(a),timer:a.timer,hunger:a.hunger,energy:a.energy??75,phase:a.phase,attackDelay:a.attackDelay,provoked:a.provoked||0,victim:a.victim,position:a.root.position.toArray(),rotation:a.root.rotation.y,target:a.target.toArray()})),observed:[...this.observed]};}
-    valid(data){if(data===undefined)return true;const vec=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)&&Math.abs(v[0])<=V.EXTENT&&Math.abs(v[2])<=V.EXTENT;return !!data&&Number.isInteger(data.randomState)&&data.randomState>=0&&data.randomState<=4294967295&&Array.isArray(data.animals)&&data.animals.length===this.animals.length&&Array.isArray(data.observed)&&data.observed.every(id=>byId.has(id))&&data.animals.every((a,i)=>a&&a.id===i&&a.type===this.animals[i].def.id&&a.region===this.animals[i].region&&Number.isFinite(a.hp)&&a.hp>=0&&a.hp<=this.animals[i].def.hp&&typeof a.alive==='boolean'&&a.alive===(a.hp>0)&&typeof a.looted==='boolean'&&(!a.looted||!a.alive)&&states.includes(a.state)&&weather.validWinter(a.winter)&&(!weather.wintering(a)||Object.hasOwn(weather.winterThresholds,a.type))&&[a.timer,a.hunger,a.phase,a.attackDelay,a.rotation].every(Number.isFinite)&&vec(a.position)&&vec(a.target)&&(a.victim===null||a.victim==='player'||Number.isInteger(a.victim)&&a.victim>=0&&a.victim<this.animals.length));}
+    valid(data){if(data===undefined)return true;const vec=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)&&Math.abs(v[0])<=V.EXTENT&&Math.abs(v[2])<=V.EXTENT;return !!data&&Number.isInteger(data.randomState)&&data.randomState>=0&&data.randomState<=4294967295&&Array.isArray(data.animals)&&data.animals.length===this.animals.length&&Array.isArray(data.observed)&&data.observed.every(id=>byId.has(id))&&data.animals.every((a,i)=>a&&a.id===i&&a.type===this.animals[i].def.id&&a.region===this.animals[i].region&&Number.isFinite(a.hp)&&a.hp>=0&&a.hp<=this.animals[i].def.hp&&typeof a.alive==='boolean'&&a.alive===(a.hp>0)&&typeof a.looted==='boolean'&&(!a.looted||!a.alive)&&states.includes(a.state)&&weather.validWinter(a.winter)&&(!weather.wintering(a)||Object.hasOwn(weather.winterThresholds,a.type))&&[a.timer,a.hunger,a.phase,a.attackDelay,a.rotation].every(Number.isFinite)&&vec(a.position)&&vec(a.target)&&(a.victim===null||a.victim==='player'||a.victim==='boat'&&canBiteBoat(this.animals[i].def)||Number.isInteger(a.victim)&&a.victim>=0&&a.victim<this.animals.length));}
     settle(){for(const a of this.animals){const pos=a.root.position;if(a.def.motion==='fly'&&!a.alive)pos.y=Math.max(height(pos.x,pos.z),wetGround(pos.x,pos.z)?.10:-Infinity);else pos.y=surfaceY(a.def,pos.x,pos.z);}}
     restore(data){if(!data){this.settle();return;}this.randomState=data.randomState;for(const [i,record] of data.animals.entries()){const a=this.animals[i];a.deathMotion=null;for(const key of ['hp','alive','looted','state','timer','hunger','phase','attackDelay','victim'])a[key]=record[key];a.energy=Number.isFinite(record.energy)?clamp(record.energy,0,100):75;a.captured=record.captured===true;a.provoked=Number.isFinite(record.provoked)?Math.max(0,Math.min(25,record.provoked)):0;a.winter=record.winter?{...record.winter}:undefined;a.root.position.fromArray(record.position);a.root.rotation.y=record.rotation;a.target.fromArray(record.target);a.root.visible=!a.looted;}this.observed=new Set(data.observed);}
   }

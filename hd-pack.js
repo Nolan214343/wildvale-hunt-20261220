@@ -193,7 +193,7 @@
     g.computeVertexNormals();G.softenNormals(g,.38);g.computeBoundingSphere();fracturedRocks.set(detail,g);return g;
   }
   const stoneMaterials=[V.p.rock,V.p.lightRock,V.p.basalt,V.p.ice];
-  function stoneChunk(chunk,active,camera=null){const b=V.chunkArea(chunk.id),distance=camera?Math.hypot(b.x+b.w*.5-camera.position.x,b.z+b.h*.5-camera.position.z):0,detail=distance<26?4:distance<46?2:1;for(const bucket of chunk.instances){const mesh=bucket.mesh;if(!stoneMaterials.includes(mesh.material))continue;if(!bucket.normalGeometry){if(mesh.geometry!==G.rockGeometry()&&mesh.geometry!==V.geo.rock)continue;bucket.normalGeometry=mesh.geometry;bucket.normalShadow=mesh.castShadow;bucket.hdStoneShadow=bucket.normalShadow||bucket.records.some(r=>r.pos[1]>.18&&Math.max(...r.scale)>.7);}mesh.geometry=active?rockyGeometry(detail):bucket.normalGeometry;mesh.castShadow=active?bucket.hdStoneShadow:bucket.normalShadow;}}
+  function stoneChunk(chunk,active,camera=null){const b=V.chunkArea(chunk.id),distance=camera?Math.hypot(b.x+b.w*.5-camera.position.x,b.z+b.h*.5-camera.position.z):0,detail=distance<26?4:distance<46?2:1;let changed=false;for(const bucket of chunk.instances){const mesh=bucket.mesh;if(!stoneMaterials.includes(bucket.surfaceMaterial))continue;if(!bucket.normalGeometry){if(mesh.geometry!==G.rockGeometry()&&mesh.geometry!==V.geo.rock)continue;bucket.normalGeometry=mesh.geometry;bucket.normalShadow=mesh.castShadow;bucket.hdStoneShadow=bucket.normalShadow||bucket.records.some(r=>r.pos[1]>.18&&Math.max(...r.scale)>.7);}const geometry=active?rockyGeometry(detail):bucket.normalGeometry;changed||=mesh.geometry!==geometry;mesh.geometry=geometry;mesh.castShadow=active?bucket.hdStoneShadow:bucket.normalShadow;}if(changed)V.refreshBoulderCracks(chunk);}
 
   // 眼睛由贴近眼眶的杏仁形三角片组成，虹膜和竖瞳是眼面网格的一部分。
   function eyeGeometry(side){
@@ -211,8 +211,8 @@
   const oreGeometry=new WeakMap(),oreMaterials=new WeakMap();
   function setOre(ore,active){ore.visual.traverse(mesh=>{if(!mesh.isMesh||!mesh.userData.hdCrystal)return;if(active){if(!oreGeometry.has(mesh)){oreGeometry.set(mesh,mesh.geometry);const original=mesh.material;const material=original.clone();material.vertexColors=true;material.bumpScale=.095;material.roughness=.30;oreMaterials.set(mesh,{original,material});}mesh.geometry=crystalGeometry;mesh.material=oreMaterials.get(mesh).material;}else if(oreGeometry.has(mesh)){mesh.geometry=oreGeometry.get(mesh);mesh.material=oreMaterials.get(mesh).original;}});}
   const depositSources=new Map(),depositTasks=new Map(),depositRetry=new Map(),depositInstances=new Map();
-  const mineralSources={copper:'ore-rock-scan',iron:'ore-rock-scan',silver:'ore-rock-scan',sulfur:'ore-rock-scan',coal:'ore-volcanic',obsidian:'ore-rock-scan',crystal:'ore-quartz',amethyst:'ore-geode',starCrystal:'ore-quartz',aquamarine:'ore-quartz',firestone:'ore-quartz'};
-  const mineralVeins={copper:[0xbe774a,.82,.37],iron:[0x85888c,.78,.47],silver:[0xd6dce4,.94,.23],sulfur:[0xe3c940,.025,.66]};
+  const mineralSources={tin:'ore-rock-scan',gold:'ore-rock-scan',copper:'ore-rock-scan',iron:'ore-rock-scan',silver:'ore-rock-scan',sulfur:'ore-rock-scan',coal:'ore-volcanic',obsidian:'ore-rock-scan',crystal:'ore-quartz',amethyst:'ore-geode',starCrystal:'ore-quartz',aquamarine:'ore-quartz',firestone:'ore-quartz'};
+  const mineralVeins={tin:[0xb4a9a0,.87,.41],gold:[0xe8ae47,.94,.30],copper:[0xbe774a,.82,.37],iron:[0x85888c,.78,.47],silver:[0xd6dce4,.94,.23],sulfur:[0xe3c940,.025,.66]};
   const crystalTints={crystal:0x9ad7e6,amethyst:0xa986df,starCrystal:0xd4c7ff,aquamarine:0x7bdbd6,firestone:0xff9b48,coal:0x494743,obsidian:0x55465d};
   // 真实扫描网格已经离线降面，保持轮廓和贴图，在靠近矿石时按需读取。
   function loadDepositSource(id){
@@ -301,8 +301,8 @@ diffuseColor.rgb=mix(motherRock,coloredCrystal,crystalMask);`);
   function clearDeposits(){for(const data of depositInstances.values()){hideDeposit(data);data.mesh.removeFromParent();}depositInstances.clear();}
   function updateDeposits(world,camera,amount){
     const range=G.touchDevice?15:25,rangeSq=range*range,targets=[],shown=new Set(),wetMaterials=new Set(),now=performance.now();
-    for(const ore of world.mining.ores)if(ore.visual.visible){const distance=ore.visual.position.distanceToSquared(camera.position);if(distance<rangeSq)targets.push({visual:ore.visual,type:ore.type,id:ore.id,surface:false,distance,ore});}
-    for(const vein of world.mining.veins)if(vein.marker.visible&&vein.ores.length){const distance=vein.marker.position.distanceToSquared(camera.position);if(distance<rangeSq)targets.push({visual:vein.marker,type:vein.ores[0].type,id:vein.id,surface:true,distance});}
+    for(const ore of V.miningOres(world))if(ore.visual.visible){const distance=ore.visual.position.distanceToSquared(camera.position);if(distance<rangeSq)targets.push({visual:ore.visual,type:ore.type,id:ore.id,surface:false,distance,ore});}
+    for(const vein of V.miningVeins(world))if(vein.marker.visible&&vein.ores.length){const distance=vein.marker.position.distanceToSquared(camera.position);if(distance<rangeSq)targets.push({visual:vein.marker,type:vein.ores[0].type,id:vein.id,surface:true,distance});}
     targets.sort((a,b)=>a.distance-b.distance);
     for(const target of targets.slice(0,G.touchDevice?14:32)){
       const data=showDeposit(target.visual,target.type,target.id,target.surface);
@@ -485,7 +485,7 @@ diffuseColor.rgb=mix(motherRock,coloredCrystal,crystalMask);`);
     scanStones(world,camera,time){
       this.stones=[];this.lastScan=time;this.center.copy(camera.position);this.world=world;
       const add=(mesh,matrix)=>{const geometry=mesh.geometry;if(!geometry.boundingSphere)geometry.computeBoundingSphere();const sphere=geometry.boundingSphere.clone().applyMatrix4(matrix);if(sphere.radius<.1||Math.hypot(sphere.center.x-camera.position.x,sphere.center.z-camera.position.z)>22+sphere.radius)return;this.stones.push({geometry,material:mesh.material,matrix:matrix.clone(),center:sphere.center,radius:sphere.radius});};
-      for(const chunk of world.stream.active.values())for(const bucket of chunk.instances){const mesh=bucket.mesh;if(!stoneMaterials.includes(mesh.material)||!mesh.visible)continue;mesh.updateWorldMatrix(true,false);for(let i=0;i<bucket.records.length;i++){const p=bucket.records[i].pos;if(Math.hypot(p[0]-camera.position.x,p[2]-camera.position.z)>26)continue;mesh.getMatrixAt(i,this.instanceMatrix);add(mesh,new T.Matrix4().multiplyMatrices(mesh.matrixWorld,this.instanceMatrix));}}
+      for(const chunk of world.stream.active.values())for(const bucket of chunk.instances){const mesh=bucket.mesh;if(!stoneMaterials.includes(bucket.surfaceMaterial)||!mesh.visible)continue;mesh.updateWorldMatrix(true,false);for(let i=0;i<bucket.records.length;i++){const p=bucket.records[i].pos;if(Math.hypot(p[0]-camera.position.x,p[2]-camera.position.z)>26)continue;mesh.getMatrixAt(i,this.instanceMatrix);add(mesh,new T.Matrix4().multiplyMatrices(mesh.matrixWorld,this.instanceMatrix));}}
       world.world.traverseVisible(mesh=>{if(!mesh.isMesh||mesh.isInstancedMesh||!stoneMaterials.includes(mesh.material))return;mesh.updateWorldMatrix(true,false);add(mesh,mesh.matrixWorld);});
     }
     surface(world,x,z){
@@ -525,7 +525,7 @@ diffuseColor.rgb=mix(motherRock,coloredCrystal,crystalMask);`);
   }
   function rainSplashes(scene,camera,active,time,world,condition){if(!active){rainEffects?.stop();return;}rainEffects ||= new RainImpacts(scene);rainEffects.update(world,camera,time,condition);}
   function setEnabled(active,scene,world,animals){if(activeWorld!==world){clearDeposits();clearMineSurfaces();}enabled=active;activeWorld=world;if(active){scene.environment=skyEnvironment();barkMaterial.map=V.p.bark.map;barkMaterial.normalMap=V.p.bark.normalMap;barkMaterial.needsUpdate=true;loadCliffMaps();}else{stopAmbience();scene.environment=null;restoreMaterials();clearDeposits();clearMineSurfaces();caveLight(scene,null,false,0);rainSplashes(scene,null,false,0);const reflect=world.stream.water.material.userData.reflection;if(reflect){reflect.amount.value=0;reflect.rain.value=0;}}
-    for(const chunk of world.stream.active.values()){setChunk(chunk,active&&forestReady());stoneChunk(chunk,active);}if(!active){finishFrame();for(const animal of animals)if(animal.head){animal.head.rotation.y=0;for(const leg of animal.legs)leg.foot.rotation.x=0;}for(const ore of world.mining.ores)setOre(ore,false);}
+    for(const chunk of world.stream.active.values()){setChunk(chunk,active&&forestReady());stoneChunk(chunk,active);}if(!active){finishFrame();for(const animal of animals)if(animal.head){animal.head.rotation.y=0;for(const leg of animal.legs)leg.foot.rotation.x=0;}for(const ore of V.miningOres(world))setOre(ore,false);}
   }
   function draw(renderer,scene,camera,world,sky,animals,condition,covered,time,raymarch,visibility=G.createVisibility(camera,world)){
     if(!enabled)return;retryMissingAssets();if(world!==activeWorld){restoreMaterials();clearDeposits();clearMineSurfaces();activeWorld=world;reflectionFrame=0;lastReflectionAt=-Infinity;reflectionVisible=false;}installMineSurfaces(world);treeCount=0;const forest=Boolean(forestReady());for(const chunk of world.stream.active.values()){setChunk(chunk,forest);stoneChunk(chunk,true,camera);treeCount+=chunk.hd?.treeCount||chunk.trees.length;}

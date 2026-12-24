@@ -81,6 +81,7 @@
     "deepWhaleHide": "hornHide",
     "trenchLampPart": "batMembrane",
     "trenchLampHide": "crocScale",
+    "tin": "silver", "gold": "copper", "fluorite": "amethyst", "ruby": "firestone", "diamond": "crystal",
     "crystalCore": "starCrystal",
     "abyssGill": "fishScale",
     "magmaSting": "lavaScale",

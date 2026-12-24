@@ -63,6 +63,10 @@
   // 建筑锤使用手持石锤模型，沿用锤击接触时刻与单手挥动。
   profiles.buildHammer={...profiles.steamHammer,weight:.65,support:null};
   profiles.captureGun={...profiles.rifle,weight:.42,support:[-.12,.10,.46],frames:[[.07,0,.01,.06,.10,0,.025],[.19,-.01,.025,.09,.16,.025,.035],[.40,.035,-.03,.04,-.045,-.06,.07],[.75,.014,-.01,.02,0,.01,0]]};
+  profiles.bronzePick={...profiles.copperPick,weight:.64,rest:[-.01,-.04,.01,.20,-.12,-.24]};
+  profiles.diamondPick={rest:[.025,-.045,.02,.26,-.10,-.31],weight:.54,support:[0,.48,0],impact:.43,
+    frames:[[.20,.13,.15,.13,.74,-.14,-.25],[.33,.11,.26,.18,1.12,-.19,-.36],[.43,-.08,-.18,-.20,-1.65,.11,.28],[.64,-.06,-.08,-.06,-.69,.10,.18],[.86,.02,-.02,.05,-.14,0,-.05]]};
+  profiles.rubyBlade={...profiles.ironSword,weight:.72,rest:[.015,-.055,.025,.16,-.20,-.40]};
   const clamp=T.MathUtils.clamp,mix=T.MathUtils.lerp,up=vec(0,1,0),zero=[0,0,0,0,0,0];
   const armGeometry=new T.CylinderGeometry(.078,.115,1,12),foreGeometry=new T.CylinderGeometry(.065,.087,1,12),cuffGeometry=new T.CylinderGeometry(.079,.087,1,12),fingerGeometry=new T.CylinderGeometry(.020,.025,1,9);
   const leather=new T.MeshStandardMaterial({color:0x514132,roughness:.86}),seam=new T.MeshStandardMaterial({color:0x291e17,roughness:.93}),sleeve=new T.MeshStandardMaterial({color:0x294547,roughness:.92});
@@ -90,7 +94,7 @@
     if(active&&tool==='hand'&&action.kind!=='tree'&&action.kind!=='swing'&&action.kind!=='climb'){const up=action.kind==='verticalUp',side=action.kind==='side',dig=sample([[.24,.08,.12,.13,.45,-.13,-.24],[p.impact,-.04,up?.25:side?.10:-.11,-.23,up?.20:side?-.45:-.78,.10,.18],[.67,-.10,up?.12:-.13,-.11,-.32,.17,.30],[.85,.01,-.025,.06,.04,.02,-.05]],phase);a.splice(0,a.length,...dig);}
     // 实际行走距离驱动步态；手和武器同一握点摆动，快速奔跑时略降低武器。
     const swing=Math.sin(gait),foot=Math.cos(gait*2);const offset=[swing*.040*step,foot*.025*step-breath-sprint*move*.055,Math.cos(gait)*.035*step];
-    if(active&&(tool==='pick'||tool==='copperPick'||p.drive)){
+    if(active&&(['pick','copperPick','bronzePick','diamondPick'].includes(tool)||p.drive)){
       if(action.kind==='side'){a[3]*=.73;a[0]+=Math.sin(phase*Math.PI)*.065;a[5]+=.24*Math.sin(phase*Math.PI);}
       else if(action.kind==='verticalUp'){
         if(p.drive){a[3]+=.85*Math.sin(phase*Math.PI);a[1]+=.13*Math.sin(phase*Math.PI);}

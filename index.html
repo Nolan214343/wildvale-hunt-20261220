@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>荒脊 · 北岚山谷</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%2323372d'/%3E%3Cpath d='M6 36 19 12l7 13 5-9 11 20z' fill='%23dfbf7b'/%3E%3Cpath d='m16 19 3-7 7 13-7-4z' fill='%23f7ebc8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=be03d2e52f2f1039">
+  <link rel="stylesheet" href="style.css?v=f02cb5959fe76dfb">
 </head>
 <body>
   <main id="game" aria-label="荒脊三维山谷"></main>
@@ -93,21 +93,27 @@
         <div><span class="material-symbol copper-symbol"></span><span>铜矿</span><b id="matCopper">0</b><small>地下矿脉</small></div>
         <div><span class="material-symbol iron-symbol"></span><span>铁矿</span><b id="matIron">0</b><small>地下矿脉</small></div>
         <div><span class="material-symbol crystal-symbol"></span><span>晶矿</span><b id="matCrystal">0</b><small>深层矿石</small></div>
-        <div><span class="material-symbol silver-symbol"></span><span>银矿</span><b id="matSilver">0</b><small>天然洞穴稀有矿石</small></div>
-        <div><span class="material-symbol amethyst-symbol"></span><span>紫晶矿</span><b id="matAmethyst">0</b><small>天然洞穴稀有矿石</small></div>
+        <div><span class="material-symbol silver-symbol"></span><span>银矿</span><b id="matSilver">0</b><small>天然洞穴、巨石夹矿</small></div>
+        <div><span class="material-symbol amethyst-symbol"></span><span>紫晶矿</span><b id="matAmethyst">0</b><small>天然洞穴、巨石夹矿</small></div>
         <div><span class="material-symbol glow-shell-symbol"></span><span>荧甲</span><b id="matGlowShell">0</b><small>荧甲虫遗体</small></div>
         <div><span class="material-symbol bone-symbol"></span><span>洞爪</span><b id="matCaveClaw">0</b><small>盲穴爪兽遗体</small></div>
         <div><span class="material-symbol amethyst-symbol"></span><span>星辉晶</span><b id="matStarCrystal">0</b><small>水晶洞</small></div>
         <div><span class="material-symbol crystal-symbol"></span><span>水蓝晶矿</span><b id="matAquamarine">0</b><small>地下湖泊</small></div>
         <div><span class="material-symbol iron-symbol"></span><span>黑曜石</span><b id="matObsidian">0</b><small>熔岩洞</small></div>
         <div><span class="material-symbol copper-symbol"></span><span>赤焰矿</span><b id="matFirestone">0</b><small>熔岩洞</small></div>
+        <div><span class="material-symbol iron-symbol"></span><span>锡矿</span><b id="matTin">0</b><small>山地约 3 米、巨石夹矿</small></div>
+        <div><span class="material-symbol copper-symbol"></span><span>金矿</span><b id="matGold">0</b><small>山地约 17–24 米、洞穴、巨石夹矿</small></div>
+        <div><span class="material-symbol crystal-symbol"></span><span>萤石</span><b id="matFluorite">0</b><small>山地约 9 米、水晶洞、巨石夹矿</small></div>
+        <div><span class="material-symbol amethyst-symbol"></span><span>红宝石</span><b id="matRuby">0</b><small>熔岩洞</small></div>
+        <div><span class="material-symbol crystal-symbol"></span><span>钻石</span><b id="matDiamond">0</b><small>65 米以下干燥洞穴 · 工业电钻或钻石镐</small></div>
+        <div><span class="material-symbol crystal-symbol"></span><span>辉核矿</span><b id="matNuclearOre">0</b><small>42 米以下天然洞穴 · 供辉核发电</small></div>
         <div><span class="material-symbol amethyst-symbol"></span><span>晶翼膜</span><b id="matBatMembrane">0</b><small>晶翼蝠</small></div>
         <div><span class="material-symbol glow-shell-symbol"></span><span>盲鱼鳞</span><b id="matFishScale">0</b><small>盲鳍鱼</small></div>
         <div><span class="material-symbol copper-symbol"></span><span>熔蜥甲</span><b id="matLavaScale">0</b><small>熔脊蜥</small></div>
         <div><span class="material-symbol sulfur-symbol"></span><span>硫磺矿</span><b id="matSulfur">0</b><small>普通矿脉约 12 米深</small></div>
         <div><span class="material-symbol powder-symbol"></span><span>火药</span><b id="matPowder">0</b><small>武器工作台制作</small></div>
         <div><span class="material-symbol copper-symbol"></span><span>子弹</span><b id="matAmmo">0</b><small>枪械工作台制作</small></div>
-        <div><span class="material-symbol coal-symbol"></span><span>煤矿</span><b id="matCoal">0</b><small>普通矿脉约 15 米深</small></div>
+        <div><span class="material-symbol coal-symbol"></span><span>煤矿</span><b id="matCoal">0</b><small>地表露头、地下矿脉、巨石夹矿</small></div>
         <div><span class="material-symbol copper-symbol"></span><span>铜锭</span><b id="matCopperIngot">0</b><small>铜锻炉产物</small></div>
         <div><span class="material-symbol iron-symbol"></span><span>铁锭</span><b id="matIronIngot">0</b><small>铁冶炼炉产物</small></div>
         <div><span class="material-symbol steam-symbol"></span><span>蒸汽动力</span><b id="matSteam">0</b><small>蒸汽机产物</small></div>
@@ -134,6 +140,7 @@
         <article class="recipe"><h4>石制猎刃</h4><p>敲打出锋利石刃，制作初始狩猎武器。</p><div class="recipe-cost">木材 ×1 · 石块 ×1</div><button id="craftBasicBlade">制作并装备</button></article>
         <article class="recipe"><h4>石镐</h4><p>挖掘矿石及岩壁，比徒手快得多。</p><div class="recipe-cost">木材 ×1 · 石块 ×2</div><button id="craftBasicPick">制作并装备</button></article>
         <article class="recipe"><h4>石斧</h4><p>加快砍伐树木，倒下后互动采集原木。</p><div class="recipe-cost">木材 ×1 · 石块 ×2</div><button id="craftStoneAxe">制作并装备</button></article>
+        <article class="recipe"><h4>木船</h4><p>在水边下水，靠近后互动登船或下船。</p><div class="recipe-cost">木材 ×12</div><small id="boatHullStatus" class="hidden"></small><button id="craftWoodenBoat">制作</button><button id="repairWoodenBoat" class="hidden">修补</button></article>
         <article class="recipe"><h4>建筑锤</h4><p>打开建造界面布置营地设施。瞄准已建设施挥锤拆除，返还半数建材和全部库存。</p><div class="recipe-cost">木材 ×2 · 石块 ×2</div><button id="craftBuildHammer">制作并装备</button></article>
       </div>
     </section>
@@ -158,6 +165,7 @@
     <section class="craft-section hidden" data-workshop-panel="copper" aria-label="铜锻炉"><div class="recipe-grid">
       <article class="recipe"><span class="eyebrow">冶炼</span><h4>铜锭 ×2</h4><p>将铜矿冶炼为铜锭。</p><div class="recipe-cost">铜矿 ×1</div><button id="craftCopperIngot">冶炼</button></article>
       <article class="recipe"><span class="eyebrow">工具</span><h4>铜矿镐</h4><p>每次向下挖掘 1.1 米，挥镐更快。</p><div class="recipe-cost">铜锭 ×2</div><button id="craftCopperPick">制作并装备</button></article>
+      <article class="recipe"><h4>青铜镐</h4><p>比铜镐耐用，能开采坚硬基岩。</p><div class="recipe-cost"></div><button id="craftBronzePick">制作</button></article>
       <article class="recipe"><span class="eyebrow">铜器工具</span><h4>铜斧</h4><p>三次挥击砍倒树木，采集木材更快。</p><div class="recipe-cost">木材 ×1 · 铜锭 ×2</div><button id="craftCopperAxe">制作并装备</button></article>
       <article class="recipe"><span class="eyebrow">武器</span><h4>铜制短刃</h4><p>近战伤害 +4。</p><div class="recipe-cost">铜锭 ×2</div><button id="craftCopperSword">制作并装备</button></article>
     </div></section>
@@ -165,6 +173,7 @@
       <article class="recipe"><span class="eyebrow">铁器</span><h4>铁制猎刀</h4><p>近身挥砍伤害 +12。</p><div class="recipe-cost">铁矿 ×2</div><button id="craftIronSword">制作并装备</button></article>
       <article class="recipe"><span class="eyebrow">铁器工具</span><h4>铁斧</h4><p>两次挥击即可砍倒树木，消耗更少耐力。</p><div class="recipe-cost">木材 ×1 · 铁矿 ×2</div><button id="craftIronAxe">制作并装备</button></article>
       <article class="recipe"><span class="eyebrow">铁器</span><h4>铁矛</h4><p>突刺距离约 4 米，伤害 +8。</p><div class="recipe-cost">铁矿 ×2 · 铜矿 ×1</div><button id="craftSpear">制作并装备</button></article>
+      <article class="recipe"><h4>萤石矿灯</h4><p>洞内自动点亮，有效照明距离 22 米。</p><div class="recipe-cost"></div><button id="craftFluoriteLamp">制作</button></article>
       <article class="recipe"><span class="eyebrow">弹药材料</span><h4>火药 ×4</h4><p>供枪械工作台制造弹药。</p><div class="recipe-cost">硫磺矿 ×1</div><button id="craftPowder">制作</button></article>
       <article class="recipe"><span class="eyebrow">铁器时代 · 火器</span><h4>枪械工作台</h4><p>由武器工作台建造。解锁枪械和子弹制作。</p><div class="recipe-cost">铁矿 ×4 · 铜矿 ×2</div><button id="craftGunBench">制作</button></article>
       <article class="recipe"><span class="eyebrow">铁器机器</span><h4>铁冶炼炉</h4><p>解锁铁锭生产，为蒸汽机提供材料。</p><div class="recipe-cost">铁矿 ×2 · 铜矿 ×1</div><button id="craftIronFurnace">制作</button></article>
@@ -190,6 +199,9 @@
       <article class="recipe"><span class="eyebrow">机器</span><h4>工业发电机</h4><p>消耗煤产生电能，为工业设备供电。</p><div class="recipe-cost">钢材 ×2 · 铜锭 ×2</div><button id="craftIndustrialGenerator">制作</button></article>
       <article class="recipe"><span class="eyebrow">能源</span><h4>电能 ×32</h4><p>由发电机生产，可随身用于电钻或在工坊加工。</p><div class="recipe-cost">煤矿 ×1</div><button id="craftPower">生产</button></article>
       <article class="recipe"><span class="eyebrow">工具</span><h4>工业电钻</h4><p>每次向下挖掘 2.65 米，速度最快；每次消耗 1 电能。</p><div class="recipe-cost">钢材 ×3 · 铜锭 ×2</div><button id="craftElectricDrill">制作并装备</button></article>
+      <article class="recipe"><h4>钻石镐</h4><p>能开采 65 米以下的超硬岩层，无需电能。</p><div class="recipe-cost"></div><button id="craftDiamondPick">制作</button></article>
+      <article class="recipe"><h4>钻石护甲</h4><p>承受伤害减少 40%，穿戴时会消耗耐久。</p><div class="recipe-cost"></div><button id="craftDiamondArmor">制作</button></article>
+      <article class="recipe"><h4>红宝石猎刃</h4><p>近战伤害 +16。</p><div class="recipe-cost"></div><button id="craftRubyBlade">制作</button></article>
       <article class="recipe"><span class="eyebrow">武器</span><h4>连发猎枪</h4><p>伤害 28，射程 38 米，可连续射击，需要枪械工作台。</p><div class="recipe-cost">钢材 ×4 · 铜锭 ×2</div><button id="craftRepeater">制作并装备</button></article>
       <article class="recipe"><span class="eyebrow">批量加工</span><h4>子弹 ×16</h4><p>使用工业装配机批量生产共用弹药。</p><div class="recipe-cost">火药 ×1 · 铜锭 ×1 · 电能 ×2</div><button id="craftBulkAmmo">加工</button></article>
       <article class="recipe"><span class="eyebrow">自动化组件</span><h4>电力线缆件 ×6</h4><p>连接发电机与工业设备。</p><div class="recipe-cost">铜锭 ×1</div><button id="craftCableKit">制作</button></article>
@@ -215,13 +227,14 @@
       <div id="petRideControls" class="pet-section"><h4>骑乘</h4><div class="pet-button-row"><button id="petSaddle" class="secondary">安装鞍具</button><button id="petMount">骑乘</button></div></div>
     </section></div></div></section>
   <section id="factory" class="veil hidden"><div class="dialog panel factory-dialog">
-    <header class="factory-header"><div><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="assembler" aria-hidden="true"></span>工厂</h2><div id="factoryNetworkSummary" class="factory-meta"></div></div><button class="secondary" id="factoryInventory">背包</button><button id="closeFactory">返回</button></header>
+    <header class="factory-header"><div><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="buildHammer" aria-hidden="true"></span>建造</h2><div id="factoryNetworkSummary" class="factory-meta"></div></div><button class="secondary" id="factoryInventory">背包</button><button id="closeFactory">返回</button></header>
     <div class="factory-layout">
       <section class="factory-grid-region" aria-label="附近建造区域"><div class="factory-map-title"><span>北 ↑</span><span id="factoryLocation"></span></div><div id="factoryGrid" class="factory-grid" aria-label="附近可建造格点"></div><div class="factory-key"><span><i class="ui-item-icon" data-illustration="iron" aria-hidden="true"></i>矿脉</span><span class="factory-legend-steam"><i class="ui-item-icon" data-illustration="pipeKit" aria-hidden="true"></i>蒸汽管道</span><span class="factory-legend-power"><i class="ui-item-icon" data-illustration="cableKit" aria-hidden="true"></i>电力线缆</span><span>↑ 输出方向</span></div></section>
       <section class="factory-panel" aria-label="工厂配置">
-        <h3>建造</h3><div class="factory-build-preview"><span id="factoryBuildIcon" class="ui-item-icon" aria-hidden="true"></span><label>设施<select id="factoryType"></select></label></div><label>方向<select id="factoryDirection"><option value="0">北 ↑</option><option value="1" selected>东 →</option><option value="2">南 ↓</option><option value="3">西 ←</option></select></label>
+        <h3>建造</h3><div class="factory-build-preview"><span id="factoryBuildIcon" class="ui-item-icon" aria-hidden="true"></span><label>设施<select id="factoryType"></select></label></div><label id="factoryHouseMaterialField" class="hidden">材质<select id="factoryHouseMaterial"></select></label><label>方向<select id="factoryDirection"><option value="0">北 ↑</option><option value="1" selected>东 →</option><option value="2">南 ↓</option><option value="3">西 ←</option></select></label>
         <div class="factory-cost" id="factoryBuildCost"></div><button id="factoryBuild">建造</button>
         <div class="factory-machine"><h3 id="factorySelected">空地</h3><div id="factoryPipeStatus" class="factory-meta"></div><div id="factoryMachineStatus" class="factory-machine-status"></div><label>配方<select id="factoryRecipe"></select></label><label>动力<select id="factoryEnergy"><option value="steam">蒸汽</option><option value="power">电能</option></select></label><button class="secondary" id="factoryApply">应用</button>
+          <div id="factoryDemand" class="factory-meta" hidden></div>
           <div class="factory-buffer"><div>输入 <span id="factoryInput">空</span></div><div>输出 <span id="factoryOutput">空</span></div></div>
           <div class="factory-load"><select id="factoryMaterial" aria-label="存入材料"></select><input id="factoryAmount" type="number" aria-label="数量" min="1" max="128" value="1" inputmode="numeric"><button class="secondary" id="factoryLoad">存入</button></div><button class="secondary" id="factoryCollect">全取</button><div class="factory-demolish"><button class="secondary" id="factoryRemove">拆除设施</button><button class="secondary" id="factoryRemovePipe">拆除管线</button></div>
         </div>
@@ -231,20 +244,22 @@
   <section id="guide" class="veil hidden"><div class="dialog panel guide"><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="guide" aria-hidden="true"></span>图鉴</h2><div class="species-guide"><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="plate" aria-hidden="true"></span>岩脊</h3><details class="compact-details"><summary>习性</summary><p>杂食，偏爱苔食点，重踏、正面突袭；尾部可断裂，重伤腿提供岩甲。</p></details></article><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="horn" aria-hidden="true"></span>峰角</h3><details class="compact-details"><summary>习性</summary><p>草食，常在草甸活动。直线冲锋、兽角横扫、甩头；左右峰角可以折断。</p></details></article><article><h3 class="simple-heading"><span class="ui-item-icon" data-illustration="crocScale" aria-hidden="true"></span>棘背</h3><details class="compact-details"><summary>习性</summary><p>掠食，饥饿时寻找山羚。扑咬、尾扫、翻滚；肩棘与腰棘可破坏。</p></details></article><article id="regionalGiantArticle" class="hidden"><h3>区域巨兽</h3><div id="regionalGiantGuide"></div></article><article><h3>栖息与冲突</h3><details class="compact-details"><summary>习性</summary><p>巨兽疲惫时回栖息地休息，重伤时尝试逃走。不同种类可能因食物、领地或追逐猎人发生战斗。通过足迹、环境和动物活动寻找它们。地图记录到访过的栖息地。</p></details></article><article><h3>种群记录</h3><div id="populationGuide"></div><p>成年巨兽结群、护幼；安全且食物充足时繁殖。幼崽逐渐长大，个体死亡会减少种群。</p></article></div><details class="compact-details"><summary>操作</summary><p class="desktop-only">E 攀登与采集，W/S 沿躯体移动，A/D 绕身体，左键挥刀，空格跃下，右键闪避。I 查看材料，营地 E 制作装备。</p><p class="mobile-only">互动键攀登和采集，摇杆沿躯体移动或绕行，割伤键挥刀，跃下键脱离巨兽，闪避键躲避攻击。物资键查看材料，营地互动制作装备。</p></details><section class="fauna-guide"><h3>地表生物观察</h3><div id="faunaGuide"></div><div id="caveFaunaGuide"></div></section><button id="closeGuide">返回</button></div></section>
   <section id="map" class="veil hidden"><div class="dialog panel map-dialog"><h2 class="simple-heading"><span class="ui-item-icon" data-illustration="map" aria-hidden="true"></span>地图</h2><label id="mapScaleLabel" class="map-depth hidden">比例 <select id="mapScale"><option value="local">附近 360 米</option><option value="region">区域 2 公里</option><option value="world">全域 40 公里</option></select></label><label class="map-depth">深度 <select id="mapDepth"><option value="all">全部</option><option value="0">0–25 米</option><option value="25">25–50 米</option><option value="50">50–75 米</option><option value="75">75–100 米</option></select></label><canvas id="mapCanvas" width="540" height="540"></canvas><div class="biome-legend" id="biomeLegend"><span><i style="background:#64805a"></i>松林</span><span><i style="background:#b4ad70"></i>草原</span><span><i style="background:#6c9077"></i>湿地</span><span><i style="background:#9d9a8e"></i>岩岭</span><span><i style="background:#52868c"></i>湖泊</span><span><i style="background:#715044"></i>火山</span><span><i style="background:#cce4ee"></i>严寒雪原</span></div><div class="note"><span id="mapSeed"></span>　北 ↑　<span class="gold">■ 营地/栖息地</span>　<span class="blue">■ 猎人</span><span id="factoryLegend" class="hidden" style="color:#eea46b">　■ 工厂</span><span id="tunnelLegend" class="gold hidden">　■ 隧道</span><span id="shaftLegend" class="gold hidden">　□ 竖井</span><span id="naturalLegend" class="natural-legend hidden">　<span style="color:#bda4ed">■ 水晶洞</span>　<span style="color:#58b5c2">■ 地下湖泊</span>　<span style="color:#f1814d">■ 熔岩洞</span>　<span style="color:#76d1a5">■ 荧菌森林</span>　<span style="color:#c4b18a">■ 石笋峡谷</span>　<span style="color:#5b92a3">■ 黑水沼泽</span></span></div><button id="closeMap">返回</button></div></section>
   <div id="failure" class="veil hidden"><div class="dialog panel"><h2>无法初始化三维场景</h2><p>请使用支持 WebGL 的现代浏览器打开本页面。</p><p id="error"></p></div></div>
-  <script src="vendor/three.min.js?v=be03d2e52f2f1039"></script>
-  <script src="visual-textures.js?v=be03d2e52f2f1039"></script>
-  <script src="visuals.js?v=be03d2e52f2f1039"></script>
-  <script src="world.js?v=be03d2e52f2f1039"></script>
-  <script src="weather.js?v=be03d2e52f2f1039"></script>
-  <script src="fauna.js?v=be03d2e52f2f1039"></script>
-  <script src="factory.js?v=be03d2e52f2f1039"></script>
-  <script src="hd-assets.js?v=be03d2e52f2f1039"></script>
-  <script src="hd-transfer.js?v=be03d2e52f2f1039"></script>
-  <script src="hd-downloads.js?v=be03d2e52f2f1039"></script>
-  <script src="tool-models.js?v=be03d2e52f2f1039"></script>
-  <script src="material-icons.js?v=be03d2e52f2f1039"></script>
-  <script src="navigation-icons.js?v=be03d2e52f2f1039"></script>
-  <script src="equipment-icons.js?v=be03d2e52f2f1039"></script>
+  <script src="vendor/three.min.js?v=f02cb5959fe76dfb"></script>
+  <script src="visual-textures.js?v=f02cb5959fe76dfb"></script>
+  <script src="visuals.js?v=f02cb5959fe76dfb"></script>
+  <script src="world.js?v=f02cb5959fe76dfb"></script>
+  <script src="weather.js?v=f02cb5959fe76dfb"></script>
+  <script src="fauna.js?v=f02cb5959fe76dfb"></script>
+  <script src="housing.js?v=f02cb5959fe76dfb"></script>
+  <script src="factory.js?v=f02cb5959fe76dfb"></script>
+  <script src="boats.js?v=f02cb5959fe76dfb"></script>
+  <script src="hd-assets.js?v=f02cb5959fe76dfb"></script>
+  <script src="hd-transfer.js?v=f02cb5959fe76dfb"></script>
+  <script src="hd-downloads.js?v=f02cb5959fe76dfb"></script>
+  <script src="tool-models.js?v=f02cb5959fe76dfb"></script>
+  <script src="material-icons.js?v=f02cb5959fe76dfb"></script>
+  <script src="navigation-icons.js?v=f02cb5959fe76dfb"></script>
+  <script src="equipment-icons.js?v=f02cb5959fe76dfb"></script>
   <script>
     // 图标文件下载异常时先保障启动，再绕过旧缓存重试，不改动世界存档。
     var WildvaleGearIcons=window.WildvaleGearIcons;
@@ -278,7 +293,7 @@
       setTimeout(retry,0);
     })();
   </script>
-  <script src="jump-audio.js?v=be03d2e52f2f1039"></script>
-  <script src="game.js?v=be03d2e52f2f1039"></script>
+  <script src="jump-audio.js?v=f02cb5959fe76dfb"></script>
+  <script src="game.js?v=f02cb5959fe76dfb"></script>
 </body>
 </html>
